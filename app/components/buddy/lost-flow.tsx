@@ -205,7 +205,7 @@ export function LocationStep() {
         {chosen ? `Selected: ${chosen}` : "Possible places · none selected"} {missing ? `· ${missing} required detail${missing > 1 ? "s" : ""} still missing in the report` : ""}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={!okToSubmit} onClick={submit}>
+        <Button variant="green" disabled={!okToSubmit} onClick={submit}>
           Search for my pet
         </Button>
         <Button variant="outline" onClick={() => router.push(s.profile ? "/lost-found/lost/quick" : "/lost-found/lost/report")}>

@@ -2,7 +2,9 @@
 
 /* The owner's search after the report (spec "Lost Pet Report, Initial AI Matching & Successful Search Flow"):
    searching → potential matches → details → contact the finder → publish → Search Workspace → "My pet is found".
-   Clue and the form share this one report and its matches. Nothing is published, sent or deleted without the owner. */
+   Clue and the form share this one report and its matches. Nothing is published, sent or deleted without the owner.
+   Buttons follow the design system (Figma "buddy · Design System" → Pill button): green for search,
+   navy for the main action (publish, send, complete), white for the rest; pink only for Clue. */
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -233,6 +235,7 @@ export function SearchingMatches() {
         </PageTitle>
         <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
           <Button
+            variant="green"
             onClick={() => {
               setFailed(false)
               setRun(run + 1)
@@ -367,7 +370,11 @@ export function PotentialMatches() {
       <BackLink href={published ? SEARCH.workspace : REPORT_PATH}>{published ? "Search workspace" : "My report"}</BackLink>
       <PageTitle title="Potential matches" />
       <ClueSays state={n ? "search" : "no-results"}>{said}</ClueSays>
-      {x.error && !x.ranAt && <Button onClick={() => router.push(SEARCH.searching)}>Try again</Button>}
+      {x.error && !x.ranAt && (
+        <Button variant="green" onClick={() => router.push(SEARCH.searching)}>
+          Try again
+        </Button>
+      )}
       {searchOutdated(d) && <Outdated />}
       {list.length > 0 && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -400,7 +407,7 @@ function Outdated() {
   return (
     <div className="flex flex-col gap-2">
       <ClueSays>{"Your report has been updated.\n\nYou can check for potential matches using the updated information."}</ClueSays>
-      <Button className="self-start" onClick={() => router.push(SEARCH.searching)}>
+      <Button variant="green" className="self-start" onClick={() => router.push(SEARCH.searching)}>
         Check for matches again
       </Button>
     </div>
@@ -816,7 +823,7 @@ export function SearchWorkspace() {
             <span className="ml-auto">→</span>
           </Link>
           {!searchOutdated(d) && (
-            <Button variant="outline" className="self-start" onClick={() => router.push(SEARCH.searching)}>
+            <Button variant="green" className="self-start" onClick={() => router.push(SEARCH.searching)}>
               {x?.ranAt ? "Check for matches again" : "Check for matches"}
             </Button>
           )}

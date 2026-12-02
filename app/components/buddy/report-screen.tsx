@@ -432,7 +432,7 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
             {searchOutdated(d) && (
               <p className="text-[13px] text-navy">Your report has been updated. You can check for potential matches using the updated information.</p>
             )}
-            <Button onClick={() => startSearch(router)}>{searchOutdated(d) ? "Check for matches again" : "Search for my pet"}</Button>
+            <Button variant="green" onClick={() => startSearch(router)}>{searchOutdated(d) ? "Check for matches again" : "Search for my pet"}</Button>
           </>
         )
       ) : (
@@ -861,6 +861,7 @@ function Replies({
             </Button>
           ) : (
             <Button
+              variant="green"
               className="w-full"
               onClick={() => {
                 update((st) => {
@@ -900,7 +901,8 @@ function Replies({
               : ["Show potential matches", SEARCH.matches]
       return (
         <div className={wrap}>
-          <Button size="sm" onClick={() => router.push(path)}>
+          {/* green for search, navy for everything else (design system: Pill button) */}
+          <Button size="sm" variant={go === "again" ? "green" : "default"} onClick={() => router.push(path)}>
             {label}
           </Button>
         </div>
