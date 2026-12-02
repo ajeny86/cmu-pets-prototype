@@ -7,10 +7,11 @@ import { cap, field, type LostDraft } from "@/lib/ai/story"
 import { clean, missingDate, ownMarks } from "@/lib/lost-search"
 import { toSpecies } from "@/lib/lost-pets/query"
 
-export type PostFormat = "story" | "post"
+export type PostFormat = "story" | "post" | "poster"
 export const POST_SIZE: Record<PostFormat, { w: number; h: number; label: string }> = {
   story: { w: 1080, h: 1920, label: "Story" },
   post: { w: 1080, h: 1350, label: "Feed post" },
+  poster: { w: 1240, h: 1754, label: "Poster (A4)" },
 }
 
 const C = { navy: "#10288B", muted: "#5a6696", magenta: "#B02FC0", bg: "#fbeafd", soft: "#F5D8FA", white: "#ffffff" }
@@ -80,7 +81,8 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, max: n
 /** Draws the announcement and returns it as a PNG. */
 export async function drawMissingPost(card: PostCard, format: PostFormat): Promise<Blob> {
   const { w: W, h: H } = POST_SIZE[format]
-  const story = format === "story"
+  // stories hide the top and bottom ~220px under the app's own buttons; a poster gets a print margin
+  const L = { story: { top: 230, bottom: 250, k: 1.2, photo: 860, lines: 4 }, post: { top: 64, bottom: 64, k: 1, photo: 560, lines: 3 }, poster: { top: 90, bottom: 90, k: 1.3, photo: 820, lines: 4 } }[format]
   const canvas = document.createElement("canvas")
   canvas.width = W
   canvas.height = H
@@ -91,11 +93,9 @@ export async function drawMissingPost(card: PostCard, format: PostFormat): Promi
     await Promise.all([document.fonts.load(font(40, 800)), document.fonts.load(font(40, 700)), document.fonts.load(font(40, 500))])
   } catch {}
 
-  const pad = 72
+  const pad = format === "poster" ? 90 : 72
   const inner = W - pad * 2
-  // stories hide the top and bottom ~220px under the app's own buttons
-  const top = story ? 230 : 64
-  const bottom = story ? 250 : 64
+  const { top, bottom } = L
 
   ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
@@ -103,20 +103,22 @@ export async function drawMissingPost(card: PostCard, format: PostFormat): Promi
   // tag: MISSING DOG
   let y = top
   const tag = `MISSING ${card.species === "pet" ? "PET" : card.species.toUpperCase()}`
-  ctx.font = font(46, 800)
-  const tagW = ctx.measureText(tag).width + 64
+  const ts = format === "poster" ? 1.4 : 1
+  const th = Math.round(84 * ts)
+  ctx.font = font(Math.round(46 * ts), 800)
+  const tagW = ctx.measureText(tag).width + 64 * ts
   ctx.fillStyle = C.magenta
   ctx.beginPath()
-  ctx.roundRect(pad, y, tagW, 84, 42)
+  ctx.roundRect(pad, y, tagW, th, th / 2)
   ctx.fill()
   ctx.fillStyle = C.white
   ctx.textBaseline = "middle"
-  ctx.fillText(tag, pad + 32, y + 44)
+  ctx.fillText(tag, pad + 32 * ts, y + th / 2 + 2)
   ctx.textBaseline = "alphabetic"
-  y += 84 + 36
+  y += th + 36
 
   // contact block, anchored at the bottom
-  const k = story ? 1.2 : 1
+  const k = L.k
   const pillH = Math.round(176 * k)
   const footH = 70
   const pillY = H - bottom - footH - pillH
@@ -129,11 +131,11 @@ export async function drawMissingPost(card: PostCard, format: PostFormat): Promi
   ctx.font = font(titleSize, 800)
   const titleLines = wrap(ctx, title, inner, 2)
   ctx.font = font(body, 500)
-  const detailLines = card.details.flatMap((t) => wrap(ctx, t, inner, 2)).slice(0, story ? 4 : 3)
+  const detailLines = card.details.flatMap((t) => wrap(ctx, t, inner, 2)).slice(0, L.lines)
   const whereLines = [card.place && `Last seen near ${card.place}`, card.since && `Missing since ${card.since}`].filter(Boolean) as string[]
   const titleH = titleLines.length * titleSize * 1.08 + 20
   const textH = titleH + detailLines.length * lh + (whereLines.length ? 18 + whereLines.length * lh : 0) + 48
-  const photoH = Math.max(300, Math.min(story ? 860 : 560, pillY - y - textH))
+  const photoH = Math.max(300, Math.min(L.photo, pillY - y - textH))
 
   // photo, cover-cropped
   const img = card.photo ? await loadImage(card.photo) : null
