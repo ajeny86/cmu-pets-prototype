@@ -640,6 +640,7 @@ function NearbyHelp({ d, base }: ToolProps) {
   const [q, setQ] = useState("")
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState("")
+  const [allPlaces, setAllPlaces] = useState(false)
   const n = d.pet?.trim() || "your pet"
   const setHelp = (patch: Partial<typeof h>) => onSearch((x) => void (x.help = { ...h, ...patch }))
   const origin: LatLng | null = h.from === "last" ? base : h.from === "home" ? (home?.ll ?? null) : (h.ll ?? null)
@@ -748,7 +749,7 @@ function NearbyHelp({ d, base }: ToolProps) {
       )}
       {origin && places.length > 0 && (
         <ul className="flex flex-col divide-y divide-line border-y border-line">
-          {places.map((p) => (
+          {(allPlaces ? places : places.slice(0, 3)).map((p) => (
             <li key={p.id} className="flex items-start gap-3 py-3">
               <span className={cn("grid size-9 shrink-0 place-items-center rounded-full text-base", HELP_ICON[p.kind][1])} aria-hidden>
                 {HELP_ICON[p.kind][0]}
@@ -767,6 +768,12 @@ function NearbyHelp({ d, base }: ToolProps) {
             </li>
           ))}
         </ul>
+      )}
+      {/* the 3 nearest; the rest folded */}
+      {origin && places.length > 3 && (
+        <button type="button" aria-expanded={allPlaces} onClick={() => setAllPlaces(!allPlaces)} className={cn(textBtn, "self-start text-[13px]")}>
+          {allPlaces ? "Show fewer ▴" : `Show ${places.length - 3} more ▾`}
+        </button>
       )}
       <p className="text-xs text-muted-foreground">These are demo places: buddy doesn’t have a real directory of organisations, phone numbers or opening hours yet.</p>
     </section>
