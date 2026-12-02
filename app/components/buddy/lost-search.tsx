@@ -190,7 +190,7 @@ function PetIsFoundButton({ viaMatch, className, children = "My pet is found" }:
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button variant="green" className={className} onClick={() => setOpen(true)}>
+      <Button variant="outline" className={className} onClick={() => setOpen(true)}>
         {children}
       </Button>
       <CompleteDialog open={open} onClose={() => setOpen(false)} viaMatch={viaMatch} />
@@ -276,21 +276,21 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
   const gone = unavailable(s, m.key)
   const size = compact ? 72 : 96
   return (
-    <article className={cn("flex flex-col gap-2.5 rounded-card bg-white p-3 shadow-soft md:p-4", m.status === "saved" && "ring-2 ring-pink/50", gone && "opacity-90")}>
+    <article className={cn("flex flex-col gap-2.5 rounded-card bg-white p-3 shadow-soft md:p-4", gone && "opacity-90")}>
       <div className="flex gap-3">
         {c?.photo ? <PetPhoto src={c.photo} size={size} /> : <NoPhoto size={size} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-1.5">
-            <Badge variant={m.card.kind === "found" ? "found" : "outline"} className="text-[11px]">
+            <Badge variant="outline" className="text-[11px]">
               {kindLabel(m.card.kind)}
             </Badge>
-            {m.status === "saved" && <Badge variant="ai" className="text-[11px]">★ Saved</Badge>}
+            {m.status === "saved" && <Badge variant="secondary" className="text-[11px]">★ Saved</Badge>}
             {m.status === "contacted" && (
-              <Badge variant="match" className="text-[11px]">
+              <Badge variant="secondary" className="text-[11px]">
                 ✉ Contacted{m.contact?.outcome === "unsure" ? " · unsure" : " · waiting for a reply"}
               </Badge>
             )}
-            {m.status === "new" && !m.viewed && <Badge variant="other" className="text-[11px]">New</Badge>}
+            {m.status === "new" && !m.viewed && <Badge variant="secondary" className="text-[11px]">New</Badge>}
           </span>
           <b className="text-[15px] leading-[19px] font-extrabold">{m.card.title}</b>
           <span className="text-xs leading-4 text-muted-foreground">
@@ -325,7 +325,7 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
               Saved ✓ · Unsave
             </button>
           )}
-          <button type="button" className={cn(textBtn, "text-magenta")} onClick={() => dismiss(m.key)}>
+          <button type="button" className={cn(textBtn, "text-muted-foreground")} onClick={() => dismiss(m.key)}>
             Not my pet
           </button>
         </div>
@@ -336,10 +336,10 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
 
 function PublishPrompt({ title = "Still haven’t found your pet?" }: { title?: string }) {
   return (
-    <section className="flex flex-col gap-2 rounded-card bg-navy p-4 text-white shadow-lift md:p-5">
+    <section className="flex flex-col gap-2 rounded-card bg-white p-4 shadow-soft md:p-5">
       <b className="text-[17px] font-extrabold">{title}</b>
-      <p className="text-[13.5px] leading-[19px] text-[#c3cbea]">Publish your report so more people can help you find your pet.</p>
-      <Link href={SEARCH.publish} className={cn(linkBtn, "mt-1 bg-pink text-white shadow-[0_8px_18px_rgb(243_124_255/0.45)] hover:brightness-105")}>
+      <p className="text-[13.5px] leading-[19px] text-muted-foreground">Publish your report so more people can help you find your pet.</p>
+      <Link href={SEARCH.publish} className={cn(navyBtn, "mt-1")}>
         Publish my report
       </Link>
     </section>
@@ -400,7 +400,7 @@ function Outdated() {
   return (
     <div className="flex flex-col gap-2">
       <ClueSays>{"Your report has been updated.\n\nYou can check for potential matches using the updated information."}</ClueSays>
-      <Button variant="ai" className="self-start" onClick={() => router.push(SEARCH.searching)}>
+      <Button className="self-start" onClick={() => router.push(SEARCH.searching)}>
         Check for matches again
       </Button>
     </div>
@@ -505,9 +505,9 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
       <div className="flex flex-col gap-4">
         <BackLink href={back}>{d.submitted ? "Search workspace" : "Potential matches"}</BackLink>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={m.card.kind === "found" ? "found" : "outline"}>{kindLabel(m.card.kind)}</Badge>
-          {m.status === "saved" && <Badge variant="ai">★ Saved</Badge>}
-          {m.status === "contacted" && <Badge variant="match">✉ Contacted</Badge>}
+          <Badge variant="outline">{kindLabel(m.card.kind)}</Badge>
+          {m.status === "saved" && <Badge variant="secondary">★ Saved</Badge>}
+          {m.status === "contacted" && <Badge variant="secondary">✉ Contacted</Badge>}
         </div>
         <PageTitle title={m.card.title} />
         <div className="grid grid-cols-2 gap-3">
@@ -591,7 +591,6 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
             )}
             <Button
               variant="outline"
-              className="text-magenta"
               onClick={() => {
                 dismiss(m.key)
                 router.push(back)
@@ -625,12 +624,12 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
       </div>
       <b className="text-sm">How did it go?</b>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Button variant="green" className="h-11" onClick={() => setFound(true)}>
+        <Button className="h-11" onClick={() => setFound(true)}>
           Pet reunited
         </Button>
         <Button
           variant="outline"
-          className="h-11 text-magenta"
+          className="h-11"
           onClick={() => {
             dismiss(m.key)
             router.push(published ? SEARCH.workspace : SEARCH.matches)
@@ -803,14 +802,14 @@ export function SearchWorkspace() {
 
         <section className="flex flex-col gap-2">
           <h2 className="text-base font-extrabold">Potential matches</h2>
-          <Link href={SEARCH.matches} className="flex items-center gap-3 rounded-card bg-navy p-3.5 text-white shadow-lift">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pink text-lg">✧</span>
+          <Link href={SEARCH.matches} className="flex items-center gap-3 rounded-card bg-white p-3.5 shadow-soft hover:shadow-lift">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint text-lg">✧</span>
             <span className="min-w-0">
               <b className="block text-sm font-extrabold">
                 {fresh.length ? `${fresh.length} potential match${fresh.length > 1 ? "es" : ""} to check` : "No new potential matches"}
                 {unseen ? ` · ${unseen} new` : ""}
               </b>
-              <span className="block text-xs text-[#c3cbea]">
+              <span className="block text-xs text-muted-foreground">
                 {x?.ranAt ? `Last checked ${fmtWhen(x.ranAt).toLowerCase()}` : "Not checked yet"}
               </span>
             </span>

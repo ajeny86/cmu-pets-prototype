@@ -647,7 +647,7 @@ function ReunitedReplies() {
   const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-wrap gap-1.5 pl-1">
-      <Button size="sm" variant="green" onClick={() => setOpen(true)}>
+      <Button size="sm" onClick={() => setOpen(true)}>
         Complete search
       </Button>
       <Button size="sm" variant="outline" onClick={() => act((x) => keepSearching(x, "Not yet"))}>
