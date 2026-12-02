@@ -3,7 +3,7 @@
    except the one-time model download, which the browser then caches. */
 
 import { KINDS, colourName } from "@/lib/ai/engine"
-import { dogSizeVote, KIND_SIZE, sizeUntrusted, type Size } from "@/lib/ai/sizes"
+import { dogSizeVote, sizeUntrusted, type Size } from "@/lib/ai/sizes"
 import type { PhotoLook } from "@/lib/ai/ollama"
 
 type MobileNet = {
@@ -93,7 +93,7 @@ export async function recognise(img: HTMLImageElement): Promise<Recognition> {
     conf: best.sum,
     breed: breed && !/^(tabby|tiger cat|egyptian cat)$/i.test(breed) ? breed : null,
     coat: /tabby|tiger cat/i.test(raw) ? "tabby" : null,
-    size: best.kind === "Dog" ? (sizeUntrusted(best.bi) ? null : dogSizeVote(p)) : (KIND_SIZE[best.kind] ?? null),
+    size: best.kind === "Dog" && !sizeUntrusted(best.bi) ? dogSizeVote(p) : null, // only dogs differ in size
     top,
     ms,
   }
@@ -180,9 +180,9 @@ async function lookLocally(img: HTMLImageElement): Promise<PhotoLook | null> {
 /** MobileNet answers fast for the kind; the local vision model, when it's there, has the last word on breed and size. */
 function merge(r: Recognition, v: PhotoLook | null): Recognition {
   if (!v?.kind) return r
-  if (!r.kind) return { ...r, kind: v.kind, breed: v.breed, size: v.size ?? KIND_SIZE[v.kind] ?? null, failed: false }
+  if (!r.kind) return { ...r, kind: v.kind, breed: v.breed, size: v.kind === "Dog" ? v.size : null, failed: false }
   if (r.kind !== v.kind) return r // they disagree on the animal: keep the cautious reading
-  return { ...r, breed: v.breed, size: v.size ?? r.size }
+  return { ...r, breed: v.breed, size: v.kind === "Dog" ? (v.size ?? r.size) : null }
 }
 
 /** Everything the app reads from one photo: kind, breed, size, colour and a short "look" line. */

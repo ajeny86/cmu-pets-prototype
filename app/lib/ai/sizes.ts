@@ -57,17 +57,3 @@ const LOOKALIKES = new Set([
   "English foxhound", "redbone", "Italian greyhound", "whippet", "Weimaraner", "vizsla", "Doberman", "miniature pinscher",
 ].map((n) => DOGS.findIndex(([d]) => d === n) + FIRST_DOG))
 export const sizeUntrusted = (classIndex: number) => LOOKALIKES.has(classIndex)
-
-/** Animals whose size the species already tells (as in the demo reports: cats are "small"). */
-export const KIND_SIZE: Record<string, Size> = {
-  Cat: "Small",
-  Rabbit: "Small",
-  Hamster: "Small",
-  "Guinea pig": "Small",
-  Ferret: "Small",
-  Bird: "Small",
-  Lizard: "Small",
-  Turtle: "Small",
-  Fish: "Small",
-  Horse: "Large",
-}

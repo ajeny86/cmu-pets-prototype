@@ -117,7 +117,7 @@ const PLACEHOLDER: Partial<Record<FieldKey, string>> = {
 
 /** Required now (spec §6): always animal, last seen and when; plus photo — or, without one, breed, size, colour and coat. */
 function isReq(d: LostDraft, k: FieldKey) {
-  const req = requiredKeys()
+  const req = requiredKeys(d)
   return k === "lost" ? req.includes("location") && !field(d, "city").v : k === "city" ? req.includes("location") && !field(d, "lost").v : req.includes(k as ReqKey)
 }
 

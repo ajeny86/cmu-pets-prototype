@@ -11,6 +11,7 @@ import {
   cap,
   field,
   reportProgress,
+  sizeMatters,
   setField,
   setTimeChip,
   setTimeDate,
@@ -130,6 +131,14 @@ function missingText(d: LostDraft) {
   return andList(parts)
 }
 
+/** The photo question: what's still missing — or, when nothing is, why a photo still helps. */
+function photoAsk(d: LostDraft) {
+  const m = missingText(d)
+  return m
+    ? `To start, I need ${m} — the easiest way is a photo.`
+    : `I have what I need to start. A photo of ${petName(d)} makes it much easier for finders — want to add one?`
+}
+
 /** "today", "yesterday", or the date as the report has it. */
 export function whenShort(d: LostDraft) {
   const t = field(d, "time")
@@ -161,6 +170,7 @@ export function sizeFromBreed(breed?: string | null) {
 
 /** Fill the size from the breed, marked ✧ to check, if it's still empty. Returns it. */
 function sizeFromPhoto(d: LostDraft) {
+  if (!sizeMatters(d)) return null // only dogs differ in size
   // a breed the user (or the profile) gave wins; then the photo's own verdict, which is null when it can't
   // be trusted (a dachshund read as a "redbone") — so a breed the photo guessed never sets the size by itself
   const b = field(d, "breed")
@@ -201,10 +211,7 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
         "profile"
       )
     case "photo":
-      return say(
-        `To start, I need ${missingText(d)} — the easiest way is a photo.`,
-        "photo"
-      )
+      return say(photoAsk(d), "photo")
     case "species":
       return say("What kind of animal is it?", "chips", { k: "species" })
     case "location":
@@ -281,7 +288,7 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   push(d, say(hello + signIn, undefined, { hero: true, signIn: !ctx.signedIn }))
   {
     const intro = said
-      ? `To start, I need ${missingText(d) || `a photo of ${petName(d)}`} — the easiest way is a photo.`
+      ? photoAsk(d)
       : "To start, I need 5 things: the animal, where and when it went missing, its colour and size. A photo gives me most of it."
     push(
       d,

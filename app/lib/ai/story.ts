@@ -156,10 +156,18 @@ export const REQ_LABEL: Record<ReqKey, string> = {
 /** Photo or not decided — kept for the photo question; it no longer changes what's required. */
 export const describing = (d: LostDraft) => !d.lostPhoto && d.photoChoice === "describe"
 
-/** The 5 things needed to start matching (agreed with the design): a finder can always see and say these.
-    A photo is optional — it only fills them in faster. Breed, coat, marks… make the search better. */
-export function requiredKeys(): ReqKey[] {
-  return ["species", "location", "time", "size", "colour"]
+/** Only dogs differ in size: cats, rabbits, birds, turtles… are all about the same, so their size isn't asked. */
+const DOG = /dog|puppy|собак|пёс|пес|щен|c[aã]o/i
+export const sizeMatters = (d?: LostDraft) => {
+  const sp = d ? field(d, "species").v || d.species || "" : ""
+  return !sp || DOG.test(sp) // not known yet: it may be a dog
+}
+
+/** The things needed to start matching (agreed with the design): a finder can always see and say these —
+    animal, where, when, colour, and size for a dog. A photo is optional — it only fills them in faster.
+    Breed, coat, marks… make the search better. */
+export function requiredKeys(d?: LostDraft): ReqKey[] {
+  return sizeMatters(d) ? ["species", "location", "time", "size", "colour"] : ["species", "location", "time", "colour"]
 }
 
 export function isDone(d: LostDraft, k: ReqKey) {
@@ -170,7 +178,7 @@ export function isDone(d: LostDraft, k: ReqKey) {
 
 /** "3 of 4" on the report card. */
 export function reportProgress(d: LostDraft) {
-  const keys = requiredKeys()
+  const keys = requiredKeys(d)
   const missing = keys.filter((k) => !isDone(d, k))
   return { done: keys.length - missing.length, total: keys.length, missing, ready: missing.length === 0 }
 }
