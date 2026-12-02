@@ -120,6 +120,10 @@ export type LostSearch = {
   postContact?: "phone" | "email"
   /** Clue's conversation in the workspace. */
   chat?: WorkspaceMsg[]
+  /** Tools the owner opened in Clue: they stay pinned, so nobody has to ask for them again. */
+  pinned?: PanelTool[]
+  /** The pinned tool that's open now. */
+  panel?: PanelTool | null
 }
 
 export type HelpFrom = "last" | "home" | "me" | "other"
@@ -135,6 +139,7 @@ export type SearchMapSettings = {
   radiusKm: number
 }
 /** A tool Clue can open in the workspace — the same component the form uses. */
+export type PanelTool = "matches" | "saved" | "map" | "help"
 export type WorkspaceTool = "matches" | "saved" | "map" | "share" | "poster" | "help" | "steps" | "edit" | "recheck" | "found" | "publish"
 export type WorkspaceMsg = { id: string; from: "clue" | "me"; text: string; tool?: WorkspaceTool; at: number }
 

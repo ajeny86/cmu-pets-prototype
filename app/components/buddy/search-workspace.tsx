@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { atBearing, type LatLng } from "@/lib/ai/engine"
-import { cap, field, searchOutdated, type HelpFrom, type HelpKind, type LostDraft, type SearchMapSettings, type WorkspaceMsg, type WorkspaceTool } from "@/lib/ai/story"
+import { cap, field, searchOutdated, type HelpFrom, type HelpKind, type LostDraft, type PanelTool, type SearchMapSettings, type WorkspaceMsg, type WorkspaceTool } from "@/lib/ai/story"
 import { fmtKm, kmBetween, nearbyHelp } from "@/lib/demo-data"
 import { REPORT_PATH } from "@/lib/guide"
 import { toSpecies } from "@/lib/lost-pets/query"
@@ -119,7 +119,14 @@ export function SearchWorkspace() {
     else if (t === "edit") router.push(REPORT_PATH)
     else if (t === "publish") router.push(SEARCH.publish)
     else if (t === "recheck") router.push(SEARCH.searching)
-    else document.getElementById(`ws-${t}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+    else if (mode === "clue" && isPanel(t)) {
+      // in Clue the step's tool gets pinned and opened, like asking Clue for it
+      onSearch((x) => {
+        if (!(x.pinned ?? []).includes(t)) x.pinned = [...(x.pinned ?? []), t]
+        x.panel = t
+      })
+      setTimeout(() => document.getElementById("ws-pinned")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
+    } else document.getElementById(`ws-${t}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
   const tools = { d, s, base, groups, onTool: open }
 
@@ -751,12 +758,13 @@ function NearbyHelp({ d, base }: ToolProps) {
 
 /* ---------- Recommended next steps: adapts to the situation, ticks only what the app can know ---------- */
 
-function NextSteps({ d, groups, onTool }: ToolProps) {
+function NextSteps({ d, groups, onTool, title = "Recommended next steps" }: ToolProps & { title?: string }) {
   const steps = nextSteps(d, groups.fresh.length)
   const done = steps.filter((x) => x.done).length
+  const first = steps.find((x) => !x.done)?.id
   return (
     <section className="flex flex-col gap-3">
-      <SectionHead id="ws-steps" title="Recommended next steps">
+      <SectionHead id="ws-steps" title={title}>
         {done} of {steps.length} done · tick what you’ve done — nothing here is required.
       </SectionHead>
       <ul className="flex flex-col gap-1">
@@ -771,7 +779,8 @@ function NextSteps({ d, groups, onTool }: ToolProps) {
               aria-label={st.text}
             />
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span className={cn("text-[14px] leading-[19px]", st.done ? "text-muted-foreground line-through decoration-1" : "text-navy")}>{st.text}</span>
+              {st.id === first && <span className="text-[11px] font-extrabold tracking-wide text-teal uppercase">Do this first</span>}
+              <span className={cn("text-[14px] leading-[19px]", st.done ? "text-muted-foreground line-through decoration-1" : "text-navy", st.id === first && "font-bold")}>{st.text}</span>
               <span className="flex gap-3 text-xs">
                 {st.auto && st.done && <span className="font-semibold text-teal">Done</span>}
                 {st.tool && !st.done && (
@@ -821,8 +830,47 @@ function suggestions(d: LostDraft, g: Groups): WorkspaceTool[] {
   if (g.fresh.length || g.unreviewed.length) out.push("matches")
   if (g.saved.length) out.push("saved")
   if (!d.submitted) out.push("publish")
-  out.push("map", "share", "poster", "help", "steps")
-  return out.slice(0, 5)
+  out.push("map", "share", "poster", "help")
+  const pinned = d.search?.pinned ?? []
+  return out.filter((t) => !pinned.includes(t as PanelTool)).slice(0, 5)
+}
+
+const PANELS: Record<PanelTool, string> = { matches: "Matches", saved: "Saved", map: "Map", help: "Nearby help" }
+const isPanel = (t: WorkspaceTool): t is PanelTool => t in PANELS
+
+/** What the owner opened once stays here: one tap away, no asking Clue again. */
+function Pinned(p: ToolProps) {
+  const x = p.d.search
+  const pinned = x?.pinned ?? []
+  if (!pinned.length) return null
+  const open = x?.panel ?? null
+  const pick = (t: PanelTool) => onSearch((s) => void (s.panel = s.panel === t ? null : t))
+  const unpin = (t: PanelTool) =>
+    onSearch((s) => {
+      s.pinned = (s.pinned ?? []).filter((k) => k !== t)
+      if (s.panel === t) s.panel = s.pinned[0] ?? null
+    })
+  return (
+    <section id="ws-pinned" className="flex scroll-mt-24 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-1" aria-label="Pinned">
+        <span className="mr-1 text-[11px] font-extrabold tracking-wide text-muted-foreground uppercase">Pinned</span>
+        {pinned.map((t) => (
+          <button key={t} type="button" aria-pressed={open === t} onClick={() => pick(t)} className={cn("cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-bold", open === t ? "bg-navy text-white" : "text-navy hover:bg-white/60")}>
+            {PANELS[t]}
+            {t === "matches" && p.groups.fresh.length ? ` · ${p.groups.fresh.length} new` : ""}
+          </button>
+        ))}
+      </div>
+      {open && (
+        <div className="flex flex-col gap-2">
+          <ToolInChat tool={open} {...p} />
+          <button type="button" onClick={() => unpin(open)} className={cn(textBtn, "self-start text-xs text-muted-foreground")}>
+            Unpin {PANELS[open].toLowerCase()}
+          </button>
+        </div>
+      )}
+    </section>
+  )
 }
 
 const INTENTS: [WorkspaceTool, RegExp][] = [
@@ -845,7 +893,7 @@ const REPLY: Record<WorkspaceTool, string> = {
   share: "I’ll prepare a post from your report — you check it and choose what contact to show.",
   poster: "I’ll make a poster from your report. A phone number is needed so people on the street can call.",
   help: "Here are vets, shelters and pet shops nearby.",
-  steps: "Here’s what you could do next. Tick what you’ve done.",
+  steps: "Your steps are at the top — start with the one marked “Do this first” and tick what you’ve done.",
   edit: "You can change anything in your report — it updates the same report, not a new one.",
   recheck: "Your report changed — I can check for matches using the updated information.",
   found: "",
@@ -857,16 +905,41 @@ function WorkspaceClue(p: ToolProps) {
   const chat = d.search?.chat ?? []
   const { speaking, toggle } = useReadAloud()
   const endRef = useRef<HTMLDivElement>(null)
-  const lastTool = [...chat].reverse().find((m) => m.tool)?.id
+  const toPanel = useRef(false)
+  const seen = useRef(chat.length)
+  const lastTool = [...chat].reverse().find((m) => m.tool && !isPanel(m.tool))?.id
+  // only a new message scrolls down — opening the page starts at the top, at the steps
   useEffect(() => {
-    if (chat.length) endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+    if (chat.length <= seen.current) return void (seen.current = chat.length)
+    seen.current = chat.length
+    if (toPanel.current) toPanel.current = false
+    else endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
   }, [chat.length])
 
   const push = (...msgs: Omit<WorkspaceMsg, "id" | "at">[]) =>
     onSearch((x) => {
       x.chat = [...(x.chat ?? []), ...msgs.map((m, i) => ({ ...m, id: `w${Date.now().toString(36)}${i}`, at: Date.now() }))].slice(-40)
     })
-  const ask = (tool: WorkspaceTool, said?: string) => {
+  const scrollTo = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
+  const ask = (tool: WorkspaceTool, said?: string, typed = false) => {
+    if (tool === "steps") {
+      if (typed) push({ from: "me", text: said ?? "" }, { from: "clue", text: REPLY.steps })
+      toPanel.current = typed
+      return scrollTo("ws-steps")
+    }
+    if (isPanel(tool)) {
+      const was = (d.search?.pinned ?? []).includes(tool)
+      onSearch((x) => {
+        if (!(x.pinned ?? []).includes(tool)) x.pinned = [...(x.pinned ?? []), tool]
+        x.panel = tool
+      })
+      // the first time Clue says where it is; after that it just opens — no repeat in the chat
+      if (!was || typed) {
+        toPanel.current = true
+        push({ from: "me", text: said ?? CLUE_TOOLS[tool] ?? tool }, { from: "clue", text: was ? `${PANELS[tool]} is pinned above — I’ve opened it.` : `${REPLY[tool]}\n\nI’ve pinned it above, so it’s one tap away next time.`, tool })
+      }
+      return scrollTo("ws-pinned")
+    }
     if (tool === "share" || tool === "poster" || tool === "edit" || tool === "publish") p.onTool(tool)
     push({ from: "me", text: said ?? CLUE_TOOLS[tool] ?? tool }, { from: "clue", text: REPLY[tool], tool })
   }
@@ -883,36 +956,42 @@ function WorkspaceClue(p: ToolProps) {
       return
     }
     if (hit === "help" && /home/i.test(t)) onSearch((x) => void (x.help = { ...x.help, from: "home" }))
-    ask(hit, t)
+    ask(hit, t, true)
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6">
       <Bubble id="opening" hero text={opening(d, groups)} speaking={speaking} onRead={toggle} />
-      {chat.map((m) =>
-        m.from === "me" ? (
-          <p key={m.id} className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
-            {m.text}
-          </p>
-        ) : (
-          <div key={m.id} className="flex flex-col gap-3">
-            <Bubble id={m.id} text={m.text} speaking={speaking} onRead={toggle} />
-            {m.tool && m.id === lastTool && <ToolInChat tool={m.tool} {...p} />}
-          </div>
-        )
-      )}
-      <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
-        {suggestions(d, groups).map((t) => {
-          const label = t === "matches" && groups.fresh.length ? "Check new potential matches" : CLUE_TOOLS[t]
-          return (
-            <button key={t} type="button" onClick={() => ask(t, label)} className="cursor-pointer rounded-full bg-white/85 px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-white">
-              {label}
-            </button>
+      {/* clear steps that stay on screen: what to do first, what's done */}
+      <NextSteps {...p} title="Your steps" />
+      <Pinned {...p} />
+      <section className="flex flex-col gap-4" aria-label="Ask Clue">
+        <h2 className="text-section">Ask Clue</h2>
+        {chat.map((m) =>
+          m.from === "me" ? (
+            <p key={m.id} className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
+              {m.text}
+            </p>
+          ) : (
+            <div key={m.id} className="flex flex-col gap-3">
+              <Bubble id={m.id} text={m.text} speaking={speaking} onRead={toggle} />
+              {m.tool && m.id === lastTool && <ToolInChat tool={m.tool} {...p} />}
+            </div>
           )
-        })}
-      </div>
-      <div ref={endRef} />
-      <InputBar onSend={send} photos={false} placeholder="Ask Clue — type or speak…" />
+        )}
+        <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
+          {suggestions(d, groups).map((t) => {
+            const label = t === "matches" && groups.fresh.length ? "Check new potential matches" : CLUE_TOOLS[t]
+            return (
+              <button key={t} type="button" onClick={() => ask(t, label)} className="cursor-pointer rounded-full bg-white/85 px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-white">
+                {label}
+              </button>
+            )
+          })}
+        </div>
+        <div ref={endRef} />
+        <InputBar onSend={send} photos={false} placeholder="Any other question — type or speak…" />
+      </section>
     </div>
   )
 }
@@ -1034,6 +1113,7 @@ function SharePostBody({ onClose }: { onClose: () => void }) {
       if (!st.draft.search) return
       st.draft.search.contactName = name.trim()
       st.draft.search.postContact = method
+      st.draft.search.steps = { ...st.draft.search.steps, share: true }
       if (method === "phone" && phone.trim()) Object.assign(field(st.draft, "contact"), { v: phone.trim(), s: "ok" })
     })
   const fileName = `missing-${(d.pet?.trim() || "pet").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${format}.png`
