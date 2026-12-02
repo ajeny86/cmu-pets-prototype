@@ -140,7 +140,12 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   d.convo = []
   const said = d.transcript.trim()
   // what they said is already in the report card above — no need to repeat it here
-  push(d, say(said ? `I’m sorry ${petName(d)} is missing. Let’s get the search started.` : "Hi, I’m Clue. I’ll help you find your pet.", undefined, { hero: true }))
+  // a guest may already have an account: remind them first, so they don't type everything twice
+  const hello = said ? `I’m sorry ${petName(d)} is missing.` : "Hi, I’m Clue. I’ll help you find your pet."
+  const signIn = ctx.signedIn
+    ? " Let’s get the search started."
+    : ` If you already have a buddy account, sign in — I’ll fill in the report from ${d.pet ? `${d.pet}’s` : "your pet’s"} profile. If not, let’s continue.`
+  push(d, say(hello + signIn, undefined, { hero: true, signIn: !ctx.signedIn }))
   if (stageOf(d, ctx) === "profile") {
     push(d, say("", undefined, { benefits: true }))
     proceed(d, ctx)

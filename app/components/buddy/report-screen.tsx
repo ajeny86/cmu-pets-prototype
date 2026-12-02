@@ -12,6 +12,7 @@ import { DAY_PARTS, TIME_CHIPS, isoDay, type LatLng } from "@/lib/ai/engine"
 import { cap, field, freshDraft, petLabel, reportProgress, REQ_LABEL, type ConvoMsg, type FieldKey, type LostDraft } from "@/lib/ai/story"
 import { useDictation } from "@/lib/ai/speech"
 import { answer, askMore, BENEFITS, OPTIONS, petName, resume, startConversation, userSays, welcomeBack, whenShort, type Action, type Ctx } from "@/lib/report/clue"
+import { signInDemo } from "@/lib/guide"
 import { getState, uid, update, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
@@ -335,7 +336,22 @@ function ClueMessage({ m, d, first, speaking, onRead, onEdit, onSpot }: { m: Con
     return (
       <div className="flex items-end gap-2">
         <Clue state="hello" width={118} alt="Clue" priority className="shrink-0" />
-        <div className="mb-3 max-w-[min(100%,420px)]">{bubble}</div>
+        <div className="mb-3 flex max-w-[min(100%,420px)] flex-col gap-2">
+          {bubble}
+          {!!m.data?.signIn && !m.done && !getState().profile && (
+            <Button
+              variant="outline"
+              className="self-start"
+              onClick={() => {
+                signInDemo()
+                toast("Signed in — the report is filled in from your profile")
+                say({ type: "profile", to: "used" }, "Signed in")
+              }}
+            >
+              Sign in
+            </Button>
+          )}
+        </div>
       </div>
     )
   // what Clue can do, then the photo question — one panel
