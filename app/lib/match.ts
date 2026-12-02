@@ -4,6 +4,7 @@
 import { atBearing, bindReport, ruleVerdict, type DemoFound, type LatLng, type SearchResult } from "@/lib/ai/engine"
 import type { LostDraft } from "@/lib/ai/story"
 import { kmBetween } from "@/lib/demo-data"
+import { searchRadiusFor } from "@/lib/search-radius"
 import type { FoundReport } from "@/lib/store"
 
 const bearing = (a: LatLng, b: LatLng) => {
@@ -46,8 +47,10 @@ export type MatchResult = SearchResult & { ll?: LatLng; localId?: string; photo?
 /** Best found report for this lost pet: demo reports + this device's found reports. */
 export function findMatch(draft: LostDraft, center: LatLng, local: FoundReport[]): MatchResult | null {
   const S = structuredClone(draft)
-  const demo = bindReport(S).searchFound()
-  const lost = bindReport(S).lostForRule()
+  // "nearby" means inside this pet's search radius (cat 500 m … large dog 5 km), not a flat 2 km
+  const nearKm = searchRadiusFor(draft).km
+  const demo = bindReport(S).searchFound(nearKm)
+  const lost = { ...bindReport(S).lostForRule(), nearKm }
   const mine = local
     .map((r) => ({ r, f: localToDemo(r, draft.lostPin ?? center) }))
     .filter((x): x is { r: FoundReport; f: NonNullable<ReturnType<typeof localToDemo>> } => !!x.f)

@@ -96,6 +96,8 @@ export interface RuleLost {
   colour: string | null
   size: string | null
   lostDay: Date
+  /** Search radius for this pet (lib/search-radius); without it the lab's RULE.NEAR_KM. */
+  nearKm?: number
 }
 export type Clue = [string, number]
 export interface Verdict {
@@ -152,5 +154,5 @@ export function bindReport(S: ReportState): {
   applyWhen(w: When): void
   parseStory(raw: string, opts?: { merge?: boolean; asked?: FieldKey | null }): StoryFound
   lostForRule(): RuleLost
-  searchFound(): SearchResult | null
+  searchFound(nearKm?: number): SearchResult | null
 }

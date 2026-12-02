@@ -15,6 +15,7 @@ import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { AiNote, LinkCard, PetPhoto, SectionTitle, speciesEmoji, StatusSteps } from "@/components/buddy/kit"
 import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
+import { searchRadiusFor } from "@/lib/search-radius"
 import { centerFor, Pill, Progress, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
@@ -392,6 +393,8 @@ export function NoMatch() {
   const sp = (d.species || "pet").toLowerCase()
   const city = field(d, "city").v || "your area"
   const base = d.lostPin ?? center
+  const radius = searchRadiusFor(d)
+  const edge = [0, 90, 180, 270].map((deg) => atBearing(base, radius.km, deg)) // fit the whole circle in view
   const phone = field(d, "contact").v
   const tips = [...(typeof TIPS[sp] === "string" ? [TIPS[sp] as string] : []), ...TIPS.common].map((t) => t.replace("{n}", n))
   const vets = nearestPlaces(base, showAll ? 5 : 3)
@@ -500,7 +503,10 @@ export function NoMatch() {
       </div>
 
       <section className="flex flex-col gap-3 md:sticky md:top-24">
-        <BuddyMap className="h-[260px] md:h-[400px]" center={base} zoom={14} pins={pins} />
+        <BuddyMap className="h-[260px] md:h-[400px]" center={base} zoom={14} pins={pins} circle={{ center: base, radius: radius.km * 1000 }} fit={edge} />
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          <b className="text-navy">Searching within ~{radius.km < 1 ? `${Math.round(radius.km * 1000)} m` : `${radius.km} km`}</b> — {radius.why}.
+        </p>
         <div className="flex flex-wrap gap-1.5">
           {LAYERS.map((l) => (
             <Pill key={l} on={layers.includes(l)} onClick={() => setLayers(layers.includes(l) ? layers.filter((x) => x !== l) : [...layers, l])}>

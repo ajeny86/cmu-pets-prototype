@@ -3,8 +3,9 @@
    Matching uses the same Lab 01 rule as the app (ruleVerdict in lib/ai/engine.js):
    colour +2 (look-alike +1) · within 2 km +2 · same size +1 · found within 7 days +1 · after 30 days −2 · match ≥ 5, maybe ≥ 2. */
 
-import { RULE, ruleVerdict } from "@/lib/ai/engine"
+import { ruleVerdict } from "@/lib/ai/engine"
 import { kmBetween } from "@/lib/demo-data"
+import { searchRadius } from "@/lib/search-radius"
 import { AREAS, REPORTS, type AreaKey, type PetReport, type Size, type Species, type Status } from "@/lib/lost-pets/db"
 
 const DAY = 864e5
@@ -178,6 +179,8 @@ export function findMatches(q: LostPetQuery) {
   if (!species) return { understood, candidates: 0, matches: [] as Match[] }
 
   const from = area ? AREAS[area].ll : null
+  // the search radius for this pet; a neighbourhood with no exact spot is at least ~1 km
+  const nearKm = searchRadius({ species, size, daysAgo: lostDaysAgo, area: area ? "neighbourhood" : null }).km
   const lostDay = Date.now() - lostDaysAgo * DAY
   const breedWords = (q.breed ?? "").toLowerCase().split(/\W+/).filter((w) => w.length > 3)
   const pool = REPORTS.filter((r) => (r.status === "found" || r.status === "sighted") && r.species === species)
@@ -186,14 +189,14 @@ export function findMatches(q: LostPetQuery) {
     .map((r): Match | null => {
       const km = from ? Math.round(kmBetween(from, AREAS[r.area].ll) * 10) / 10 : null
       const v = ruleVerdict(
-        { sp: species, colour, size, lostDay: new Date(lostDay) },
+        { sp: species, colour, size, lostDay: new Date(lostDay), nearKm },
         { sp: r.species, colour: r.colour, size: r.size, km: km ?? 99, bearing: 0, daysAgo: r.daysAgo, where: r.place, desc: r.description }
       )
       if (v.verdict === "no") return null
       // "comparable" means it looks like the pet or was near where it went missing — not only the same size and fresh
       if (!v.clues.some(([c]) => /colour|from where/i.test(c))) return null
       const reasons = v.clues.map(([c, p]) => `${c} (${p > 0 ? "+" : ""}${p})`)
-      if (km != null && km > RULE.NEAR_KM) reasons.push(`${km} km from ${AREAS[area!].name}`)
+      if (km != null && km > nearKm) reasons.push(`${km} km from ${AREAS[area!].name}`)
       if (breedWords.length && r.breed && breedWords.some((w) => r.breed!.toLowerCase().includes(w))) reasons.push(`Breed looks the same: ${r.breed}`)
       return { report: r, verdict: v.verdict, score: v.score, reasons, km }
     })

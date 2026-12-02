@@ -31,6 +31,7 @@ import { DEFAULT_CENTER } from "@/lib/demo-data"
 import { Clue } from "@/components/buddy/clue"
 import { AskBar, PetPhoto, PhotoPicker, speciesEmoji } from "@/components/buddy/kit"
 import { BuddyMap, placeLL, placeName } from "@/components/buddy/map"
+import { wholeArea } from "@/lib/report/places"
 import { Button } from "@/components/ui/button"
 
 export const setDraft = (fn: (d: LostDraft) => LostDraft) =>
@@ -225,7 +226,15 @@ export function useCurrentLocation(onPin: (ll: LatLng, name: string | null) => v
 }
 
 export async function centerFor(d: LostDraft): Promise<LatLng> {
-  return d.lostPin ?? (await placeLL(field(d, "lost").v && field(d, "city").v ? `${field(d, "lost").v}, ${field(d, "city").v}` : null)) ?? (await placeLL(field(d, "city").v, CITY_LL)) ?? DEFAULT_CENTER
+  const lost = field(d, "lost").v
+  const city = field(d, "city").v
+  return (
+    d.lostPin ??
+    wholeArea(lost)?.ll ?? // "Sintra", "Jamor Park": the area's centre
+    (lost ? await placeLL(city ? `${lost}, ${city}` : lost) : null) ??
+    (await placeLL(city, CITY_LL)) ??
+    DEFAULT_CENTER
+  )
 }
 
 function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
