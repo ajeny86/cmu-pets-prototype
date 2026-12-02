@@ -109,7 +109,7 @@ function useOpenSearch(needSearch = true) {
 function NoPhoto({ size = 96, className }: { size?: number; className?: string }) {
   return (
     <div
-      className={cn("flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-[14px] bg-background text-center text-[10.5px] leading-[13px] font-semibold text-periwinkle-2", className)}
+      className={cn("flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-[14px] bg-tint text-center text-[10.5px] leading-[13px] font-semibold text-periwinkle-2", className)}
       style={{ width: size, height: size }}
       aria-label="No photo available"
     >
@@ -278,10 +278,10 @@ function useDismiss() {
   }
 }
 
-/** The matches as one white list with thin lines between them — not a stack of separate cards. */
+/** The matches straight on the page, a thin line between them — no cards or frames around them. */
 function MatchList({ matches }: { matches: SearchMatch[] }) {
   return (
-    <div className="flex flex-col divide-y divide-line rounded-card bg-white px-4 shadow-soft">
+    <div className="flex flex-col divide-y divide-line border-y border-line">
       {matches.map((m) => (
         <MatchRow key={m.key} m={m} />
       ))}
