@@ -140,7 +140,7 @@ export function SearchWorkspace() {
         <SearchStatus d={d} groups={groups} checking={checking} onOpen={() => open(groups.fresh.length || groups.unreviewed.length ? "matches" : "saved")} />
       </header>
 
-      <ReportSummary d={d} onShare={() => setDialog("share")} onPoster={() => setDialog("poster")} onClose={() => setDialog("close")} />
+      <ReportSummary d={d} onShare={() => setDialog("share")} onClose={() => setDialog("close")} />
       {searchOutdated(d) && <Outdated />}
 
       {/* one page, in the order to work through it; Clue at the bottom for questions */}
@@ -151,8 +151,7 @@ export function SearchWorkspace() {
         <AskClue {...tools} />
       </div>
 
-      <SharePost open={dialog === "share"} onClose={() => setDialog(null)} />
-      <PosterDialog open={dialog === "poster"} onClose={() => setDialog(null)} />
+      <PostAndPoster open={dialog === "share" || dialog === "poster"} start={dialog === "poster" ? "poster" : "story"} onClose={() => setDialog(null)} />
       <CloseSearchDialog open={dialog === "close"} onClose={() => setDialog(null)} />
       <CompleteDialog open={dialog === "found"} onClose={() => setDialog(null)} />
     </div>
@@ -244,7 +243,7 @@ function SearchStatus({ d, groups, checking, onOpen }: { d: LostDraft; groups: G
 
 /* ---------- the owner's own report: collapsed by default ---------- */
 
-function ReportSummary({ d, onShare, onPoster, onClose }: { d: LostDraft; onShare: () => void; onPoster: () => void; onClose: () => void }) {
+function ReportSummary({ d, onShare, onClose }: { d: LostDraft; onShare: () => void; onClose: () => void }) {
   const [view, setView] = useState<null | "full" | "edit">(null)
   const open = view === "full"
   const editing = view === "edit"
@@ -310,10 +309,7 @@ function ReportSummary({ d, onShare, onPoster, onClose }: { d: LostDraft; onShar
           </dl>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" className="h-11" onClick={onShare}>
-              Share post
-            </Button>
-            <Button variant="outline" className="h-11" onClick={onPoster}>
-              Print poster
+              Post or poster
             </Button>
           </div>
           <button type="button" className={cn(textBtn, "self-start text-magenta")} onClick={onClose}>
@@ -398,14 +394,11 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
   return (
     <section className="flex flex-col gap-3">
       <SectionHead id="ws-share" title="Help more people find your pet">
-        Spread the word about your missing pet.
+        A picture from your report for a story, a feed post or a printed poster.
       </SectionHead>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => onTool("share")}>Share post</Button>
-        <Button variant="outline" onClick={() => onTool("poster")}>
-          Print poster
-        </Button>
-      </div>
+      <Button className="self-start" onClick={() => onTool("share")}>
+        Make a post or poster
+      </Button>
     </section>
   )
 }
@@ -938,7 +931,7 @@ function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
   return null
 }
 
-/* ---------- Share post: from the saved report; only the contact is asked, only if missing ---------- */
+/* ---------- Post & poster: from the saved report ---------- */
 
 function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   if (!open) return null
@@ -957,14 +950,9 @@ function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () 
   )
 }
 
-function SharePost({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <Announcement kind="share" onClose={onClose} /> : null
-}
-
-/* ---------- Print poster: the same sheet, an A4 picture to print; a phone number is needed ---------- */
-
-function PosterDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <Announcement kind="poster" onClose={onClose} /> : null
+/** Post & poster: one sheet — a story, a feed post or an A4 poster, from the report. */
+function PostAndPoster({ open, start, onClose }: { open: boolean; start: PostFormat; onClose: () => void }) {
+  return open ? <Announcement start={start} onClose={onClose} /> : null
 }
 
 /** Print one picture on its own page (a hidden frame, so no pop-up). */
@@ -986,26 +974,27 @@ function printImage(url: string) {
   else img.onload = go
 }
 
-/** Share post and Print poster: one sheet, the same layout — preview, contact, the two buttons. */
-function Announcement({ kind, onClose }: { kind: "share" | "poster"; onClose: () => void }) {
+/** One sheet for the post and the poster: format, preview, contact (name, phone, email — any of the two), share / print / save. */
+function Announcement({ start, onClose }: { start: PostFormat; onClose: () => void }) {
   const s = useBuddy()
   const d = s.draft
   const x = d.search
-  const poster = kind === "poster"
   const [name, setName] = useState(x?.contactName || s.profile?.name?.split(" ")[0] || "")
-  const [method, setMethod] = useState<"phone" | "email">(poster ? "phone" : (x?.postContact ?? (field(d, "contact").v ? "phone" : "email")))
   const [phone, setPhone] = useState(field(d, "contact").v || s.profile?.phone || "")
-  const [email, setEmail] = useState(field(d, "email").v || s.profile?.email || "")
-  const [format, setFormat] = useState<PostFormat>(poster ? "poster" : "story")
+  const [email, setEmail] = useState(x?.postEmail || "")
+  const [format, setFormat] = useState<PostFormat>(start)
   const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null)
   const [edited, setEdited] = useState<string | null>(null)
   const [tried, setTried] = useState(false)
-  const value = method === "phone" ? phone.trim() : email.trim()
-  const valueOk = method === "phone" ? /^\+?[\d\s()-]{7,}$/.test(value) : EMAIL.test(value)
-  const valid = !!name.trim() && valueOk
-  const contact = { name: name.trim() || "[your name]", value: value || `[your ${method}]` }
-  const caption = edited ?? postText(d, contact)
-  const card = JSON.stringify(postCard(d, { ...contact, method }))
+  const poster = format === "poster"
+  const ph = phone.trim()
+  const em = email.trim()
+  const phoneOk = !ph || /^\+?[\d\s()-]{7,}$/.test(ph)
+  const emailOk = !em || EMAIL.test(em)
+  const valid = !!name.trim() && !!(ph || em) && phoneOk && emailOk
+  const shown = { name: name.trim() || "[your name]", phone: phoneOk ? ph : "", email: emailOk ? em : "" }
+  const caption = edited ?? postText(d, { name: shown.name, value: [shown.phone, shown.email].filter(Boolean).join(" · ") || "[your phone or email]" })
+  const card = JSON.stringify(postCard(d, shown))
   const thing = poster ? "poster" : "post"
 
   // redraw the picture when the report, the contact or the format changes
@@ -1033,16 +1022,14 @@ function Announcement({ kind, onClose }: { kind: "share" | "poster"; onClose: ()
       const sx = st.draft.search
       if (!sx) return
       sx.contactName = name.trim()
+      sx.postEmail = em
       if (poster) sx.posterAt = Date.now()
-      else {
-        sx.postContact = method
-        sx.steps = { ...sx.steps, share: true }
-      }
-      if (method === "phone" && phone.trim()) Object.assign(field(st.draft, "contact"), { v: phone.trim(), s: "ok" })
+      else sx.steps = { ...sx.steps, share: true }
+      if (ph) Object.assign(field(st.draft, "contact"), { v: ph, s: "ok" })
     })
   const ok = () => {
     setTried(true)
-    if (!valid) toast(poster ? "Add your name and a phone number people can call" : "Add your name and a way to contact you first")
+    if (!valid) toast("Add your name and a phone number or an email")
     return valid && !!image
   }
   const fileName = `missing-${(d.pet?.trim() || "pet").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${format}.png`
@@ -1082,21 +1069,17 @@ function Announcement({ kind, onClose }: { kind: "share" | "poster"; onClose: ()
   }
   const pill = (on: boolean) => cn("cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold", on ? "bg-navy text-white" : "text-navy hover:bg-white/60")
   return (
-    <Sheet open onClose={onClose} title={poster ? "Print a missing pet poster" : "Share a missing pet post"}>
+    <Sheet open onClose={onClose} title="Missing pet post & poster">
       <p className="text-[13.5px] leading-[19px] text-muted-foreground">
-        {poster
-          ? `A poster made from your report — print it or save it, then put it up near where ${d.pet?.trim() || "your pet"} went missing.`
-          : "A picture made from your report, ready for a story or a feed post. Nothing is posted automatically."}
+        Made from your report: share it in a story or a feed post, or print it as a poster. Nothing is posted automatically.
       </p>
-      {!poster && (
-        <div role="radiogroup" aria-label="Picture size" className="flex gap-1">
-          {(["story", "post"] as const).map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={format === k} onClick={() => setFormat(k)} className={pill(format === k)}>
-              {POST_SIZE[k].label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div role="radiogroup" aria-label="Format" className="flex flex-wrap gap-1">
+        {(["story", "post", "poster"] as const).map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={format === k} onClick={() => setFormat(k)} className={pill(format === k)}>
+            {POST_SIZE[k].label}
+          </button>
+        ))}
+      </div>
       <div className="grid min-h-[200px] place-items-center">
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element -- a picture drawn on this device (blob: URL)
@@ -1105,31 +1088,29 @@ function Announcement({ kind, onClose }: { kind: "share" | "poster"; onClose: ()
           <p className="text-sm text-muted-foreground">Drawing your {thing}…</p>
         )}
       </div>
-      <b className="text-[14px]">Who should people contact?</b>
+      <div className="flex flex-col gap-0.5">
+        <b className="text-[14px]">Contact information</b>
+        <span className="text-xs text-muted-foreground">Your name, and a phone number, an email or both — add what you want to show.</span>
+      </div>
       <label className="flex flex-col gap-1 text-[13px] font-bold">
         Contact name
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="First name is enough" autoComplete="given-name" className={inputCls} aria-invalid={tried && !name.trim()} />
       </label>
-      {!poster && (
-        <div role="radiogroup" aria-label="Contact shown in the post" className="flex gap-1">
-          {(["phone", "email"] as const).map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={method === k} onClick={() => (setMethod(k), setEdited(null))} className={pill(method === k)}>
-              {k === "phone" ? "Phone number" : "Email"}
-            </button>
-          ))}
-        </div>
-      )}
       <label className="flex flex-col gap-1 text-[13px] font-bold">
-        {poster ? "Phone number" : <span className="sr-only">{method === "phone" ? "Phone number" : "Email"}</span>}
-        {method === "phone" ? (
-          <input type="tel" value={phone} onChange={(e) => (setPhone(e.target.value), setEdited(null))} placeholder="+351 900 000 000" autoComplete="tel" className={inputCls} aria-invalid={tried && !valueOk} />
-        ) : (
-          <input type="email" value={email} onChange={(e) => (setEmail(e.target.value), setEdited(null))} placeholder="you@example.com" autoComplete="email" className={inputCls} aria-invalid={tried && !valueOk} />
-        )}
+        <span>
+          Phone number <span className="font-normal text-muted-foreground">(optional)</span>
+        </span>
+        <input type="tel" value={phone} onChange={(e) => (setPhone(e.target.value), setEdited(null))} placeholder="+351 900 000 000" autoComplete="tel" className={inputCls} aria-invalid={(tried && !ph && !em) || !phoneOk} />
+        {!phoneOk && <span className="text-xs font-semibold text-magenta">This doesn’t look like a phone number.</span>}
       </label>
-      <p className="text-xs font-semibold text-magenta">
-        This {method === "phone" ? "phone number" : "email"} will be visible to everyone who sees your {thing}.
-      </p>
+      <label className="flex flex-col gap-1 text-[13px] font-bold">
+        <span>
+          Email <span className="font-normal text-muted-foreground">(optional)</span>
+        </span>
+        <input type="email" value={email} onChange={(e) => (setEmail(e.target.value), setEdited(null))} placeholder="you@example.com" autoComplete="email" className={inputCls} aria-invalid={(tried && !ph && !em) || !emailOk} />
+        {!emailOk && <span className="text-xs font-semibold text-magenta">This doesn’t look like an email.</span>}
+      </label>
+      <p className="text-xs font-semibold text-magenta">What you add here will be visible to everyone who sees your {thing}.</p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={primary} disabled={!image}>
           {poster ? "Print poster" : "Share picture"}

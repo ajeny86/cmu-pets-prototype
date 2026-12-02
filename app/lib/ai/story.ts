@@ -116,8 +116,8 @@ export type LostSearch = {
   help?: { from: HelpFrom; ll?: [number, number] | null; name?: string; kinds?: HelpKind[] }
   /** The pet's home area for Nearby help — private, never published. */
   home?: { ll: [number, number]; name: string } | null
-  /** What the social post shows to reach the owner: the owner picks it. */
-  postContact?: "phone" | "email"
+  /** The email shown on the post / poster, only if the owner added one there. */
+  postEmail?: string
   /** Clue's conversation in the workspace. */
   chat?: WorkspaceMsg[]
 }

@@ -25,12 +25,13 @@ export type PostCard = {
   place: string | null
   since: string | null
   contactName: string
-  contactValue: string
-  method: "phone" | "email"
+  /** Phone and / or email: whatever the owner chose to show. */
+  phone: string
+  email: string
 }
 
 /** What goes on the picture: the report's clean values only. */
-export function postCard(d: LostDraft, contact: { name: string; value: string; method: "phone" | "email" }): PostCard {
+export function postCard(d: LostDraft, contact: { name: string; phone: string; email: string }): PostCard {
   const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
   const species = toSpecies(v("species") || d.species) ?? "pet"
   const look = [v("breed") || d.photoBreed, v("size") && `${v("size").toLowerCase()} size`, v("colour") && `${v("colour").toLowerCase()} coat`].filter(Boolean).join(" · ")
@@ -43,8 +44,8 @@ export function postCard(d: LostDraft, contact: { name: string; value: string; m
     place: [v("lost"), v("city")].filter(Boolean).join(", ") || null,
     since: missingDate(d),
     contactName: contact.name,
-    contactValue: contact.value,
-    method: contact.method,
+    phone: contact.phone,
+    email: contact.email,
   }
 }
 
@@ -119,7 +120,10 @@ export async function drawMissingPost(card: PostCard, format: PostFormat): Promi
 
   // contact block, anchored at the bottom
   const k = L.k
-  const pillH = Math.round(176 * k)
+  const values = [card.phone, card.email].filter(Boolean)
+  if (!values.length) values.push("[your phone or email]")
+  const valueSize = Math.round(58 * k)
+  const pillH = Math.round(176 * k) + (values.length - 1) * Math.round(valueSize * 1.2)
   const footH = 70
   const pillY = H - bottom - footH - pillH
   const body = Math.round(40 * k)
@@ -193,12 +197,15 @@ export async function drawMissingPost(card: PostCard, format: PostFormat): Promi
   ctx.fill()
   ctx.fillStyle = C.white
   ctx.font = font(Math.round(36 * k), 500)
-  const ask = card.method === "phone" ? `Seen ${card.name || "this pet"}? Call or text ${card.contactName}` : `Seen ${card.name || "this pet"}? Email ${card.contactName}`
-  ctx.fillText(wrap(ctx, ask, inner - 96, 1)[0], pad + 48, pillY + pillH * 0.39)
-  let size = Math.round(58 * k)
-  ctx.font = font(size, 800)
-  while (size > 30 && ctx.measureText(card.contactValue).width > inner - 96) ctx.font = font((size -= 2), 800)
-  ctx.fillText(card.contactValue, pad + 48, pillY + pillH * 0.76)
+  const how = card.phone && card.email ? "Contact" : card.phone ? "Call or text" : card.email ? "Email" : "Contact"
+  const askY = pillY + Math.round(68 * k)
+  ctx.fillText(wrap(ctx, `Seen ${card.name || "this pet"}? ${how} ${card.contactName}`, inner - 96, 1)[0], pad + 48, askY)
+  values.forEach((v, i) => {
+    let size = valueSize
+    ctx.font = font(size, 800)
+    while (size > 30 && ctx.measureText(v).width > inner - 96) ctx.font = font((size -= 2), 800)
+    ctx.fillText(v, pad + 48, askY + Math.round(valueSize * 1.2) * (i + 1))
+  })
 
   // footer
   ctx.fillStyle = C.muted
