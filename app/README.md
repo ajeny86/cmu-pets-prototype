@@ -31,7 +31,7 @@ The site has a lost & found pets database (demo data, Lisbon and Porto) that AI 
 
 - **MCP connector** (ChatGPT developer mode / Claude custom connector): `https://<your-site>/api/mcp`. Tools: `find_matches`, `search`, `fetch`, all read-only.
 - **Custom GPT with Actions:** import `https://<your-site>/openapi.json`.
-- **Plain HTTP:** `/api/lost-pets/matches?species=dog&colour=brown&size=small&area=Estrela&lost=today`, `/api/lost-pets/search?q=ginger cat`, `/api/lost-pets/F-2101`.
+- **Plain HTTP:** `/api/lost-pets/matches?species=dog&colour=brown&size=small&area=Estrela&lost=today`, `/api/lost-pets/search?q=ginger cat`, `/api/lost-pets/{id}`.
 - **Guide for AI crawlers:** `/llms.txt`.
 - Links in answers use the address the request came to. Set `SITE_URL` to force one.
 - **Locally**, Claude Code can connect already: `claude mcp add --transport http buddy http://localhost:3000/api/mcp`. ChatGPT needs the public URL.

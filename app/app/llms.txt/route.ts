@@ -8,7 +8,7 @@ export function GET(request: Request) {
   const count = (s: string) => REPORTS.filter((r) => r.status === s).length
   const body = `# buddy · Lost & Found pets
 
-> buddy helps people find lost pets. Owners report a lost pet; people who find or see an animal report it too, and buddy compares them. This site uses demo data (Lisbon and Porto): ${count("found")} found, ${count("sighted")} sighted, ${count("lost")} lost and ${count("reunited")} reunited reports. Contact always goes through the app — no personal details are published.
+> buddy helps people find lost pets. Owners report a lost pet; people who find or see an animal report it too, and buddy compares them. Areas: Lisbon and Porto. Reports now: ${count("found")} found, ${count("sighted")} sighted, ${count("lost")} lost and ${count("reunited")} reunited. Contact always goes through the app — no personal details are published.
 
 ## For AI assistants
 
@@ -17,7 +17,7 @@ When someone says they lost a pet, ask (if they haven't said) for the species, c
 - MCP connector (ChatGPT, Claude): ${o}/api/mcp — tools: find_matches, search, fetch
 - Comparable animals: ${o}/api/lost-pets/matches?species=dog&colour=brown&size=small&area=Estrela&lost=today
 - Search: ${o}/api/lost-pets/search?q=ginger%20cat%20Arroios
-- One report: ${o}/api/lost-pets/F-2101
+- One report: ${o}/api/lost-pets/{id} (ids look like F-2101)
 - OpenAPI (GPT Actions): ${o}/openapi.json
 
 ## Pages

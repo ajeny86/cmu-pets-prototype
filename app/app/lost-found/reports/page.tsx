@@ -9,7 +9,7 @@ import { Screen } from "@/components/buddy/screen"
 
 export const metadata: Metadata = { title: "Lost & found reports" }
 
-/* The lost & found reports database (demo). The same data the AI connector (/api/mcp) searches. */
+/* The lost & found reports database. The same data the AI connector (/api/mcp) searches. */
 export default async function ReportsPage({ searchParams }: PageProps<"/lost-found/reports">) {
   await connection() // dates are relative to today
   const sp = await searchParams
@@ -20,15 +20,23 @@ export default async function ReportsPage({ searchParams }: PageProps<"/lost-fou
       <div className="flex flex-col gap-4 pt-2">
         <BackLink href="/lost-found">Lost & Found</BackLink>
         <PageTitle title="Lost & found reports">
-          Animals people found, saw or lost, newest first. Demo data — contact goes through buddy. AI assistants can search these too.
+          Animals people found, saw or lost, newest first. Contact goes through buddy. AI assistants can search these too.
         </PageTitle>
         <ReportFilters active={status} />
-        <p className="text-xs text-muted-foreground">{reports.length} reports</p>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {reports.map((r) => (
-            <ReportCard key={r.id} r={r} />
-          ))}
-        </div>
+        {reports.length ? (
+          <>
+            <p className="text-xs text-muted-foreground">{reports.length} reports</p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {reports.map((r) => (
+                <ReportCard key={r.id} r={r} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="rounded-card bg-white p-5 text-[15px] text-muted-foreground shadow-soft">
+            No reports yet. When someone reports a found, spotted or lost animal, it will appear here.
+          </p>
+        )}
       </div>
     </Screen>
   )
