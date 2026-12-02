@@ -130,7 +130,7 @@ export function SearchWorkspace() {
       {/* "My pet is found" stays at the top, always in reach — small, so it doesn't push the search down */}
       <div className="flex items-center justify-between gap-3">
         <BackLink href="/">Home</BackLink>
-        <Button variant="outline" size="sm" className="h-9 px-4" onClick={() => setDialog("found")}>
+        <Button variant="green" size="sm" className="h-9 px-4" onClick={() => setDialog("found")}>
           My pet is found
         </Button>
       </div>
