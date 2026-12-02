@@ -22,7 +22,7 @@ export function isQuestion(text: string) {
 export function signInDemo() {
   if (!getState().profile) signUp({ name: "Demo member", email: "member@example.com", phone: "+351 900 000 000", city: "Lisbon" })
   update((s) => {
-    if (s.pets[0]) s.draft = applyProfile(s.draft, s.pets[0], s.profile?.phone || s.profile?.email || "").draft
+    if (s.pets[0]) s.draft = applyProfile(s.draft, s.pets[0], s.profile?.phone || "", s.profile?.email || "").draft
     s.draft.memberAsked = true
   })
 }
@@ -60,7 +60,7 @@ export const INTENT_PATH: Record<NonNullable<Intent>, string> = {
 export function startLostReport(message: string) {
   update((s) => {
     let d = parseInto(freshDraft(), message).draft
-    if (s.profile && s.pets[0]) d = applyProfile(d, s.pets[0], s.profile.phone || s.profile.email).draft
+    if (s.profile && s.pets[0]) d = applyProfile(d, s.pets[0], s.profile.phone, s.profile.email).draft
     s.draft = d
     s.pending = null
   })

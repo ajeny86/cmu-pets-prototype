@@ -1,6 +1,24 @@
 // Types for ./engine.js (the logic ported from the single-file prototype).
 
-export type FieldKey = "species" | "name" | "traits" | "city" | "lost" | "time" | "chip" | "home" | "contact"
+export type FieldKey =
+  | "species"
+  | "name"
+  | "traits"
+  | "city"
+  | "lost"
+  | "time"
+  | "chip"
+  | "home"
+  | "contact"
+  // added for the AI-assisted report (spec §6); the engine leaves them alone
+  | "breed"
+  | "size"
+  | "colour"
+  | "coat"
+  | "sex"
+  | "age"
+  | "collar"
+  | "email"
 export type FieldStatus = "missing" | "optional" | "check" | "ok"
 export type LatLng = [number, number]
 

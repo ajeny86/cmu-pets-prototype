@@ -9,18 +9,20 @@ import {
   counts,
   field,
   freshDraft,
-  isMissingReq,
   nextAsk,
   parseInto,
   petLabel,
   question,
+  requiredKeys,
   setField,
   setTimeChip,
   setTimeDate,
   type Field,
   type FieldKey,
   type LostDraft,
+  type ReqKey,
 } from "@/lib/ai/story"
+import { OPTIONS } from "@/lib/report/clue"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { saysNo, saysYes, signInDemo, signOutDemo } from "@/lib/guide"
 import { update, useBuddy } from "@/lib/store"
@@ -96,18 +98,33 @@ export function PhotoBlock({ d }: { d: LostDraft }) {
 const PLACEHOLDER: Partial<Record<FieldKey, string>> = {
   species: "Dog, cat, bird…",
   name: "Pet’s name",
-  traits: "Marks, collar, character — e.g. white spot on chest, shy",
+  breed: "e.g. Labrador, small terrier, mixed",
+  size: "Small, medium or large",
+  colour: "Main colour",
+  coat: "Short, long, curly…",
+  sex: "Male or female",
+  age: "e.g. 3 years, puppy",
+  collar: "e.g. red collar with a tag",
+  email: "For publishing and match alerts",
+  traits: "Marks or character — e.g. white spot on chest, shy",
   city: "Start typing a city…",
   lost: "Street, park or landmark",
-  chip: "Microchip no. or collar",
+  chip: "Chipped? Number if you have it",
   home: "Optional · kept private",
-  contact: "Phone or email · shown only to finders",
+  contact: "Optional · shown only to finders",
+}
+
+/** Required now (spec §6): always animal, last seen and when; plus photo — or, without one, breed, size, colour and coat. */
+function isReq(d: LostDraft, k: FieldKey) {
+  const req = requiredKeys()
+  return k === "lost" ? req.includes("location") && !field(d, "city").v : k === "city" ? req.includes("location") && !field(d, "lost").v : req.includes(k as ReqKey)
 }
 
 function Status({ f, d }: { f: Field; d: LostDraft }) {
   if (f.s === "check") return <span title="Filled by AI — check it" className="text-xs font-bold text-pink-ink">✧</span>
   if (f.s === "ok") return <span title="Confirmed" className="text-xs font-bold text-green">✓</span>
-  if (isMissingReq(d, f)) return <span title="Needed" className="text-xs font-bold text-magenta">•</span>
+  const pinned = (f.k === "lost" || f.k === "city") && !!d.lostPin
+  if (isReq(d, f.k) && !f.v && !pinned) return <span title="Needed" className="text-xs font-bold text-magenta">•</span>
   return <span />
 }
 
@@ -116,7 +133,7 @@ function Row({ f, d, children }: { f: Field; d: LostDraft; children: React.React
     <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 border-b border-line/70 py-2.5 last:border-0 md:grid-cols-[140px_minmax(0,1fr)_16px]">
       <span className="pt-2.5 text-[12.5px] font-bold text-navy-muted">
         {f.label}
-        {f.req && <i className="text-magenta not-italic">*</i>}
+        {isReq(d, f.k) && <i className="text-magenta not-italic">*</i>}
       </span>
       <div className="flex min-w-0 flex-col gap-1.5">{children}</div>
       <span className="pt-2.5">
@@ -267,6 +284,15 @@ export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
         ) : (
           <Row key={f.k} f={f} d={d}>
             <TextField f={f} d={d} list={f.k === "city" ? "buddy-cities" : undefined} area={f.k === "traits"} />
+            {OPTIONS[f.k] && f.k !== "species" && (
+              <div className="flex flex-wrap gap-1.5">
+                {OPTIONS[f.k]!.map((o) => (
+                  <Pill key={o} on={f.v === o} onClick={() => setDraft((x) => setField(x, f.k, o))}>
+                    {o}
+                  </Pill>
+                ))}
+              </div>
+            )}
           </Row>
         )
       )}

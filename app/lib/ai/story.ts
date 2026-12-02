@@ -18,21 +18,63 @@ export type { Field, FieldKey, ReportState, StoryFound }
 export type Intent = ReturnType<typeof detectIntent>
 
 export function freshFields(): Field[] {
-  // required: animal, name (the owner knows it), when · everything else optional
+  // Spec §6 "Conditional Required Fields": always species, last known location and when;
+  // plus a photo — or, without one, type/breed, size, main colour and coat (see requiredKeys).
+  // `req` marks the always-required ones; the rest depends on the photo choice.
   return [
     { k: "species", label: "Animal", v: "", s: "missing", req: true },
-    { k: "name", label: "Name", v: "", s: "missing", req: true },
-    { k: "traits", label: "Special features", v: "", s: "optional" },
-    { k: "city", label: "Where", v: "", s: "optional" },
-    { k: "lost", label: "Exact place", v: "", s: "optional" },
-    { k: "time", label: "When", v: "", s: "missing", req: true },
-    { k: "chip", label: "Microchip / collar", v: "", s: "optional" },
+    { k: "city", label: "Area / city", v: "", s: "optional" },
+    { k: "lost", label: "Last seen", v: "", s: "optional" },
+    { k: "time", label: "Missing since", v: "", s: "missing", req: true },
+    { k: "breed", label: "Breed or type", v: "", s: "optional" },
+    { k: "size", label: "Size", v: "", s: "optional" },
+    { k: "colour", label: "Main colour", v: "", s: "optional" },
+    { k: "coat", label: "Coat", v: "", s: "optional" },
+    { k: "name", label: "Name", v: "", s: "optional" },
+    { k: "sex", label: "Sex", v: "", s: "optional" },
+    { k: "age", label: "Age", v: "", s: "optional" },
+    { k: "traits", label: "Special marks", v: "", s: "optional" },
+    { k: "collar", label: "Collar", v: "", s: "optional" },
+    { k: "chip", label: "Microchip", v: "", s: "optional" },
+    { k: "email", label: "Email", v: "", s: "optional" },
+    { k: "contact", label: "Phone", v: "", s: "optional" },
     { k: "home", label: "Home location", v: "", s: "optional" },
-    { k: "contact", label: "Your contact", v: "", s: "optional" },
   ]
 }
 
-export type LostDraft = ReportState & { fromProfile?: boolean }
+/** One line of the conversation with Clue on the report screen (spec §3–§14). */
+export type ConvoMsg = {
+  id: string
+  from: "clue" | "me"
+  text: string
+  /** An interactive card inside the conversation; plain text when absent. */
+  kind?: "understood" | "plan" | "profile" | "photo" | "location" | "date" | "chips" | "confirm" | "saved" | "complete" | "email" | "welcome" | "unavailable"
+  /** What the card needs (chip options, the asked field, the pending change…). */
+  data?: Record<string, unknown>
+  /** The user answered it: its buttons are no longer active. */
+  done?: boolean
+  /** A voice message: its length in seconds. */
+  voice?: number
+}
+
+export type PendingChange = { k: FieldKey; from: string; to: string }
+
+export type LostDraft = ReportState & {
+  fromProfile?: boolean
+  /** The report screen's conversation (kept with the draft, so it survives switching modes and leaving). */
+  convo?: ConvoMsg[]
+  mode?: "clue" | "manual"
+  /** Steps Clue has already done: "understood", "plan", "profile", "photo". */
+  steps?: string[]
+  /** Photo or a description instead (spec §5). Undecided until asked. */
+  photoChoice?: "photo" | "describe"
+  /** A value that would overwrite a saved one — waits for the user's yes (spec §10). */
+  pending?: PendingChange | null
+  /** The location is an area, not a pinned spot (spec §9.1). */
+  approxLocation?: boolean
+  published?: boolean
+  updatedAt?: number
+}
 
 export function freshDraft(): LostDraft {
   return {
@@ -81,6 +123,42 @@ export function counts(d: LostDraft) {
   const ok = d.fields.filter((f) => f.s === "ok" || f.s === "check").length
   const missing = d.fields.filter((f) => isMissingReq(d, f)).length
   return { ok, total: d.fields.length, missing }
+}
+
+/* ---------- spec §6: what the report needs before AI matching ---------- */
+
+export type ReqKey = "species" | "location" | "time" | "photo" | "breed" | "size" | "colour" | "coat"
+export const REQ_LABEL: Record<ReqKey, string> = {
+  species: "Animal",
+  location: "Where it went missing",
+  time: "Missing since",
+  photo: "Photo",
+  breed: "Breed or type",
+  size: "Size",
+  colour: "Main colour",
+  coat: "Coat",
+}
+
+/** Photo or not decided — kept for the photo question; it no longer changes what's required. */
+export const describing = (d: LostDraft) => !d.lostPhoto && d.photoChoice === "describe"
+
+/** The 5 things needed to start matching (agreed with the design): a finder can always see and say these.
+    A photo is optional — it only fills them in faster. Breed, coat, marks… make the search better. */
+export function requiredKeys(): ReqKey[] {
+  return ["species", "location", "time", "size", "colour"]
+}
+
+export function isDone(d: LostDraft, k: ReqKey) {
+  if (k === "location") return !!(field(d, "city").v || field(d, "lost").v || d.lostPin)
+  if (k === "photo") return !!d.lostPhoto
+  return !!field(d, k).v
+}
+
+/** "3 of 4" on the report card. */
+export function reportProgress(d: LostDraft) {
+  const keys = requiredKeys()
+  const missing = keys.filter((k) => !isDone(d, k))
+  return { done: keys.length - missing.length, total: keys.length, missing, ready: missing.length === 0 }
 }
 
 const REQ_ORDER: FieldKey[] = ["species", "name", "time"]
@@ -164,7 +242,7 @@ export const DEMO_PROFILE_PET = {
 export type ProfilePet = typeof DEMO_PROFILE_PET
 
 /** Fills only what the message didn't say; a message about another pet doesn't get the profile pet mixed in. */
-export function applyProfile(d: LostDraft, pet: ProfilePet, contact: string): { draft: LostDraft; otherPet: boolean } {
+export function applyProfile(d: LostDraft, pet: ProfilePet, contact: string, email = ""): { draft: LostDraft; otherPet: boolean } {
   const next = structuredClone(d)
   const F = (k: FieldKey) => field(next, k)
   const nameSaid = F("name").v
@@ -177,12 +255,17 @@ export function applyProfile(d: LostDraft, pet: ProfilePet, contact: string): { 
   }
   fill("home", pet.home)
   fill("city", pet.city)
-  fill("contact", contact)
+  if (contact.includes("@")) fill("email", contact)
+  else fill("contact", contact)
+  fill("email", email)
   if (!otherPet) {
     fill("species", pet.species)
     fill("name", pet.name)
     fill("traits", pet.traits)
     fill("chip", pet.chip)
+    fill("breed", pet.breed)
+    fill("colour", pet.colour)
+    if (/smooth/i.test(pet.breed)) fill("coat", "Short, smooth")
     next.pet = F("name").v
     next.species = F("species").v.toLowerCase()
     if (!next.lostPhoto) {
@@ -194,6 +277,7 @@ export function applyProfile(d: LostDraft, pet: ProfilePet, contact: string): { 
       next.photoLook = [pet.breed, pet.colour].join(", ")
     }
     if (!next.skipped.includes("photo")) next.skipped.push("photo")
+    if (next.lostPhoto) next.photoChoice = "photo"
     next.fromProfile = true
   }
   return { draft: next, otherPet }

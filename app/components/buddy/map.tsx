@@ -17,6 +17,8 @@ export type MapProps = {
   onPick?: (ll: LatLng) => void
   /** Zoom so these points all fit. */
   fit?: LatLng[]
+  /** The map was dragged or zoomed → its new centre (a fixed pin in the middle, like a taxi app). */
+  onMoveEnd?: (center: LatLng) => void
 }
 
 const Inner = dynamic(() => import("@/components/buddy/map-inner"), {

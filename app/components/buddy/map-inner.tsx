@@ -26,8 +26,14 @@ const icon = (kind: PinKind) =>
     iconAnchor: kind === "last" ? [11, 11] : [9, 9],
   })
 
-function Clicks({ onPick }: { onPick?: MapProps["onPick"] }) {
-  useMapEvents({ click: (e) => onPick?.([e.latlng.lat, e.latlng.lng]) })
+function Clicks({ onPick, onMoveEnd }: { onPick?: MapProps["onPick"]; onMoveEnd?: MapProps["onMoveEnd"] }) {
+  const map = useMapEvents({
+    click: (e) => onPick?.([e.latlng.lat, e.latlng.lng]),
+    moveend: () => {
+      const c = map.getCenter()
+      onMoveEnd?.([c.lat, c.lng])
+    },
+  })
   return null
 }
 
@@ -43,12 +49,12 @@ function Recenter({ center, zoom, fit }: Pick<MapProps, "center" | "zoom" | "fit
   return null
 }
 
-export default function MapInner({ center, zoom = 14, pins = [], circle, path, onPick, fit }: MapProps) {
+export default function MapInner({ center, zoom = 14, pins = [], circle, path, onPick, fit, onMoveEnd }: MapProps) {
   return (
     <MapContainer center={center} zoom={zoom} scrollWheelZoom={false} className="size-full" attributionControl>
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} attribution="© OpenStreetMap" />
       <Recenter center={center} zoom={zoom} fit={fit} />
-      <Clicks onPick={onPick} />
+      <Clicks onPick={onPick} onMoveEnd={onMoveEnd} />
       {circle && (
         <Circle center={circle.center} radius={circle.radius} pathOptions={{ color: "#b02fc0", weight: 1.5, fillColor: "#f37cff", fillOpacity: 0.14 }} />
       )}
