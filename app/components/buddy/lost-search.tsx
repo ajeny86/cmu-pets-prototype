@@ -440,7 +440,7 @@ function ContactForm({ m, onSent }: { m: SearchMatch; onSent: () => void }) {
   const who = finderWord(m.card.kind)
   return (
     <form
-      className="flex flex-col gap-3 rounded-card bg-cream p-4 shadow-soft ring-1 ring-card-line/60 md:p-5"
+      className="flex flex-col gap-3 border-t border-line pt-5"
       onSubmit={(e) => {
         e.preventDefault()
         setTried(true)
@@ -451,7 +451,7 @@ function ContactForm({ m, onSent }: { m: SearchMatch; onSent: () => void }) {
       }}
     >
       <div>
-        <h2 className="text-[18px] font-extrabold">Contact {who}</h2>
+        <h2 className="text-section">Contact {who}</h2>
         <p className="mt-1 text-[13.5px] leading-[19px] text-muted-foreground">
           Send a message to the person who {m.card.kind === "found" ? "found" : "saw"} this animal. You don’t need an account.
         </p>
@@ -479,6 +479,24 @@ function ContactForm({ m, onSent }: { m: SearchMatch; onSent: () => void }) {
       <p className="text-xs text-muted-foreground">Your email address won’t be shared with the {who}. We’ll notify you when you receive a reply.</p>
       <Button type="submit">Send message</Button>
     </form>
+  )
+}
+
+/** One line in "Why…" / "Differences…": a small coloured mark, then the text.
+    Teal ✓ = matches (the design system's Match colour) · magenta ≠ = differs · periwinkle ? = not known. */
+function Point({ kind, children }: { kind: "yes" | "no" | "unknown"; children: React.ReactNode }) {
+  const mark = {
+    yes: ["✓", "bg-match-soft text-teal"],
+    no: ["≠", "bg-topic-pink text-magenta"],
+    unknown: ["?", "bg-tint text-periwinkle-2"],
+  }[kind]
+  return (
+    <li className={cn("flex items-start gap-2.5", kind === "unknown" ? "text-muted-foreground" : "text-navy")}>
+      <span className={cn("mt-px grid size-[18px] shrink-0 place-items-center rounded-full text-[11px] leading-none font-extrabold", mark[1])} aria-hidden>
+        {mark[0]}
+      </span>
+      <span>{children}</span>
+    </li>
   )
 }
 
@@ -540,11 +558,11 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
             <figcaption className="text-xs font-semibold text-muted-foreground">{d.pet ? d.pet : "Your pet"}</figcaption>
           </figure>
         </div>
-        <dl className="flex flex-col gap-2 rounded-card bg-white p-4 text-[13.5px] leading-[19px] shadow-soft">
+        <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[14px] leading-[19px]">
           {facts.map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-xs font-bold text-muted-foreground">{k}</dt>
-              <dd>{v}</dd>
+            <div key={k} className="contents">
+              <dt className="pt-px text-xs font-semibold text-muted-foreground">{k}</dt>
+              <dd className="text-navy">{v}</dd>
             </div>
           ))}
         </dl>
@@ -552,8 +570,8 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
 
       <div className="flex flex-col gap-4">
         {gone && (
-          <div className="flex flex-col gap-1.5 rounded-card bg-tint p-4">
-            <b>{gone === "reunited" ? "Pet reunited" : "Report no longer available"}</b>
+          <div className="flex flex-col gap-1">
+            <b className="text-magenta">{gone === "reunited" ? "Pet reunited" : "Report no longer available"}</b>
             <span className="text-sm text-muted-foreground">
               {gone === "reunited" ? "This animal is back with its family." : "This report has been closed or removed."}
             </span>
@@ -569,23 +587,29 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
             </button>
           </div>
         )}
-        <section className="flex flex-col gap-1.5 rounded-card bg-white p-4 shadow-soft">
-          <h2 className="text-base font-extrabold">Why this could be your pet</h2>
-          <ul className="flex flex-col gap-1 text-[13.5px] leading-[19px]">
-            {m.reasons.length ? m.reasons.map((r) => <li key={r}>✓ {r}</li>) : <li>Same kind of animal, reported around the right place and time.</li>}
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-section">Why this could be your pet</h2>
+          <ul className="flex flex-col gap-2 text-[14px] leading-[19px]">
+            {(m.reasons.length ? m.reasons : ["Same kind of animal, reported around the right place and time"]).map((r) => (
+              <Point key={r} kind="yes">
+                {r}
+              </Point>
+            ))}
           </ul>
         </section>
         {(m.differences.length > 0 || m.unknown.length > 0) && (
-          <section className="flex flex-col gap-1.5 rounded-card bg-white p-4 shadow-soft">
-            <h2 className="text-base font-extrabold">Differences and unknown information</h2>
-            <ul className="flex flex-col gap-1 text-[13.5px] leading-[19px]">
+          <section className="flex flex-col gap-2.5">
+            <h2 className="text-section">Differences and unknown information</h2>
+            <ul className="flex flex-col gap-2 text-[14px] leading-[19px]">
               {m.differences.map((r) => (
-                <li key={r}>≠ {r}</li>
+                <Point key={r} kind="no">
+                  {r}
+                </Point>
               ))}
               {m.unknown.map((r) => (
-                <li key={r} className="text-muted-foreground">
-                  ? {r}
-                </li>
+                <Point key={r} kind="unknown">
+                  {r}
+                </Point>
               ))}
             </ul>
           </section>
@@ -609,15 +633,16 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
                 I’m not sure — save for later
               </Button>
             )}
-            <Button
-              variant="outline"
+            <button
+              type="button"
+              className={cn(textBtn, "self-center py-2 text-muted-foreground")}
               onClick={() => {
                 dismiss(m.key)
                 router.push(back)
               }}
             >
               Not my pet
-            </Button>
+            </button>
           </div>
         )}
         {contact && m.status !== "contacted" && <ContactForm m={m} onSent={() => setContact(false)} />}
@@ -636,13 +661,13 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
   const o = m.contact!.outcome
   const opt = (on: boolean) => cn("h-11", on && "bg-tint ring-2 ring-navy/20")
   return (
-    <section className="flex flex-col gap-3 rounded-card bg-cream p-4 shadow-soft ring-1 ring-card-line/60">
+    <section className="flex flex-col gap-3 border-t border-line pt-5">
       <div>
-        <b className="text-sm">✉ Message sent · {fmtWhen(m.contact!.at)}</b>
-        <p className="mt-1 text-[13.5px] leading-[19px] text-navy italic">“{m.contact!.message}”</p>
+        <b className="text-sm text-teal">✉ Message sent · {fmtWhen(m.contact!.at)}</b>
+        <p className="mt-2 border-l-[3px] border-teal/40 pl-3 text-[14px] leading-[19px] text-navy italic">“{m.contact!.message}”</p>
         <p className="mt-1 text-xs text-muted-foreground">We’ll notify you at {m.contact!.email} when you receive a reply. Your search continues meanwhile.</p>
       </div>
-      <b className="text-sm">How did it go?</b>
+      <h2 className="text-section">How did it go?</h2>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Button className="h-11" onClick={() => setFound(true)}>
           Pet reunited
