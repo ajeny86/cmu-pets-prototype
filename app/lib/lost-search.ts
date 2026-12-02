@@ -657,13 +657,14 @@ export function nextSteps(d: LostDraft, newCount: number): Step[] {
   const add = (id: string, text: string, tool?: Step["tool"]) => out.push({ id, text, done: ticked(id), tool })
   out.push({ id: "publish", text: "Publish your report", auto: true, done: !!d.submitted, tool: d.submitted ? undefined : "publish" })
   if (newCount) out.push({ id: "new-matches", text: `Check ${newCount} new potential match${newCount > 1 ? "es" : ""}`, auto: true, done: false, tool: "matches" })
+  // the order the owner works through: tell people (post, poster), then the places that can help, then the street
+  add("share", "Share a missing pet post on social media", "share")
+  out.push({ id: "poster", text: "Create a missing pet poster", auto: true, done: !!x?.posterAt, tool: "poster" })
+  add("vets", "Find vets, shelters and pet shops nearby on the map", "help")
   if (sp === "cat") add("look", days < 2 ? "Check hiding places within a few houses: under cars, in sheds, basements and garages" : "Check hiding places again at dawn and dusk — cats often stay close and quiet")
   else if (sp === "dog") add("look", `Walk nearby streets and parks, calling ${n} calmly`)
   else add("look", "Check nearby hedges, gardens and low hiding places")
   if (days < 2 && (sp === "cat" || sp === "dog")) add("smell", "Leave something that smells of home by the door")
-  add("vets", "Contact nearby veterinary clinics and shelters", "help")
-  add("share", "Share your missing pet post", "share")
-  out.push({ id: "poster", text: "Create a missing pet poster", auto: true, done: !!x?.posterAt, tool: "poster" })
   if (x?.posterAt) add("put-up", `Put up posters near where ${n} went missing and near home`, "help")
   if (days >= 3) add("shelters-visit", `Visit shelters in person — staff may not recognise ${n} from a description`, "help")
   return out

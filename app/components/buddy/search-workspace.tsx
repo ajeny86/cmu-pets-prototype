@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { atBearing, type LatLng } from "@/lib/ai/engine"
-import { cap, field, searchOutdated, type HelpFrom, type HelpKind, type LostDraft, type PanelTool, type SearchMapSettings, type WorkspaceMsg, type WorkspaceTool } from "@/lib/ai/story"
+import { cap, field, searchOutdated, type HelpFrom, type HelpKind, type LostDraft, type SearchMapSettings, type WorkspaceMsg, type WorkspaceTool } from "@/lib/ai/story"
 import { fmtKm, kmBetween, nearbyHelp } from "@/lib/demo-data"
 import { REPORT_PATH } from "@/lib/guide"
 import { toSpecies } from "@/lib/lost-pets/query"
@@ -39,7 +39,7 @@ import {
   unavailable,
   unsaveMatch,
 } from "@/lib/lost-search"
-import { formSnapshot, saysReunited } from "@/lib/report/clue"
+import { saysReunited } from "@/lib/report/clue"
 import { searchRadiusFor } from "@/lib/search-radius"
 import { getState, update, useBuddy, type BuddyState } from "@/lib/store"
 import { toast } from "@/lib/toast"
@@ -65,7 +65,7 @@ import {
 } from "@/components/buddy/lost-search"
 import { BuddyMap, MapKey, placeLL, type Pin } from "@/components/buddy/map"
 import { BackLink } from "@/components/buddy/page-title"
-import { InputBar, ModeSwitch, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
+import { InputBar, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -112,21 +112,13 @@ export function SearchWorkspace() {
   if (!ready) return null
   const base = d.lostPin ?? center
   const groups = matchGroups(d.search, (k) => !!unavailable(s, k))
-  const mode = d.mode ?? "clue"
   const open = (t: WorkspaceTool) => {
     if (t === "share" || t === "poster") setDialog(t)
     else if (t === "found") setDialog("found")
     else if (t === "edit") router.push(REPORT_PATH)
     else if (t === "publish") router.push(SEARCH.publish)
     else if (t === "recheck") router.push(SEARCH.searching)
-    else if (mode === "clue" && isPanel(t)) {
-      // in Clue the step's tool gets pinned and opened, like asking Clue for it
-      onSearch((x) => {
-        if (!(x.pinned ?? []).includes(t)) x.pinned = [...(x.pinned ?? []), t]
-        x.panel = t
-      })
-      setTimeout(() => document.getElementById("ws-pinned")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
-    } else document.getElementById(`ws-${t}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+    else document.getElementById(`ws-${t}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
   const tools = { d, s, base, groups, onTool: open }
 
@@ -142,25 +134,21 @@ export function SearchWorkspace() {
       <header className="flex min-w-0 flex-col gap-2">
         <h1 className="text-h1">Search for {nameOrKind(d)}</h1>
         <Publication d={d} />
-        <SearchStatus d={d} groups={groups} checking={checking} />
+        <SearchStatus d={d} groups={groups} checking={checking} onOpen={() => open(groups.fresh.length || groups.unreviewed.length ? "matches" : "saved")} />
       </header>
 
       <ReportSummary d={d} onShare={() => setDialog("share")} onPoster={() => setDialog("poster")} onClose={() => setDialog("close")} />
 
-      <ModeSwitch
-        mode={mode}
-        label="How to search"
-        manualLabel="Manual search"
-        onClue={() => update((st) => void (st.draft.mode = "clue"))}
-        onManual={() =>
-          update((st) => {
-            if (st.draft.mode !== "manual") st.draft.formSnap = formSnapshot(st.draft)
-            st.draft.mode = "manual"
-          })
-        }
-      />
-
-      {mode === "clue" ? <WorkspaceClue {...tools} /> : <ManualSearch {...tools} />}
+      {/* one page, in the order to work through it; Clue at the bottom for questions */}
+      <div className="flex flex-col gap-10">
+        <NextSteps {...tools} title="Your steps" />
+        <MatchesSection {...tools} />
+        <SavedSection {...tools} />
+        <SharingSection onTool={open} />
+        <NearbyHelp {...tools} />
+        <SearchMap {...tools} />
+        <AskClue {...tools} />
+      </div>
 
       <SharePost open={dialog === "share"} onClose={() => setDialog(null)} />
       <PosterDialog open={dialog === "poster"} onClose={() => setDialog(null)} />
@@ -206,7 +194,7 @@ function Publication({ d }: { d: LostDraft }) {
   )
 }
 
-function SearchStatus({ d, groups, checking }: { d: LostDraft; groups: Groups; checking: boolean }) {
+function SearchStatus({ d, groups, checking, onOpen }: { d: LostDraft; groups: Groups; checking: boolean; onOpen: () => void }) {
   const x = d.search
   const n = nameOrKind(d)
   const { fresh, unreviewed, saved } = groups
@@ -228,7 +216,13 @@ function SearchStatus({ d, groups, checking }: { d: LostDraft; groups: Groups; c
   }
   return (
     <div className="flex flex-col gap-0.5" role="status">
-      <b className={cn("text-[17px] leading-[22px] font-extrabold", x?.error && !checking && "text-magenta")}>{title}</b>
+      {!checking && (fresh.length || saved.length || unreviewed.length) ? (
+        <button type="button" onClick={onOpen} className="cursor-pointer self-start text-left text-[17px] leading-[22px] font-extrabold text-navy underline decoration-navy/30 underline-offset-4 hover:decoration-navy">
+          {title.replace(/\.$/, "")} →
+        </button>
+      ) : (
+        <b className={cn("text-[17px] leading-[22px] font-extrabold", x?.error && !checking && "text-magenta")}>{title}</b>
+      )}
       {sub && <span className="text-[13.5px] leading-[19px] text-muted-foreground">{sub}</span>}
       {(x?.error || !x?.ranAt) && !checking && (
         <Link href={SEARCH.searching} className={cn(textBtn, "mt-1 self-start text-green")}>
@@ -302,25 +296,6 @@ function ReportSummary({ d, onShare, onPoster, onClose }: { d: LostDraft; onShar
         </div>
       )}
     </section>
-  )
-}
-
-/* ---------- manual search: everything on one page ---------- */
-
-function ManualSearch(p: ToolProps) {
-  return (
-    <div className="flex flex-col gap-8 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:items-start md:gap-10">
-      <div className="flex flex-col gap-8">
-        <MatchesSection {...p} />
-        <SavedSection {...p} />
-        <SharingSection onTool={p.onTool} />
-        <NextSteps {...p} />
-      </div>
-      <div className="flex flex-col gap-8">
-        <SearchMap {...p} />
-        <NearbyHelp {...p} />
-      </div>
-    </div>
   )
 }
 
@@ -719,6 +694,15 @@ function NearbyHelp({ d, base }: ToolProps) {
           )
         })}
       </div>
+      {origin && (
+        <BuddyMap
+          className="h-[260px] md:h-[340px]"
+          center={origin}
+          zoom={14}
+          fit={places.length ? [origin, ...places.map((p) => p.ll)] : undefined}
+          pins={[{ ll: origin, kind: "mine", label: from.find(([k]) => k === h.from)?.[1] ?? "Here" }, ...places.map((p) => ({ ll: p.ll, kind: p.kind, label: p.name }))]}
+        />
+      )}
       {origin && places.length > 0 && (
         <ul className="flex flex-col divide-y divide-line border-y border-line">
           {places.map((p) => (
@@ -732,16 +716,6 @@ function NearbyHelp({ d, base }: ToolProps) {
                   {HELP_KINDS.find(([k]) => k === p.kind)![1].replace(/s( &|$)/, "$1")} · {fmtKm(p.km)} away · {p.hours}
                 </span>
                 <span className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
-                  <button
-                    type="button"
-                    className={cn(textBtn, "text-[12.5px]")}
-                    onClick={() => {
-                      onSearch((x) => void (x.map = { ...mapSettings(getState().draft), help: true }))
-                      document.getElementById("ws-map")?.scrollIntoView({ behavior: "smooth", block: "start" })
-                    }}
-                  >
-                    View on map
-                  </button>
                   <a className={cn(textBtn, "text-[12.5px]")} href={`https://www.openstreetmap.org/directions?route=${origin[0]}%2C${origin[1]}%3B${p.ll[0]}%2C${p.ll[1]}`} target="_blank" rel="noreferrer">
                     Get directions
                   </a>
@@ -812,18 +786,6 @@ const CLUE_TOOLS: Partial<Record<WorkspaceTool, string>> = {
   publish: "Publish my report",
 }
 
-function opening(d: LostDraft, g: Groups) {
-  const n = nameOrKind(d)
-  const saved = g.saved.length ? `You have ${plural(g.saved.length, "saved match")} to check` : ""
-  if (d.search?.error) return "I couldn’t check for matches last time because of a technical problem — it doesn’t mean there are none. Want me to try again?"
-  if (!d.submitted)
-    return `Your report hasn’t been published yet. You can continue exploring existing reports or publish your report so more people can help.${g.fresh.length ? `\n\nI’ve found ${plural(g.fresh.length, "new potential match")} that could be ${n}.` : ""}`
-  if (g.fresh.length) return `Your report is published. I’ve found ${plural(g.fresh.length, "new potential match")} that could be ${n}.${saved ? ` ${saved}, too.` : ""}`
-  if (saved) return `Your report is published. ${saved}, and I’ll keep looking for new potential matches.`
-  if (g.unreviewed.length) return `Your report is published. There ${g.unreviewed.length === 1 ? "is 1 potential match" : `are ${g.unreviewed.length} potential matches`} you haven’t looked at yet, and I’ll keep looking for new ones.`
-  return "Your report is published. There are no potential matches yet, but we can keep looking together."
-}
-
 function suggestions(d: LostDraft, g: Groups): WorkspaceTool[] {
   const out: WorkspaceTool[] = []
   if (searchOutdated(d)) out.push("recheck")
@@ -831,47 +793,11 @@ function suggestions(d: LostDraft, g: Groups): WorkspaceTool[] {
   if (g.saved.length) out.push("saved")
   if (!d.submitted) out.push("publish")
   out.push("map", "share", "poster", "help")
-  const pinned = d.search?.pinned ?? []
-  return out.filter((t) => !pinned.includes(t as PanelTool)).slice(0, 5)
+  return out.slice(0, 5)
 }
 
-const PANELS: Record<PanelTool, string> = { matches: "Matches", saved: "Saved", map: "Map", help: "Nearby help" }
-const isPanel = (t: WorkspaceTool): t is PanelTool => t in PANELS
-
-/** What the owner opened once stays here: one tap away, no asking Clue again. */
-function Pinned(p: ToolProps) {
-  const x = p.d.search
-  const pinned = x?.pinned ?? []
-  if (!pinned.length) return null
-  const open = x?.panel ?? null
-  const pick = (t: PanelTool) => onSearch((s) => void (s.panel = s.panel === t ? null : t))
-  const unpin = (t: PanelTool) =>
-    onSearch((s) => {
-      s.pinned = (s.pinned ?? []).filter((k) => k !== t)
-      if (s.panel === t) s.panel = s.pinned[0] ?? null
-    })
-  return (
-    <section id="ws-pinned" className="flex scroll-mt-24 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-1" aria-label="Pinned">
-        <span className="mr-1 text-[11px] font-extrabold tracking-wide text-muted-foreground uppercase">Pinned</span>
-        {pinned.map((t) => (
-          <button key={t} type="button" aria-pressed={open === t} onClick={() => pick(t)} className={cn("cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-bold", open === t ? "bg-navy text-white" : "text-navy hover:bg-white/60")}>
-            {PANELS[t]}
-            {t === "matches" && p.groups.fresh.length ? ` · ${p.groups.fresh.length} new` : ""}
-          </button>
-        ))}
-      </div>
-      {open && (
-        <div className="flex flex-col gap-2">
-          <ToolInChat tool={open} {...p} />
-          <button type="button" onClick={() => unpin(open)} className={cn(textBtn, "self-start text-xs text-muted-foreground")}>
-            Unpin {PANELS[open].toLowerCase()}
-          </button>
-        </div>
-      )}
-    </section>
-  )
-}
+/** Tools that are sections of this page: Clue scrolls to them instead of opening a copy in the chat. */
+const ON_PAGE = new Set<WorkspaceTool>(["matches", "saved", "map", "help", "steps"])
 
 const INTENTS: [WorkspaceTool, RegExp][] = [
   ["recheck", /\b(again|re-?check|updated?)\b.*\bmatch|\bmatch\w*\b.*\bagain\b|check again/i],
@@ -887,32 +813,36 @@ const INTENTS: [WorkspaceTool, RegExp][] = [
 ]
 
 const REPLY: Record<WorkspaceTool, string> = {
-  matches: "Here are the potential matches, newest first.",
-  saved: "Here are the matches you saved.",
-  map: "Here’s the search map, centred on where your pet was last seen. Tap a marker to see the report.",
+  matches: "Your potential matches are on this page, newest first — I’ve scrolled to them.",
+  saved: "The matches you saved are on this page — I’ve scrolled to them.",
+  map: "The search map is on this page, centred on where your pet was last seen — I’ve scrolled to it. Tap a marker to see the report.",
   share: "I’ll prepare a post from your report — you check it and choose what contact to show.",
   poster: "I’ll make a poster from your report. A phone number is needed so people on the street can call.",
-  help: "Here are vets, shelters and pet shops nearby.",
-  steps: "Your steps are at the top — start with the one marked “Do this first” and tick what you’ve done.",
+  help: "Vets, shelters and pet shops nearby are on this page, with a map — I’ve scrolled to them.",
+  steps: "Your steps are at the top of this page — start with the one marked “Do this first” and tick what you’ve done.",
   edit: "You can change anything in your report — it updates the same report, not a new one.",
   recheck: "Your report changed — I can check for matches using the updated information.",
   found: "",
   publish: "Publishing puts your report on the buddy search map and turns on emails about new potential matches.",
 }
 
-function WorkspaceClue(p: ToolProps) {
+const SHOWN = 4
+
+/** Clue at the bottom of the page: for questions, or when it's not clear what to do. */
+function AskClue(p: ToolProps) {
   const { d, groups } = p
   const chat = d.search?.chat ?? []
   const { speaking, toggle } = useReadAloud()
   const endRef = useRef<HTMLDivElement>(null)
-  const toPanel = useRef(false)
+  const scrolled = useRef(false)
+  const [all, setAll] = useState(false)
   const seen = useRef(chat.length)
-  const lastTool = [...chat].reverse().find((m) => m.tool && !isPanel(m.tool))?.id
-  // only a new message scrolls down — opening the page starts at the top, at the steps
+  const lastTool = [...chat].reverse().find((m) => m.tool && !ON_PAGE.has(m.tool))?.id
+  // only a new message scrolls down — opening the page starts at the top
   useEffect(() => {
     if (chat.length <= seen.current) return void (seen.current = chat.length)
     seen.current = chat.length
-    if (toPanel.current) toPanel.current = false
+    if (scrolled.current) scrolled.current = false
     else endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
   }, [chat.length])
 
@@ -920,27 +850,21 @@ function WorkspaceClue(p: ToolProps) {
     onSearch((x) => {
       x.chat = [...(x.chat ?? []), ...msgs.map((m, i) => ({ ...m, id: `w${Date.now().toString(36)}${i}`, at: Date.now() }))].slice(-40)
     })
-  const scrollTo = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
   const ask = (tool: WorkspaceTool, said?: string, typed = false) => {
-    if (tool === "steps") {
-      if (typed) push({ from: "me", text: said ?? "" }, { from: "clue", text: REPLY.steps })
-      toPanel.current = typed
-      return scrollTo("ws-steps")
-    }
-    if (isPanel(tool)) {
-      const was = (d.search?.pinned ?? []).includes(tool)
-      onSearch((x) => {
-        if (!(x.pinned ?? []).includes(tool)) x.pinned = [...(x.pinned ?? []), tool]
-        x.panel = tool
-      })
-      // the first time Clue says where it is; after that it just opens — no repeat in the chat
-      if (!was || typed) {
-        toPanel.current = true
-        push({ from: "me", text: said ?? CLUE_TOOLS[tool] ?? tool }, { from: "clue", text: was ? `${PANELS[tool]} is pinned above — I’ve opened it.` : `${REPLY[tool]}\n\nI’ve pinned it above, so it’s one tap away next time.`, tool })
+    if (ON_PAGE.has(tool)) {
+      // it's already on the page: go there; Clue only answers when asked in words
+      if (typed) {
+        scrolled.current = true
+        push({ from: "me", text: said ?? "" }, { from: "clue", text: REPLY[tool] })
       }
-      return scrollTo("ws-pinned")
+      setTimeout(() => document.getElementById(`ws-${tool}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
+      return
     }
-    if (tool === "share" || tool === "poster" || tool === "edit" || tool === "publish") p.onTool(tool)
+    if (tool === "share" || tool === "poster" || tool === "edit" || tool === "publish") {
+      p.onTool(tool)
+      // a tapped suggestion just opens it — no echo in the chat
+      if (!typed) return
+    }
     push({ from: "me", text: said ?? CLUE_TOOLS[tool] ?? tool }, { from: "clue", text: REPLY[tool], tool })
   }
   const send = (text: string) => {
@@ -952,7 +876,7 @@ function WorkspaceClue(p: ToolProps) {
     }
     const hit = INTENTS.find(([, re]) => re.test(t))?.[0]
     if (!hit) {
-      push({ from: "me", text: t }, { from: "clue", text: "I can check your matches, show the search map, prepare a post or a poster, find vets and shelters nearby, or help you update your report. What would you like?" })
+      push({ from: "me", text: t }, { from: "clue", text: "I can explain any step, take you to your matches, the map or nearby help, prepare a post or a poster, or help you update your report. What would you like?" })
       return
     }
     if (hit === "help" && /home/i.test(t)) onSearch((x) => void (x.help = { ...x.help, from: "home" }))
@@ -960,39 +884,46 @@ function WorkspaceClue(p: ToolProps) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6">
-      <Bubble id="opening" hero text={opening(d, groups)} speaking={speaking} onRead={toggle} />
-      {/* clear steps that stay on screen: what to do first, what's done */}
-      <NextSteps {...p} title="Your steps" />
-      <Pinned {...p} />
-      <section className="flex flex-col gap-4" aria-label="Ask Clue">
-        <h2 className="text-section">Ask Clue</h2>
-        {chat.map((m) =>
-          m.from === "me" ? (
-            <p key={m.id} className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
-              {m.text}
-            </p>
-          ) : (
-            <div key={m.id} className="flex flex-col gap-3">
-              <Bubble id={m.id} text={m.text} speaking={speaking} onRead={toggle} />
-              {m.tool && m.id === lastTool && <ToolInChat tool={m.tool} {...p} />}
-            </div>
-          )
-        )}
-        <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
-          {suggestions(d, groups).map((t) => {
-            const label = t === "matches" && groups.fresh.length ? "Check new potential matches" : CLUE_TOOLS[t]
-            return (
-              <button key={t} type="button" onClick={() => ask(t, label)} className="cursor-pointer rounded-full bg-white/85 px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-white">
-                {label}
-              </button>
-            )
-          })}
-        </div>
-        <div ref={endRef} />
-        <InputBar onSend={send} photos={false} placeholder="Any other question — type or speak…" />
-      </section>
-    </div>
+    <section className="flex flex-col gap-4" aria-label="Ask Clue">
+      <Bubble
+        id="ask"
+        hero
+        text="Have a question, or not sure what to do? Ask me."
+        speaking={speaking}
+        onRead={toggle}
+      />
+      {chat.length > SHOWN && !all && (
+        <button type="button" onClick={() => setAll(true)} className={cn(textBtn, "self-center text-[13px]")}>
+          Show earlier messages ({chat.length - SHOWN})
+        </button>
+      )}
+      {(all ? chat : chat.slice(-SHOWN)).map((m) =>
+        m.from === "me" ? (
+          <p key={m.id} className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
+            {m.text}
+          </p>
+        ) : (
+          <div key={m.id} className="flex flex-col gap-3">
+            <Bubble id={m.id} text={m.text} speaking={speaking} onRead={toggle} />
+            {m.tool && m.id === lastTool && <ToolInChat tool={m.tool} {...p} />}
+          </div>
+        )
+      )}
+      <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
+        <button type="button" onClick={() => send("What should I do first?")} className="cursor-pointer rounded-full bg-white/85 px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-white">
+          What should I do first?
+        </button>
+        {suggestions(d, groups)
+          .filter((t) => !ON_PAGE.has(t))
+          .map((t) => (
+            <button key={t} type="button" onClick={() => ask(t, CLUE_TOOLS[t])} className="cursor-pointer rounded-full bg-white/85 px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-white">
+              {CLUE_TOOLS[t]}
+            </button>
+          ))}
+      </div>
+      <div ref={endRef} />
+      <InputBar onSend={send} photos={false} placeholder="Ask Clue — type or speak…" />
+    </section>
   )
 }
 
@@ -1017,12 +948,6 @@ function Bubble({ id, text, hero, speaking, onRead }: { id: string; text: string
 function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
   const [found, setFound] = useState(false)
   const router = useRouter()
-  if (tool === "matches") return <MatchesSection {...p} />
-  if (tool === "saved")
-    return p.groups.saved.length ? <SavedSection {...p} /> : <p className="text-sm text-muted-foreground">You haven’t saved any matches yet.</p>
-  if (tool === "map") return <SearchMap {...p} />
-  if (tool === "help") return <NearbyHelp {...p} />
-  if (tool === "steps") return <NextSteps {...p} />
   const btn = (label: string, run: () => void, variant: "default" | "green" | "outline" = "default") => (
     <Button variant={variant} className="self-start" onClick={run}>
       {label}
