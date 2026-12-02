@@ -540,7 +540,7 @@ function ClueMessage({
   const bubble = (
     <div className="relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p>
-        {m.data?.signIn && !getState().profile ? (
+        {m.data?.signIn && !m.done && !getState().profile ? (
           <SignInLink text={m.text} />
         ) : (
           m.text

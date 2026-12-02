@@ -47,7 +47,8 @@ const push = (d: LostDraft, ...m: ConvoMsg[]) => void (d.convo = [...(d.convo ??
 const has = (d: LostDraft, step: string) => !!d.steps?.includes(step)
 const addStep = (d: LostDraft, step: string) => void (d.steps = [...new Set([...(d.steps ?? []), step])])
 /** Answering anything closes the earlier messages' buttons. */
-const closeCards = (d: LostDraft) => void (d.convo = (d.convo ?? []).map((m) => (m.kind && !m.done && m.kind !== "saved" ? { ...m, done: true } : m)))
+const closeCards = (d: LostDraft) =>
+  void (d.convo = (d.convo ?? []).map((m) => ((m.kind || m.data?.signIn) && !m.done && m.kind !== "saved" ? { ...m, done: true } : m)))
 const touch = (d: LostDraft) => ((d.updatedAt = Date.now()), d)
 
 export const petName = (d: LostDraft) => d.pet || (d.species ? `your ${d.species}` : "your pet")
@@ -148,7 +149,7 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   const hello = said ? `I’m sorry ${petName(d)} is missing.` : "Hi, I’m Clue. I’ll help you find your pet."
   const signIn = ctx.signedIn
     ? " Let’s get the search started."
-    : ` If you already have a buddy account, sign in — I’ll fill in the report from ${d.pet ? `${d.pet}’s` : "your pet’s"} profile. If not, let’s continue.`
+    : ` If you already have a buddy account, sign in — I’ll fill in the report from your pet’s profile. If not, let’s continue.`
   push(d, say(hello + signIn, undefined, { hero: true, signIn: !ctx.signedIn }))
   if (stageOf(d, ctx) === "profile") {
     push(d, say("", undefined, { benefits: true }))
