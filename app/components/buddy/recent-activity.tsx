@@ -31,14 +31,15 @@ export function RecentActivity() {
       pick: () => openSearch(r.id),
     }))
     .sort((a, b) => b.at - a.at)
-  // animals the person reported as found or spotted: their own group
+  // animals the person found and has with them; a sighting ("I only saw it") isn't theirs to keep track of
   const found: Item[] = s.foundReports
+    .filter((r) => r.now === "with" || r.now === "home")
     .map((r) => ({
       id: r.id,
       at: r.createdAt,
       href: "/lost-found/found/share",
       title: `Found · ${r.animal || "animal"}`,
-      meta: [r.now === "seen" ? "Sighting" : "In someone’s care", r.spot].filter(Boolean).join(" · "),
+      meta: [r.now === "home" ? "At your home" : "With you", r.spot].filter(Boolean).join(" · "),
       photo: r.photo,
       emoji: speciesEmoji(r.reading?.kind),
       pick: () =>
@@ -107,7 +108,7 @@ export function RecentActivity() {
         </Fold>
       )}
       {found.length > 0 && (
-        <Fold title="Animals you found or spotted" count={found.length}>
+        <Fold title="Animals you found and took in" count={found.length}>
           {found.map((i) => (
             <Row key={i.id} i={i} />
           ))}
