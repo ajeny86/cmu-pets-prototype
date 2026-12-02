@@ -5,12 +5,13 @@ import { useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { field } from "@/lib/ai/story"
-import { SEARCH, activeMatches, candidateFor, openSearch, searchStatus, unavailable } from "@/lib/lost-search"
+import { SEARCH, activeMatches, candidateFor, dismissMatch, openSearch, searchStatus, unavailable, undoDismiss } from "@/lib/lost-search"
+import { toast } from "@/lib/toast"
 import { update, useBuddy } from "@/lib/store"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { DeleteSearchDialog, kindLabel } from "@/components/buddy/lost-search"
 
-type Item = { id: string; at: number; href: string; title: string; meta: string; photo: string | null | undefined; emoji: string; pick: () => void; lost?: boolean; fresh?: boolean }
+type Item = { id: string; at: number; href: string; title: string; meta: string; photo: string | null | undefined; emoji: string; pick: () => void; lost?: boolean; fresh?: boolean; notMine?: () => void }
 
 /** Home: the owner's reports, and below them the found / spotted animals that could be their pet — both folded. */
 export function RecentActivity() {
@@ -56,13 +57,19 @@ export function RecentActivity() {
     .map(({ r, m }) => ({
       id: `${r.id}:${m.key}`,
       at: m.addedAt,
-      href: SEARCH.match(m.key),
+      // opened from Home: "Not my pet" and Back come back here
+      href: `${SEARCH.match(m.key)}?from=home`,
       title: m.card.title,
       meta: [kindLabel(m.card.kind), m.card.place, `for your ${r.draft.pet?.trim() || (field(r.draft, "species").v || "pet").toLowerCase()}`].filter(Boolean).join(" · "),
       photo: candidateFor(s, m.key)?.photo,
       emoji: speciesEmoji(m.card.species),
       pick: () => openSearch(r.id),
       fresh: !m.viewed,
+      notMine: () => {
+        openSearch(r.id)
+        dismissMatch(m.key)
+        toast("Match dismissed.", { label: "Undo", run: () => undoDismiss(m.key) })
+      },
     }))
 
   if (!mine.length && !matches.length) return null
@@ -118,6 +125,11 @@ function Row({ i, onDelete }: { i: Item; onDelete?: () => void }) {
           <span className="block truncate text-xs text-muted-foreground">{i.meta}</span>
         </span>
       </Link>
+      {i.notMine && (
+        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-muted-foreground underline-offset-2 hover:text-navy hover:underline" onClick={i.notMine}>
+          Not my pet
+        </button>
+      )}
       {onDelete && (
         <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-magenta underline-offset-2 hover:underline" onClick={onDelete}>
           Delete

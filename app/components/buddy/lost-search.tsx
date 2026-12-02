@@ -8,7 +8,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { cn } from "@/lib/utils"
 import type { LatLng } from "@/lib/ai/engine"
@@ -272,6 +272,15 @@ export function SearchingMatches() {
 
 /* ---------- the list ---------- */
 
+/** Opened from Home (?from=home): "Not my pet" and Back return to Home, not to the search. */
+export function useFromHome() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("from") === "home",
+    () => false
+  )
+}
+
 export function useDismiss() {
   return (key: string, from: LatLng | null = null) => {
     dismissMatch(key, from)
@@ -503,6 +512,7 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
   const { s, d, ready, router } = useOpenSearch()
   const dismiss = useDismiss()
   const [contact, setContact] = useState(false)
+  const home = useFromHome()
   // a stored match, or a report opened from the map that AI didn't suggest (compared on the spot)
   const m = matchFor(s, d, matchKey, d.lostPin)
   const stored = !!d.search?.matches.some((x) => x.key === matchKey)
@@ -511,7 +521,7 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
     if (ready && stored && !seen) viewMatch(matchKey)
   }, [ready, stored, seen, matchKey])
   if (!ready) return null
-  const back = inWorkspace(d) ? SEARCH.workspace : SEARCH.matches
+  const back = home ? "/" : inWorkspace(d) ? SEARCH.workspace : SEARCH.matches
   if (!m || m.status === "dismissed")
     return (
       <div className="flex flex-col gap-4">
@@ -542,7 +552,7 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-8">
       <div className="flex flex-col gap-4">
-        <BackLink href={back}>{inWorkspace(d) ? "Search workspace" : "Potential matches"}</BackLink>
+        <BackLink href={back}>{home ? "Home" : inWorkspace(d) ? "Search workspace" : "Potential matches"}</BackLink>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant={kindTag(m.card.kind)}>{kindLabel(m.card.kind)}</Badge>
           {!m.fromMap && <Badge variant="ai">✧ AI match</Badge>}
@@ -659,6 +669,7 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
 /** After the message: the search goes on until the owner says how it went. */
 function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
   const router = useRouter()
+  const home = useFromHome()
   const dismiss = useDismiss()
   const [found, setFound] = useState(false)
   const o = m.contact!.outcome
@@ -680,7 +691,7 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
           className="h-11"
           onClick={() => {
             dismiss(m.key)
-            router.push(inWorkspace(getState().draft) ? SEARCH.workspace : SEARCH.matches)
+            router.push(home ? "/" : inWorkspace(getState().draft) ? SEARCH.workspace : SEARCH.matches)
           }}
         >
           Not my pet
