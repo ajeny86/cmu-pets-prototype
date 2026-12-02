@@ -3,6 +3,8 @@
    except the one-time model download, which the browser then caches. */
 
 import { KINDS, colourName } from "@/lib/ai/engine"
+import { dogSizeVote, KIND_SIZE, sizeUntrusted, type Size } from "@/lib/ai/sizes"
+import type { PhotoLook } from "@/lib/ai/ollama"
 
 type MobileNet = {
   classify(img: HTMLImageElement, topk?: number): Promise<{ className: string; probability: number }[]>
@@ -14,6 +16,8 @@ export type Recognition = {
   conf?: number
   breed?: string | null
   coat?: "tabby" | null
+  /** The size this kind / breed usually is (no scale on a photo): a guess to check, or null to ask. */
+  size?: Size | null
   guess?: string
   failed?: boolean
   top?: { className: string; probability: number }[]
@@ -89,6 +93,7 @@ export async function recognise(img: HTMLImageElement): Promise<Recognition> {
     conf: best.sum,
     breed: breed && !/^(tabby|tiger cat|egyptian cat)$/i.test(breed) ? breed : null,
     coat: /tabby|tiger cat/i.test(raw) ? "tabby" : null,
+    size: best.kind === "Dog" ? (sizeUntrusted(best.bi) ? null : dogSizeVote(p)) : (KIND_SIZE[best.kind] ?? null),
     top,
     ms,
   }
@@ -151,16 +156,44 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 
 export type PhotoReading = Recognition & { colour: string | null; look: string }
 
-/** Everything the app reads from one photo: kind, breed, colour and a short "look" line. */
+/** The local vision model (Ollama on this computer, via /api/photo): knows far more breeds than MobileNet
+    — a dachshund is a dachshund, and small. Null when it isn't running or takes too long. */
+async function lookLocally(img: HTMLImageElement): Promise<PhotoLook | null> {
+  try {
+    const c = document.createElement("canvas")
+    const k = Math.min(1, 560 / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height))
+    c.width = Math.round((img.naturalWidth || img.width) * k)
+    c.height = Math.round((img.naturalHeight || img.height) * k)
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height)
+    const res = await fetch("/api/photo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: c.toDataURL("image/jpeg", 0.85) }),
+      signal: AbortSignal.timeout(30000),
+    })
+    return res.ok ? ((await res.json()) as PhotoLook) : null
+  } catch {
+    return null
+  }
+}
+
+/** MobileNet answers fast for the kind; the local vision model, when it's there, has the last word on breed and size. */
+function merge(r: Recognition, v: PhotoLook | null): Recognition {
+  if (!v?.kind) return r
+  if (!r.kind) return { ...r, kind: v.kind, breed: v.breed, size: v.size ?? KIND_SIZE[v.kind] ?? null, failed: false }
+  if (r.kind !== v.kind) return r // they disagree on the animal: keep the cautious reading
+  return { ...r, breed: v.breed, size: v.size ?? r.size }
+}
+
+/** Everything the app reads from one photo: kind, breed, size, colour and a short "look" line. */
 export async function readPhoto(src: string): Promise<PhotoReading> {
   const img = await loadImage(src)
   const col = photoColour(img)
-  let r: Recognition
-  try {
-    r = await recognise(img)
-  } catch {
-    r = { kind: null, failed: true }
-  }
+  const [fast, local] = await Promise.all([
+    recognise(img).catch((): Recognition => ({ kind: null, failed: true })),
+    lookLocally(img),
+  ])
+  const r = merge(fast, local)
   const colour = r.kind ? (r.coat === "tabby" ? `${col} tabby` : col) : null
   const look = [r.kind ? r.breed : null, colour].filter(Boolean).join(", ")
   return { ...r, colour, look }

@@ -18,6 +18,7 @@ import {
   type LostDraft,
   type ReqKey,
 } from "@/lib/ai/story"
+import { dogBreedSize } from "@/lib/ai/sizes"
 import { toColour } from "@/lib/lost-pets/query"
 import { uid } from "@/lib/store"
 import { understandMessage } from "@/lib/report/understand"
@@ -149,6 +150,8 @@ const LARGE =
   /labrador|retriever|shepherd|husky|malamute|rottweiler|doberman|great dane|mastiff|boxer|bernese|newfoundland|greyhound|pointer|setter|maine coon|malinois|akita|weimaraner/i
 export function sizeFromBreed(breed?: string | null) {
   if (!breed) return null
+  const known = dogBreedSize(breed)
+  if (known) return known
   if (SMALL.test(breed)) return "Small"
   if (LARGE.test(breed)) return "Large"
   if (MEDIUM.test(breed)) return "Medium"
@@ -157,7 +160,12 @@ export function sizeFromBreed(breed?: string | null) {
 
 /** Fill the size from the breed, marked ✧ to check, if it's still empty. Returns it. */
 function sizeFromPhoto(d: LostDraft) {
-  const size = sizeFromBreed(field(d, "breed").v || d.photoBreed)
+  // a breed the user (or the profile) gave wins; then the photo's own verdict, which is null when it can't
+  // be trusted (a dachshund read as a "redbone") — so a breed the photo guessed never sets the size by itself
+  const b = field(d, "breed")
+  const size =
+    (b.fromPhoto ? null : sizeFromBreed(b.v)) ??
+    (d.photoSize !== undefined ? d.photoSize : sizeFromBreed(d.photoBreed)) // drafts made before photoSize existed
   if (size && !field(d, "size").v)
     Object.assign(field(d, "size"), { v: size, s: "check", fromPhoto: true })
   return size

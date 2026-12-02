@@ -66,6 +66,8 @@ export type LostDraft = ReportState & {
   mode?: "clue" | "manual"
   /** Steps Clue has already done: "understood", "plan", "profile", "photo". */
   steps?: string[]
+  /** The size the photo suggests (breed vote, or the species): filled in as "✧ please check". */
+  photoSize?: string | null
   /** Photo or a description instead (spec §5). Undecided until asked. */
   photoChoice?: "photo" | "describe"
   /** A value that would overwrite a saved one — waits for the user's yes (spec §10). */

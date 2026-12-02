@@ -41,7 +41,7 @@ export const setDraft = (fn: (d: LostDraft) => LostDraft) =>
 /* ---------- photo → what the AI can read from it (prototype analysePhoto) ---------- */
 export async function addLostPhoto(file: File) {
   const url = await shrinkPhoto(file)
-  setDraft((d) => ({ ...d, lostPhoto: url, photoKind: null, photoLook: null, photoBreed: null, photoColour: null, photoNote: "AI is looking at the photo…", fromProfile: false }))
+  setDraft((d) => ({ ...d, lostPhoto: url, photoKind: null, photoLook: null, photoBreed: null, photoSize: null, photoColour: null, photoNote: "AI is looking at the photo…", fromProfile: false }))
   const r = await readPhoto(url)
   setDraft((cur) => {
     if (cur.lostPhoto !== url) return cur // photo changed meanwhile
@@ -58,6 +58,7 @@ export async function addLostPhoto(file: File) {
       } else notes.push(`the photo looks like a ${r.kind.toLowerCase()}, but the card says ${sp.v.toLowerCase()}`)
     }
     d.photoBreed = r.kind ? r.breed ?? null : null
+    d.photoSize = r.kind ? r.size ?? null : null
     d.photoColour = r.colour
     d.photoLook = r.look
     d.photoKind = r.kind

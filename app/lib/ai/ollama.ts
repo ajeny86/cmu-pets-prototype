@@ -80,3 +80,41 @@ export async function ollamaHealth() {
     return { ok: false, model: OLLAMA_MODEL, installed: false }
   }
 }
+
+/** What the local model sees on a pet photo. Size is the adult size the animal looks like (a photo has no scale). */
+export type PhotoLook = { kind: string | null; breed: string | null; size: "Small" | "Medium" | "Large" | null; colour: string | null }
+
+const LOOK_PROMPT = `Look at the animal in the photo. Reply with JSON only:
+{"kind": "dog|cat|bird|rabbit|hamster|guinea pig|ferret|other|none", "breed": "most likely breed, or \\"mixed\\"", "size": "small|medium|large", "colour": "main coat colour"}
+Size means the adult animal: small up to about 10 kg (dachshund, chihuahua, jack russell, any house cat), medium about 10–25 kg (beagle, border collie, podengo), large over 25 kg (labrador, german shepherd).`
+
+const KIND_NAMES: Record<string, string> = { dog: "Dog", cat: "Cat", bird: "Bird", rabbit: "Rabbit", hamster: "Hamster", "guinea pig": "Guinea pig", ferret: "Ferret" }
+const SIZES = { small: "Small", medium: "Medium", large: "Large" } as const
+
+/** Asks the local vision model about one photo (base64 JPEG/PNG, no data: prefix). Throws if Ollama can't answer. */
+export async function ollamaLookAt(imageBase64: string, signal?: AbortSignal): Promise<PhotoLook> {
+  const res = await fetch(`${OLLAMA_URL}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: OLLAMA_MODEL,
+      messages: [{ role: "user", content: LOOK_PROMPT, images: [imageBase64] }],
+      stream: false,
+      think: false,
+      format: "json",
+      options: { temperature: 0 },
+    }),
+    signal,
+  })
+  if (!res.ok) throw new Error(`Ollama ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`)
+  const j = (await res.json()) as { message?: { content?: string } }
+  const raw = JSON.parse(j.message?.content || "{}") as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+  const breed = str(raw.breed)
+  return {
+    kind: KIND_NAMES[str(raw.kind).toLowerCase()] ?? null,
+    breed: breed && !/^(mixed|unknown|none|n\/a)/i.test(breed) ? breed.replace(/\b\w/g, (c) => c.toUpperCase()) : null,
+    size: SIZES[str(raw.size).toLowerCase() as keyof typeof SIZES] ?? null,
+    colour: str(raw.colour) || null,
+  }
+}
