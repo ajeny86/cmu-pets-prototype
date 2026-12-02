@@ -802,13 +802,12 @@ function AskClue(p: ToolProps) {
   return (
     <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6">
       {open && (
-        <div className="flex max-h-[min(55svh,480px)] flex-col gap-3 overflow-y-auto rounded-[24px] bg-[#f6f7fc] p-4 shadow-lift" role="dialog" aria-label="Clue">
-          <div className="flex items-center justify-between">
-            <b className="text-[15px]">Clue</b>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="cursor-pointer text-xl leading-none text-muted-foreground hover:text-navy">
-              ×
-            </button>
-          </div>
+        <div className="relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift" role="dialog" aria-label="Clue">
+          {/* the close cross stays in the top right corner while the answers scroll */}
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-[#f6f7fc] text-2xl leading-none text-navy hover:bg-tint">
+            ×
+          </button>
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-12">
           {!chat.length && <Bubble id="ask" text="Have a question, or not sure what to do? Ask me." speaking={speaking} onRead={toggle} />}
           {chat.map((m) =>
             m.from === "me" ? (
@@ -835,6 +834,7 @@ function AskClue(p: ToolProps) {
               ))}
           </div>
           <div ref={endRef} />
+          </div>
         </div>
       )}
       <form
