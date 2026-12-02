@@ -16,6 +16,17 @@ export type Ctx = {
   signedIn: boolean
   /** The signed-in member's saved pet, if any. */
   profilePet: string | null
+  profileSpecies?: string | null
+}
+
+/** Offer the saved pet's profile only when what the user said fits that pet — "my cat" is never about the dog Max. */
+function profileFits(d: LostDraft, ctx: Ctx) {
+  if (!ctx.signedIn || !ctx.profilePet) return false
+  const sp = field(d, "species").v.toLowerCase()
+  const nm = (d.pet || "").toLowerCase()
+  if (sp && ctx.profileSpecies && sp !== ctx.profileSpecies.toLowerCase()) return false
+  if (nm && nm !== ctx.profilePet.toLowerCase()) return false
+  return true
 }
 
 export type Stage = "profile" | "photo" | ReqKey | "precision" | "complete"
@@ -84,7 +95,7 @@ export function whenShort(d: LostDraft) {
 /* ---------- what Clue asks now ---------- */
 
 export function stageOf(d: LostDraft, ctx: Ctx): Stage {
-  if (ctx.signedIn && ctx.profilePet && !d.fromProfile && !has(d, "profile")) return "profile"
+  if (profileFits(d, ctx) && !d.fromProfile && !has(d, "profile")) return "profile"
   if (!d.lostPhoto && !d.photoChoice) return "photo"
   const { missing } = reportProgress(d)
   for (const k of ["species", "location", "time", "size", "colour"] as ReqKey[]) {

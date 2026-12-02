@@ -552,7 +552,7 @@ function useSeen() {
   const center = useCenter(d)
   const base = d.lostPin ?? center
   const data = sightings(base)
-  const name = r ? cap(petLabel(d)) : "Max"
+  const name = cap(petLabel(d)) // the user’s own pet — never a made-up name
   return { r, d, data, name, sp: (d.species || "dog").toLowerCase() }
 }
 

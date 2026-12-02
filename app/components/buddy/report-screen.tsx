@@ -68,7 +68,7 @@ function act(fn: (d: LostDraft) => LostDraft) {
 }
 const ctxNow = (): Ctx => {
   const s = getState()
-  return { signedIn: !!s.profile, profilePet: s.pets[0]?.name ?? null }
+  return { signedIn: !!s.profile, profilePet: s.pets[0]?.name ?? null, profileSpecies: s.pets[0]?.species ?? null }
 }
 const say = (a: Action, text: string) =>
   act((x) => answer(x, ctxNow(), a, text))
