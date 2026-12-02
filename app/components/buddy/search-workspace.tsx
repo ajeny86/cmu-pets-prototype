@@ -64,7 +64,7 @@ import {
 } from "@/components/buddy/lost-search"
 import { BuddyMap, type Pin } from "@/components/buddy/map"
 import { BackLink } from "@/components/buddy/page-title"
-import { InputBar, PhotoRow, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
+import { PhotoRow, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -744,35 +744,18 @@ const REPLY: Record<WorkspaceTool, string> = {
   publish: "Publishing puts your report on the buddy search map and turns on emails about new potential matches.",
 }
 
-const SHOWN = 4
-
-/** Clue at the bottom of the page: for questions, or when it's not clear what to do. */
+/** Clue pinned at the bottom of the screen, above the tab bar: "How can I help?". Answers open in a small panel over the bar. */
 function AskClue(p: ToolProps) {
   const { d, groups } = p
   const chat = d.search?.chat ?? []
   const { speaking, toggle } = useReadAloud()
+  const [open, setOpen] = useState(false)
+  const [v, setV] = useState("")
   const endRef = useRef<HTMLDivElement>(null)
-  const scrolled = useRef(false)
-  const [all, setAll] = useState(false)
-  const seen = useRef(chat.length)
   const lastTool = [...chat].reverse().find((m) => m.tool && !ON_PAGE.has(m.tool))?.id
-  // the pinned "How can I help?" bar shows until the chat itself is on screen
-  const sectionRef = useRef<HTMLElement>(null)
-  const [chatInView, setChatInView] = useState(false)
   useEffect(() => {
-    const el = sectionRef.current
-    if (!el) return
-    const io = new IntersectionObserver(([e]) => setChatInView(e.isIntersecting), { rootMargin: "0px 0px -120px 0px" })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [])
-  // only a new message scrolls down — opening the page starts at the top
-  useEffect(() => {
-    if (chat.length <= seen.current) return void (seen.current = chat.length)
-    seen.current = chat.length
-    if (scrolled.current) scrolled.current = false
-    else endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
-  }, [chat.length])
+    if (open) endRef.current?.scrollIntoView({ block: "end" })
+  }, [open, chat.length])
 
   const push = (...msgs: Omit<WorkspaceMsg, "id" | "at">[]) =>
     onSearch((x) => {
@@ -781,10 +764,8 @@ function AskClue(p: ToolProps) {
   const ask = (tool: WorkspaceTool, said?: string, typed = false) => {
     if (ON_PAGE.has(tool)) {
       // it's already on the page: go there; Clue only answers when asked in words
-      if (typed) {
-        scrolled.current = true
-        push({ from: "me", text: said ?? "" }, { from: "clue", text: REPLY[tool] })
-      }
+      if (typed) push({ from: "me", text: said ?? "" }, { from: "clue", text: REPLY[tool] })
+      else setOpen(false)
       if (tool === "steps") window.dispatchEvent(new Event("buddy:open-steps"))
       setTimeout(() => document.getElementById(`ws-${tool}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
       return
@@ -803,6 +784,7 @@ function AskClue(p: ToolProps) {
   const send = (text: string) => {
     const t = text.trim()
     if (!t) return
+    setOpen(true)
     if (saysReunited(d, t)) {
       push({ from: "me", text: t }, { from: "clue", text: `That’s wonderful news! I’m so glad ${d.pet?.trim() || "your pet"} is back home.\n\nWould you like to complete your search?`, tool: "found" })
       return
@@ -815,73 +797,64 @@ function AskClue(p: ToolProps) {
     if (hit === "help" && /home/i.test(t)) onSearch((x) => void (x.help = { ...x.help, from: "home" }))
     ask(hit, t, true)
   }
+  const chip = "cursor-pointer rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-tint"
 
   return (
-    <>
-    <section ref={sectionRef} className="flex flex-col gap-4" aria-label="Ask Clue">
-      <Bubble
-        id="ask"
-        hero
-        text="Have a question, or not sure what to do? Ask me."
-        speaking={speaking}
-        onRead={toggle}
-      />
-      {chat.length > SHOWN && !all && (
-        <button type="button" onClick={() => setAll(true)} className={cn(textBtn, "self-center text-[13px]")}>
-          Show earlier messages ({chat.length - SHOWN})
-        </button>
-      )}
-      {(all ? chat : chat.slice(-SHOWN)).map((m) =>
-        m.from === "me" ? (
-          <p key={m.id} className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
-            {m.text}
-          </p>
-        ) : (
-          <div key={m.id} className="flex flex-col gap-3">
-            <Bubble id={m.id} text={m.text} speaking={speaking} onRead={toggle} />
-            {m.tool && m.id === lastTool && <ToolInChat tool={m.tool} {...p} />}
-          </div>
-        )
-      )}
-      <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
-        <button type="button" onClick={() => send("What should I do first?")} className="cursor-pointer rounded-full bg-white/85 px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-white">
-          What should I do first?
-        </button>
-        {suggestions(d, groups)
-          .filter((t) => !ON_PAGE.has(t))
-          .map((t) => (
-            <button key={t} type="button" onClick={() => ask(t, CLUE_TOOLS[t])} className="cursor-pointer rounded-full bg-white/85 px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-white">
-              {CLUE_TOOLS[t]}
+    <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6">
+      {open && (
+        <div className="flex max-h-[min(55svh,480px)] flex-col gap-3 overflow-y-auto rounded-[24px] bg-[#f6f7fc] p-4 shadow-lift" role="dialog" aria-label="Clue">
+          <div className="flex items-center justify-between">
+            <b className="text-[15px]">Clue</b>
+            <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="cursor-pointer text-xl leading-none text-muted-foreground hover:text-navy">
+              ×
             </button>
-          ))}
-      </div>
-      <div ref={endRef} />
-      <InputBar onSend={send} photos={false} placeholder="Ask Clue — type or speak…" />
-    </section>
-    {!chatInView && <PinnedClue onSend={(t) => (send(t), setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 80))} />}
-    </>
-  )
-}
-
-/** Clue pinned at the bottom of the screen, above the tab bar: always in reach. */
-function PinnedClue({ onSend }: { onSend: (text: string) => void }) {
-  const [v, setV] = useState("")
-  return (
-    <form
-      className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[560px] items-center gap-1.5 rounded-[26px] bg-white p-1.5 pl-1.5 shadow-lift md:bottom-6"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (v.trim()) onSend(v.trim())
-        setV("")
-      }}
-    >
-      <Clue state="hello" width={40} alt="" className="shrink-0" />
-      <input value={v} onChange={(e) => setV(e.target.value)} placeholder="How can I help?" aria-label="Ask Clue" className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]" />
-      <MicButton value={v} onText={setV} />
-      <Button type="submit" size="icon-sm" aria-label="Send" className="size-10">
-        <ArrowRightIcon />
-      </Button>
-    </form>
+          </div>
+          {!chat.length && <Bubble id="ask" text="Have a question, or not sure what to do? Ask me." speaking={speaking} onRead={toggle} />}
+          {chat.map((m) =>
+            m.from === "me" ? (
+              <p key={m.id} className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
+                {m.text}
+              </p>
+            ) : (
+              <div key={m.id} className="flex flex-col gap-3">
+                <Bubble id={m.id} text={m.text} speaking={speaking} onRead={toggle} />
+                {m.tool && m.id === lastTool && <ToolInChat tool={m.tool} {...p} />}
+              </div>
+            )
+          )}
+          <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
+            <button type="button" onClick={() => send("What should I do first?")} className={chip}>
+              What should I do first?
+            </button>
+            {suggestions(d, groups)
+              .filter((t) => !ON_PAGE.has(t))
+              .map((t) => (
+                <button key={t} type="button" onClick={() => ask(t, CLUE_TOOLS[t])} className={chip}>
+                  {CLUE_TOOLS[t]}
+                </button>
+              ))}
+          </div>
+          <div ref={endRef} />
+        </div>
+      )}
+      <form
+        className="flex items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift"
+        onSubmit={(e) => {
+          e.preventDefault()
+          send(v)
+          setV("")
+        }}
+      >
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "Hide Clue’s answers" : "Show Clue’s answers"} className="shrink-0 cursor-pointer">
+          <Clue state="hello" width={40} alt="" />
+        </button>
+        <input value={v} onChange={(e) => setV(e.target.value)} onFocus={() => setOpen(true)} placeholder="How can I help?" aria-label="Ask Clue" className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]" />
+        <MicButton value={v} onText={setV} />
+        <Button type="submit" size="icon-sm" aria-label="Send" className="size-10">
+          <ArrowRightIcon />
+        </Button>
+      </form>
+    </div>
   )
 }
 
