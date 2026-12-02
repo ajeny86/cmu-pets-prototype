@@ -9,8 +9,10 @@
 import { isoDay, type FieldKey } from "@/lib/ai/engine"
 import {
   cap,
+  draftHasContent,
   field,
   reportProgress,
+  searchOutdated,
   sizeMatters,
   setField,
   setTimeChip,
@@ -244,8 +246,20 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
         { k: "colour", hint: "or say it: “grey-brown with white spots”" }
       )
     default:
+      if (searchOutdated(d))
+        return say(
+          "Your report has been updated.\n\nYou can check for potential matches using the updated information.",
+          "complete",
+          { again: true }
+        )
+      if (d.search?.ranAt)
+        return say(
+          "Your search is saved. You can go back to your potential matches any time.",
+          "complete",
+          { back: true }
+        )
       return say(
-        `${cap(possessive(d))} report is ready — I can start searching now.`,
+        "I have enough information to start looking for your pet.\n\nI’ll first check existing reports of found and spotted animals. If we don’t find your pet, we can publish your report so more people can help.",
         "complete"
       )
   }
@@ -298,6 +312,67 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   return touch(d)
 }
 
+/* ---------- the search: things the owner can ask Clue for at any time ---------- */
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const NOT_BACK = /(never|not|n['’]t)\s+(come|came|been|got)?\s*(back|home)|не вернул|не нашл/i
+const REUNITED =
+  /\b(found (him|her|them|it|my (dog|cat|pet|rabbit|bird|puppy|kitten|parrot|turtle))|(he|she|it|they)(['’]s| is| are) (back|home|safe)|is back( home)?|came back( home)?|got (him|her|them|it|my \w+) back|(is|are) safe now|safe and sound)\b|нашёлся|нашелся|нашлась|нашли (его|её|ее)|я (его|её|ее) нашл|вернул(ся|ась) домой|снова дома|уже дома/i
+
+/** "I found Max", "Max is back home", "I got my dog back", "My cat is safe now". */
+export function saysReunited(d: LostDraft, text: string) {
+  if (NOT_BACK.test(text)) return false
+  if (REUNITED.test(text)) return true
+  const n = d.pet.trim()
+  return !!n && new RegExp(`\\bfound ${esc(n)}\\b|\\b${esc(n)}(['’]s| is) (back|home|safe)`, "i").test(text)
+}
+
+type Go = "matches" | "saved" | "publish" | "again" | "about"
+const ASKS: [Go, RegExp][] = [
+  ["again", /check (again|for (new )?matches)|search again|look again|run (it|the search) again|проверь (снова|ещё|еще|заново)|поищи (снова|ещё|еще)|искать заново/i],
+  ["publish", /\bpublish|опубликуй|опубликовать|публикац/i],
+  ["saved", /\bsaved\b|save[sd]? for later|сохранённ|сохраненн/i],
+  ["about", /\bwhy\b|почему|where (was )?(it|he|she) (was )?found|где (его|её|ее)? ?нашли|contact|написать|связаться|not my (pet|dog|cat)|не мо[йя]/i],
+  ["matches", /\bmatch(es)?\b|results|совпадени|результат|кандидат/i],
+]
+
+/** A request about the search ("show my matches", "publish my report", "check again"), or null. */
+function searchAsk(d: LostDraft, text: string): ConvoMsg | null {
+  const go = ASKS.find(([, re]) => re.test(text))?.[0]
+  if (!go) return null
+  const searched = !!d.search?.ranAt
+  if (go === "publish") {
+    if (d.submitted) return say("Your report is already published. You can see it in your search workspace.", "search", { go: "workspace" })
+    if (!reportProgress(d).ready) return null
+    return say("I can publish your report so more people can help. You’ll check it and confirm first — nothing is published without you.", "search", { go })
+  }
+  if (!searched) return null
+  if (go === "again") return say("I’ll check the found and spotted reports again with your report as it is now.", "search", { go })
+  if (go === "saved") {
+    const n = (d.search?.matches ?? []).filter((m) => m.status === "saved" || m.status === "contacted").length
+    return n
+      ? say(`You’ve saved ${n} animal${n > 1 ? "s" : ""} to check later.`, "search", { go })
+      : say("You haven’t saved any matches yet. Use “Save for later” on a match you’re not sure about.", "search", { go: "matches" })
+  }
+  if (go === "matches") {
+    const n = (d.search?.matches ?? []).filter((m) => m.status !== "dismissed").length
+    return say(n ? "Here are your potential matches." : "There are no potential matches in your list right now.", "search", { go })
+  }
+  return say(
+    "Open a match to see why it could be your pet, where it was found and what we don’t know yet. From there you can contact the finder, save it for later, or tell me it’s not your pet.",
+    "search",
+    { go: "matches" }
+  )
+}
+
+/** "Not yet": the search goes on. */
+export function keepSearching(draft: LostDraft, text: string): LostDraft {
+  const d = structuredClone(draft)
+  closeCards(d)
+  push(d, me(text), say("Okay — your search continues. I’m here whenever you need me."))
+  return touch(d)
+}
+
 /* ---------- the user writes or speaks (§8, §10) ---------- */
 
 const label = (d: LostDraft, k: FieldKey) =>
@@ -322,6 +397,22 @@ export function userSays(
       return resolve(d, ctx, true)
     if (/^\s*(no|keep|нет|оставь|n[ãa]o)/i.test(text))
       return resolve(d, ctx, false)
+  }
+  // the pet is home: only the owner can end the search — Clue asks first
+  if (draftHasContent(d) && saysReunited(d, text)) {
+    push(
+      d,
+      say(
+        `That’s wonderful news! I’m so glad ${d.pet || petName(d)} is back home.\n\nWould you like to complete your search?`,
+        "reunited"
+      )
+    )
+    return touch(d)
+  }
+  const ask = searchAsk(d, text)
+  if (ask) {
+    push(d, ask)
+    return touch(d)
   }
   const stage = stageOf(d)
   if (

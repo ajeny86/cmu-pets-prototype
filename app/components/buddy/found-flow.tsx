@@ -260,7 +260,7 @@ export function FoundCreated() {
       {matches.map(({ rep, v }) => (
         <Link
           key={rep.id}
-          href="/lost-found/lost/match"
+          href="/lost-found/lost/workspace"
           onClick={() =>
             update((st) => {
               const x = st.reports.find((y) => y.id === rep.id)!
@@ -268,6 +268,7 @@ export function FoundCreated() {
               x.match = { ...v, f: demo, lost: bindReport(structuredClone(x.draft)).lostForRule(), desc: demo.desc, ll: r.spotLL ?? undefined, localId: r.id, photo: r.photo }
               x.status = "match"
               st.currentReport = x.id
+              st.draft = structuredClone(x.draft)
             })
           }
           className="flex items-center gap-3 rounded-card bg-cream p-3 shadow-soft ring-1 ring-card-line/60"

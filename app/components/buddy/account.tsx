@@ -7,6 +7,7 @@ import { useState } from "react"
 import { applyProfile, cap, field, freshDraft, petLabel } from "@/lib/ai/story"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { ADOPTION } from "@/lib/demo-data"
+import { SEARCH, openSearch } from "@/lib/lost-search"
 import { resetAll, signUp, uid, update, useBuddy, useHydrated, type MyPet, type Profile } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
@@ -137,7 +138,7 @@ function PetForm({ onSave, onCancel }: { onSave: (p: MyPet) => void; onCancel: (
   )
 }
 
-const STATUS: Record<string, string> = { searching: "Searching", match: "Possible match", "no-match": "Live · no match yet", reunited: "Reunited ✓" }
+const STATUS: Record<string, string> = { searching: "Published · searching", match: "Possible match", "no-match": "Live · no match yet", reunited: "Reunited ✓" }
 
 export function MyPets() {
   const s = useBuddy()
@@ -201,8 +202,8 @@ export function MyPets() {
           {s.reports.map((r) => (
             <Link
               key={r.id}
-              href={r.status === "match" ? "/lost-found/lost/match" : r.status === "reunited" ? "/lost-found/lost/reunite" : "/lost-found/lost/no-match"}
-              onClick={() => update((st) => { st.currentReport = r.id; st.draft = r.draft })}
+              href={SEARCH.workspace}
+              onClick={() => openSearch(r.id)}
               className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft md:bg-white"
             >
               <PetPhoto src={r.draft.lostPhoto} emoji={speciesEmoji(r.draft.species)} size={52} />

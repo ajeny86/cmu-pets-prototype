@@ -48,7 +48,7 @@ export type ConvoMsg = {
   from: "clue" | "me"
   text: string
   /** An interactive card inside the conversation; plain text when absent. */
-  kind?: "understood" | "plan" | "profile" | "photo" | "location" | "date" | "chips" | "confirm" | "saved" | "complete" | "email" | "welcome" | "unavailable"
+  kind?: "understood" | "plan" | "profile" | "photo" | "location" | "date" | "chips" | "confirm" | "saved" | "complete" | "email" | "welcome" | "unavailable" | "reunited" | "search"
   /** What the card needs (chip options, the asked field, the pending change…). */
   data?: Record<string, unknown>
   /** The user answered it: its buttons are no longer active. */
@@ -58,6 +58,48 @@ export type ConvoMsg = {
 }
 
 export type PendingChange = { k: FieldKey; from: string; to: string }
+
+/* ---------- the search for a lost pet (AI Matching) ---------- */
+
+/** new: not reviewed yet · saved: "save for later" · contacted: the owner wrote to the finder · dismissed: "not my pet". */
+export type MatchStatus = "new" | "saved" | "contacted" | "dismissed"
+export type ContactOutcome = "waiting" | "unsure"
+
+/** A found or spotted report that could be this pet. It points to the source report (`key`), never copies it:
+    `card` only keeps what's needed to say which report it was once the source is closed or removed. */
+export type SearchMatch = {
+  key: string
+  status: MatchStatus
+  /** The status before "Not my pet", for Undo. */
+  prev?: Exclude<MatchStatus, "dismissed">
+  /** Opened at least once. */
+  viewed?: boolean
+  addedAt: number
+  rank: number
+  /** One short line: why it's in the list. */
+  relevance: string
+  reasons: string[]
+  differences: string[]
+  unknown: string[]
+  /** km from where the pet went missing, when both places are known. */
+  km: number | null
+  card: { kind: "found" | "spotted"; title: string; place: string; at: number; species: string | null }
+  contact?: { name: string; email: string; message: string; at: number; outcome?: ContactOutcome }
+}
+
+export type LostSearch = {
+  startedAt: number
+  /** The last time matching ran (only when the owner asks: first search, "Check for matches again"). */
+  ranAt: number
+  /** The report's details the last search used — when they change, Clue offers to check again. */
+  basis: string
+  matches: SearchMatch[]
+  /** Matching couldn't run (a technical failure, not "no matches"). */
+  error?: string | null
+  publishedAt?: number
+  /** The owner's name, kept for the next message to a finder. */
+  contactName?: string
+}
 
 export type LostDraft = ReportState & {
   fromProfile?: boolean
@@ -80,9 +122,20 @@ export type LostDraft = ReportState & {
   convoV?: number
   /** draft_id: made once when the draft is created; every later change updates this same draft. */
   id?: string
-  /** Sent to the search: no longer an unfinished draft. */
+  /** Published: on the search map and in `reports`; no longer an unfinished search. */
   submitted?: boolean
+  /** AI Matching: the potential matches and what the owner did with each. Kept with the report until it's closed. */
+  search?: LostSearch
 }
+
+/** What a search uses from the report: when any of it changes, the matches may be different. */
+export function searchBasis(d: LostDraft) {
+  const keys = ["species", "breed", "colour", "coat", "size", "sex", "traits", "collar", "lost", "city", "time"] as const
+  return JSON.stringify([keys.map((k) => field(d, k).v), d.lostPin, d.lostPhoto?.length ?? 0, d.photoColour, d.photoBreed])
+}
+
+/** The report changed since the last search: Clue offers "Check for matches again" (it never re-runs by itself). */
+export const searchOutdated = (d: LostDraft) => !!d.search?.ranAt && d.search.basis !== searchBasis(d)
 
 export const newDraftId = () => `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 

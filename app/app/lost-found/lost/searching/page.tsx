@@ -1,16 +1,16 @@
 import type { Metadata } from "next"
 
-import { Searching } from "@/components/buddy/lost-flow"
+import { SearchingMatches } from "@/components/buddy/lost-search"
 import { Screen } from "@/components/buddy/screen"
 
-export const metadata: Metadata = { title: "Searching" }
+export const metadata: Metadata = { title: "Searching for potential matches" }
 
-/* 15 · Report submitted · searching (Figma 461:3109) */
+/* "Search for my pet": AI Matching runs over the found and spotted reports there are now. Nothing is published. */
 export default function Page() {
   return (
     <Screen>
       <div className="flex flex-col gap-4 pt-2">
-        <Searching />
+        <SearchingMatches />
       </div>
     </Screen>
   )

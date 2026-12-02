@@ -4,18 +4,16 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 
-import { cn } from "@/lib/utils"
-import { atBearing, CITY_LL, FOUND_REPORTS, LOST_REPORTS, TIPS, type LatLng } from "@/lib/ai/engine"
+import { CITY_LL, type LatLng } from "@/lib/ai/engine"
 import { cap, counts, field, petLabel, setField, type LostDraft } from "@/lib/ai/story"
 import { DEFAULT_CENTER, fmtKm, kmBetween, nearestPlaces } from "@/lib/demo-data"
-import { findMatch, foundLL, sightings } from "@/lib/match"
+import { sightings } from "@/lib/match"
+import { SEARCH } from "@/lib/lost-search"
 import { signInDemo } from "@/lib/guide"
-import { currentReport, submitDraft, update, useBuddy, useHydrated } from "@/lib/store"
+import { currentReport, useBuddy } from "@/lib/store"
 import { toast } from "@/lib/toast"
-import { Clue } from "@/components/buddy/clue"
-import { AiNote, LinkCard, PetPhoto, SectionTitle, speciesEmoji, StatusSteps } from "@/components/buddy/kit"
+import { AiNote, LinkCard, PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
-import { searchRadiusFor } from "@/lib/search-radius"
 import { centerFor, Pill, Progress, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
@@ -34,18 +32,6 @@ function useCenter(d: LostDraft) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recompute only when the place changes
   }, [key])
   return c
-}
-
-/** Pages after the report need a report; send people back to the start if there's none. */
-function useNeedReport() {
-  const s = useBuddy()
-  const ready = useHydrated()
-  const router = useRouter()
-  const r = currentReport(s)
-  useEffect(() => {
-    if (ready && !r) router.replace("/lost-found/lost/report")
-  }, [ready, r, router])
-  return r
 }
 
 /* ---------- 10 · Already a member? ---------- */
@@ -143,10 +129,8 @@ export function LocationStep() {
     })
   )
   const missing = counts(d).missing
-  const submit = () => {
-    update((st) => void submitDraft(st))
-    router.push("/lost-found/lost/searching")
-  }
+  // "Search for my pet": the report stays a saved draft — nothing is published
+  const submit = () => router.push(SEARCH.searching)
   const okToSubmit = !!(chosen || d.lostPin || city) && missing === 0
   return (
     <div className="flex flex-col gap-4">
@@ -222,324 +206,13 @@ export function LocationStep() {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button disabled={!okToSubmit} onClick={submit}>
-          Confirm & search
+          Search for my pet
         </Button>
         <Button variant="outline" onClick={() => router.push(s.profile ? "/lost-found/lost/quick" : "/lost-found/lost/report")}>
           Back to the report
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">Your home area stays private. Only the lost location is shown publicly.</p>
-    </div>
-  )
-}
-
-/* ---------- 15 · Report submitted · searching ---------- */
-export function Searching() {
-  const s = useBuddy()
-  const r = useNeedReport()
-  const router = useRouter()
-  const center = useCenter(r?.draft ?? s.draft)
-  if (!r) return null
-  const d = r.draft
-  const steps = [
-    "Read your report",
-    `Compared with ${FOUND_REPORTS.length + s.foundReports.length} found-pet reports nearby`,
-    "Checked colour, size, place and time",
-    "Ranked the closest matches",
-  ]
-  return (
-    <div className="flex flex-col items-center gap-4 pt-6 text-center">
-      <Clue state="loading" width={140} alt="Clue is searching" />
-      <PageTitle title="Report submitted">
-        I’m looking for {petLabel(d)} in {field(d, "lost").v || field(d, "city").v || "your area"}.
-      </PageTitle>
-      <StatusSteps
-        title="Searching for your post"
-        steps={steps}
-        className="w-full text-left"
-        onDone={() => {
-          const m = findMatch(d, center, s.foundReports)
-          update((st) => {
-            const rep = st.reports.find((x) => x.id === r.id)
-            if (rep) {
-              rep.match = m
-              rep.status = m ? "match" : "no-match"
-            }
-          })
-          router.replace(m ? "/lost-found/lost/match" : "/lost-found/lost/no-match")
-        }}
-      />
-      <p className="text-xs text-muted-foreground">Immediate closest matches from lost & found reports nearby.</p>
-    </div>
-  )
-}
-
-/* ---------- 16 · Is this your pet? ---------- */
-export function MatchStep() {
-  const r = useNeedReport()
-  const router = useRouter()
-  if (!r) return null
-  const m = r.match
-  if (!m)
-    return (
-      <AiNote>
-        No match to show. <Link href="/lost-found/lost/no-match" className="underline">See your report</Link>
-      </AiNote>
-    )
-  const n = petLabel(r.draft) // mid-sentence: "Max" or "your rabbit"
-  const answer = (yes: boolean) => {
-    update((st) => {
-      const rep = st.reports.find((x) => x.id === r.id)!
-      rep.status = yes ? "reunited" : "no-match"
-      rep.rejected = !yes
-    })
-    router.push(yes ? "/lost-found/lost/reunite" : "/lost-found/lost/no-match")
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      <BackLink href="/lost-found/lost/report">My report</BackLink>
-      <PageTitle title={`Is this ${n}?`}>We found 1 possible match. You decide — nothing is shared until you confirm.</PageTitle>
-      <div className="flex flex-col gap-2.5 rounded-card bg-cream p-3 shadow-soft ring-1 ring-card-line/60 md:p-5">
-        <div className="flex gap-3">
-          <PetPhoto src={m.photo} emoji={speciesEmoji(m.f.sp)} size={96} />
-          <div className="flex flex-col gap-1.5">
-            <Badge variant="match">Match · {m.score} points</Badge>
-            <b className="text-[15px] font-extrabold">{cap(m.desc)}</b>
-            <span className="text-xs leading-4 text-muted-foreground">
-              Reported {m.f.daysAgo ? `${m.f.daysAgo} day${m.f.daysAgo > 1 ? "s" : ""} ago` : "today"} near {m.f.where} · in the finder’s care
-            </span>
-          </div>
-        </div>
-        <ul className="flex flex-col gap-[3px] text-[12px] leading-[16px] text-muted-foreground">
-          <li>
-            <b className="font-semibold text-navy">Why this match</b>
-          </li>
-          {m.clues.map(([c, p]) => (
-            <li key={c}>
-              {p > 0 ? "✓" : "–"} {c} <span className="text-periwinkle-2">· {p > 0 ? `+${p}` : p}</span>
-            </li>
-          ))}
-          {!r.draft.lostPhoto && <li>? No photo in your report — compare carefully</li>}
-        </ul>
-      </div>
-      <div className="flex flex-col gap-2 md:flex-row">
-        <Button className="md:flex-1" onClick={() => answer(true)}>
-          Yes, it’s {n}
-        </Button>
-        <Button variant="outline" className="md:flex-1" onClick={() => answer(false)}>
-          No, not my pet
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">Confirming opens a private chat. Phone numbers and addresses stay hidden.</p>
-    </div>
-  )
-}
-
-/* ---------- 17 · Match → reunite ---------- */
-export function Reunite() {
-  const s = useBuddy()
-  const r = useNeedReport()
-  const center = useCenter(r?.draft ?? s.draft)
-  if (!r) return null
-  const n = petLabel(r.draft) // mid-sentence: "Max" or "your rabbit"
-  const lost = r.draft.lostPin ?? center
-  const found = r.match ? foundLL(r.match, lost) : null
-  const mid: LatLng | null = found ? [(lost[0] + found[0]) / 2 + 0.001, (lost[1] + found[1]) / 2] : null
-  const pins: Pin[] = [{ ll: lost, kind: "lost", label: "Lost here" }]
-  if (mid) pins.push({ ll: mid, kind: "seen", label: "Sighting" })
-  if (found) pins.push({ ll: found, kind: "found", label: "Found here", permanent: true })
-  return (
-    <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8">
-      <div className="flex flex-col gap-4">
-        <Clue state="success" width={130} alt="Clue is happy" className="self-center md:self-start" />
-        <PageTitle title={`${cap(n)} is marked as found`}>Great news. Here’s how to reunite safely.</PageTitle>
-        <ol className="flex list-decimal flex-col gap-2 pl-5 text-[14px] leading-[19px]">
-          <li>Message the finder in the private chat — no phone number needed.</li>
-          <li>Agree on a public place to meet, or a vet nearby.</li>
-          <li>Bring proof: photos of your pet, vet record or chip number.</li>
-          <li>Ask a vet to scan the chip if you’re unsure.</li>
-        </ol>
-        <div className="flex flex-col gap-2 md:flex-row">
-          <Button onClick={() => toast("Private chat opened with the finder (demo)")}>Message the finder</Button>
-          <Link href="/" className="inline-flex h-12 items-center justify-center rounded-full bg-white/85 px-[22px] text-[15px] font-semibold text-navy shadow-soft">
-            Back home
-          </Link>
-        </div>
-      </div>
-      <div className="flex flex-col gap-2">
-        <b className="text-sm font-extrabold">Where {n} has been</b>
-        <BuddyMap className="h-[260px] md:h-[420px]" center={lost} pins={pins} path={[lost, ...(mid ? [mid] : []), ...(found ? [found] : [])]} fit={pins.map((p) => p.ll)} />
-        <MapKey items={[["lost", "Lost"], ["seen", "Seen"], ["found", "Found"]]} />
-        <p className="text-xs text-muted-foreground">Timeline from your report, a sighting and the finder’s report.</p>
-      </div>
-    </div>
-  )
-}
-
-/* ---------- 18 · No match yet ---------- */
-const LAYERS = ["Lost pets", "Found pets", "Vets & shelters"] as const
-
-export function NoMatch() {
-  const s = useBuddy()
-  const r = useNeedReport()
-  const router = useRouter()
-  const center = useCenter(r?.draft ?? s.draft)
-  const [layers, setLayers] = useState<string[]>([...LAYERS])
-  const [showAll, setShowAll] = useState(false)
-  const [contact, setContact] = useState("")
-  if (!r) return null
-  const d = r.draft
-  const n = petLabel(d) // mid-sentence: "Max" or "your rabbit"
-  const sp = (d.species || "pet").toLowerCase()
-  const city = field(d, "city").v || "your area"
-  const base = d.lostPin ?? center
-  const radius = searchRadiusFor(d)
-  const edge = [0, 90, 180, 270].map((deg) => atBearing(base, radius.km, deg)) // fit the whole circle in view
-  const phone = field(d, "contact").v
-  const tips = [...(typeof TIPS[sp] === "string" ? [TIPS[sp] as string] : []), ...TIPS.common].map((t) => t.replace("{n}’s name", d.pet ? `${d.pet}’s name` : "its name").replace("{n}", n))
-  const vets = nearestPlaces(base, showAll ? 5 : 3)
-  const pins: Pin[] = [{ ll: base, kind: "lost", label: `${cap(n)} · last seen`, permanent: true }]
-  if (layers.includes("Lost pets")) LOST_REPORTS.forEach((l) => pins.push({ ll: atBearing(base, l.km, l.bearing), kind: "lost", label: l.desc }))
-  if (layers.includes("Found pets")) FOUND_REPORTS.forEach((f) => pins.push({ ll: atBearing(base, f.km, f.bearing), kind: "found", label: `Found · ${f.desc}` }))
-  if (layers.includes("Vets & shelters")) vets.forEach((v) => pins.push({ ll: v.ll, kind: v.kind, label: v.name }))
-  const share = async () => {
-    const text = `LOST ${sp.toUpperCase()}: ${cap(n)}. ${field(d, "traits").v} Last seen ${[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ")} · ${field(d, "time").v}.${phone ? ` Call ${phone}.` : ""}`
-    try {
-      if (navigator.share) await navigator.share({ title: `Lost ${sp}: ${n}`, text })
-      else {
-        await navigator.clipboard.writeText(text)
-        toast("Post text copied — paste it in your local groups")
-      }
-    } catch {}
-  }
-  return (
-    <div className="flex flex-col gap-5 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-start md:gap-8">
-      <div className="flex flex-col gap-5">
-        <PageTitle title={`No match yet for ${n}`}>
-          {r.rejected
-            ? `OK — that wasn’t ${n}. The report stays live in ${city} and I keep comparing new reports.`
-            : `Your report is live in ${city}. I compared it with found-pet reports nearby — none look like ${n} yet.`}
-        </PageTitle>
-
-        <Link href="/lost-found/lost/seen" className="flex items-center gap-3 rounded-card bg-navy p-3.5 text-white shadow-lift">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pink text-lg">👀</span>
-          <span className="min-w-0">
-            <b className="block text-sm font-extrabold">New sighting · 25 min ago</b>
-            <span className="block text-xs text-[#c3cbea]">Someone saw a {sp} like {n} near the last sighting</span>
-          </span>
-          <span className="ml-auto">→</span>
-        </Link>
-
-        <section className="flex flex-col gap-3">
-          <h3 className="text-base font-extrabold">Your lost pet report</h3>
-          <Link href="/lost-found/lost/report" className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft md:bg-white">
-            <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={72} />
-            <span className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
-              <Badge variant="lost" className="text-[11px]">Lost {sp}</Badge>
-              <b className="text-base font-extrabold text-navy">{cap(n)}</b>
-              {field(d, "time").v && <span>📅 {field(d, "time").v}</span>}
-              <span>📍 {[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ") || "Place not set"}</span>
-              {(field(d, "traits").v || d.photoLook) && <span className="line-clamp-2">✧ {field(d, "traits").v || d.photoLook}</span>}
-            </span>
-            <span className="ml-auto text-lg text-periwinkle">›</span>
-          </Link>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={share}>
-              Share post
-            </Button>
-            <Link href="/flyer?type=lost" className="inline-flex h-12 flex-1 items-center justify-center rounded-full bg-navy px-4 text-[15px] font-semibold text-white shadow-btn">
-              Print poster
-            </Link>
-          </div>
-          {!phone && (
-            <div className="flex flex-col gap-2 rounded-[18px] bg-white/80 p-3.5 shadow-soft">
-              <b className="text-sm">Want a poster to print and put up?</b>
-              <p className="text-xs text-muted-foreground">Add a phone — people on the street can only call.</p>
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (!/^\+?[\d\s()-]{7,}$/.test(contact)) return toast("Add a phone number, e.g. +351 900 000 000")
-                  update((st) => {
-                    const rep = st.reports.find((x) => x.id === r.id)!
-                    rep.draft = setField(rep.draft, "contact", contact)
-                    st.draft = rep.draft
-                  })
-                  toast("Added to your poster")
-                }}
-              >
-                <input type="tel" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="+351 900 000 000" className="h-10 min-w-0 flex-1 rounded-full bg-white px-3.5 text-sm shadow-soft outline-none" />
-                <Button type="submit" className="h-10">
-                  Add
-                </Button>
-              </form>
-            </div>
-          )}
-          <p className="text-xs text-green-dark">
-            {s.profile ? `✓ We’ll notify your buddy account if a found pet looks like ${n}.` : phone ? `✓ We’ll let you know at ${phone} if a found pet looks like ${n}.` : ""}
-          </p>
-          {!s.profile && (
-            <AiNote title="Keep searching with a free account">
-              Instant alerts when a found pet nearby looks like {n}, private chat with finders, and your report in one place.{" "}
-              <Link href="/signup" className="font-bold underline">
-                Create account
-              </Link>
-            </AiNote>
-          )}
-        </section>
-
-        <details className="rounded-card bg-white/70 p-4 shadow-soft">
-          <summary className="cursor-pointer font-extrabold">What to do in the next 24 hours</summary>
-          <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-[13.5px] leading-[19px]">
-            {tips.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-muted-foreground">If people report sightings in different places, I’ll map where {n} may be moving.</p>
-        </details>
-        <Button variant="outline" onClick={() => router.push("/lost-found/lost/report")}>
-          Edit my report
-        </Button>
-      </div>
-
-      <section className="flex flex-col gap-3 md:sticky md:top-24">
-        <BuddyMap className="h-[260px] md:h-[400px]" center={base} zoom={14} pins={pins} circle={{ center: base, radius: radius.km * 1000 }} fit={edge} />
-        <p className="text-[13px] leading-[18px] text-muted-foreground">
-          <b className="text-navy">Searching within ~{radius.km < 1 ? `${Math.round(radius.km * 1000)} m` : `${radius.km} km`}</b> — {radius.why}.
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          {LAYERS.map((l) => (
-            <Pill key={l} on={layers.includes(l)} onClick={() => setLayers(layers.includes(l) ? layers.filter((x) => x !== l) : [...layers, l])}>
-              {l}
-            </Pill>
-          ))}
-        </div>
-        <SectionTitle
-          action={
-            <button type="button" className="cursor-pointer text-[13px] font-semibold text-muted-foreground" onClick={() => setShowAll(!showAll)}>
-              {showAll ? "Show less" : "See all →"}
-            </button>
-          }
-        >
-          <span className="text-base">Vets & shelters nearby</span>
-        </SectionTitle>
-        <ul className="flex flex-col gap-2">
-          {vets.map((v) => (
-            <li key={v.id} className="flex items-center gap-3 rounded-[16px] bg-white/85 p-3 shadow-soft">
-              <span className={cn("grid size-9 place-items-center rounded-full text-base", v.kind === "vet" ? "bg-topic-green" : "bg-teal-soft")}>{v.kind === "vet" ? "🩺" : "🏠"}</span>
-              <span className="min-w-0 flex-1">
-                <b className="block truncate text-sm">{v.name}</b>
-                <span className="block text-xs text-muted-foreground">
-                  {fmtKm(v.km)} · {v.hours}
-                </span>
-              </span>
-              <Button size="sm" variant="outline" onClick={() => toast(`Calling ${v.name} (demo)`)}>
-                Call
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   )
 }
@@ -564,7 +237,7 @@ export function SeenMatch() {
   const own = !!d.lostPhoto
   return (
     <div className="flex flex-col gap-4">
-      <BackLink href="/lost-found/lost/no-match">My report</BackLink>
+      <BackLink href="/lost-found/lost/workspace">My report</BackLink>
       <Link href="/lost-found/lost/seen-map" className="flex items-center gap-3 rounded-card bg-navy p-3 text-white shadow-lift">
         <span className="grid size-9 place-items-center rounded-full bg-pink">👀</span>
         <span>
@@ -611,7 +284,7 @@ export function SeenMatch() {
         <Link href="/lost-found/lost/seen-map" className="inline-flex h-12 items-center justify-center rounded-full bg-navy px-5 text-[15px] font-semibold text-white shadow-btn md:flex-1">
           Yes, it’s {name} — show where
         </Link>
-        <Link href="/lost-found/lost/no-match" className="inline-flex h-12 items-center justify-center rounded-full bg-white/85 px-5 text-[15px] font-semibold text-navy shadow-soft md:flex-1">
+        <Link href="/lost-found/lost/workspace" className="inline-flex h-12 items-center justify-center rounded-full bg-white/85 px-5 text-[15px] font-semibold text-navy shadow-soft md:flex-1">
           No, not my {sp}
         </Link>
       </div>

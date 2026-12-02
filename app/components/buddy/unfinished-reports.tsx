@@ -6,6 +6,7 @@ import { useState } from "react"
 import { reportProgress, type LostDraft } from "@/lib/ai/story"
 import { deleteDraft, openDraft, unfinished } from "@/lib/drafts"
 import { REPORT_PATH } from "@/lib/guide"
+import { activeMatches, SEARCH } from "@/lib/lost-search"
 import { foundHasContent, freshFound, update, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
@@ -63,14 +64,16 @@ export function UnfinishedReports() {
         )}
         {list.map((d) => {
           const p = reportProgress(d)
+          const searched = !!d.search?.ranAt
+          const k = activeMatches(d.search).length
           return (
             <article key={d.id} className="flex items-center gap-3 rounded-card bg-white p-3 shadow-soft">
               <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={56} />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <b className="truncate text-[15px]">Lost pet{d.pet ? ` · ${d.pet}` : d.species ? ` · ${d.species}` : ""}</b>
-                <span className="text-xs text-muted-foreground">{updated(d.updatedAt)}</span>
+                <span className="text-xs text-muted-foreground">{searched ? updated(d.updatedAt).replace("Draft", "Search not published") : updated(d.updatedAt)}</span>
                 <span className="text-xs font-semibold">
-                  {p.done} of {p.total} required fields completed
+                  {searched ? (k ? `${k} potential match${k > 1 ? "es" : ""}` : "No potential matches yet") : `${p.done} of ${p.total} required fields completed`}
                 </span>
                 <span className="mt-1 flex gap-3 text-[13.5px] font-bold">
                   <button
@@ -78,10 +81,10 @@ export function UnfinishedReports() {
                     className="cursor-pointer text-navy underline-offset-2 hover:underline"
                     onClick={() => {
                       openDraft(d.id!)
-                      router.push(REPORT_PATH)
+                      router.push(searched ? SEARCH.matches : REPORT_PATH)
                     }}
                   >
-                    Edit
+                    {searched ? "Return to matches" : "Continue"}
                   </button>
                   <button type="button" className="cursor-pointer text-magenta underline-offset-2 hover:underline" onClick={() => setAsk(d)}>
                     Delete
@@ -96,9 +99,13 @@ export function UnfinishedReports() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-navy/30 p-5" role="dialog" aria-modal="true" aria-labelledby="delete-draft-title">
           <div className="flex w-full max-w-[360px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]">
             <h2 id="delete-draft-title" className="text-[18px] font-extrabold">
-              Delete this draft?
+              {ask !== "found" && ask.search ? "Delete this search?" : "Delete this draft?"}
             </h2>
-            <p className="text-sm text-muted-foreground">Your saved information and photos will be permanently deleted.</p>
+            <p className="text-sm text-muted-foreground">
+              {ask !== "found" && ask.search
+                ? "Your report, photos and potential matches will be permanently deleted."
+                : "Your saved information and photos will be permanently deleted."}
+            </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setAsk(null)}>
                 Cancel
@@ -109,10 +116,10 @@ export function UnfinishedReports() {
                   if (ask === "found") update((st) => void (st.found = freshFound()))
                   else deleteDraft(ask.id!)
                   setAsk(null)
-                  toast("Draft deleted")
+                  toast(ask !== "found" && ask.search ? "Search deleted" : "Draft deleted")
                 }}
               >
-                Delete draft
+                Delete
               </Button>
             </div>
           </div>

@@ -198,3 +198,43 @@ export async function readPhoto(src: string): Promise<PhotoReading> {
   const look = [r.kind ? r.breed : null, colour].filter(Boolean).join(", ")
   return { ...r, colour, look }
 }
+
+/* ---------- comparing two photos (AI Matching) ---------- */
+
+const embeddings = new Map<string, Promise<Float32Array | null>>()
+
+/** The model's "fingerprint" of a photo: its last layer before the labels. Cached per photo. */
+function embed(src: string) {
+  if (!embeddings.has(src))
+    embeddings.set(
+      src,
+      (async () => {
+        try {
+          const [img, model] = await Promise.all([loadImage(src), loadMobilenet()])
+          const t = model.infer(img, true)
+          const v = (await t.data()) as Float32Array
+          t.dispose()
+          return v
+        } catch {
+          return null
+        }
+      })()
+    )
+  return embeddings.get(src)!
+}
+
+/** How alike two pet photos look, 0–1 (cosine of their fingerprints); null when it can't be checked.
+    A hint, never proof: the same animal in different light can score lower than two look-alikes. */
+export async function photoSimilarity(a: string, b: string): Promise<number | null> {
+  const [x, y] = await Promise.all([embed(a), embed(b)])
+  if (!x || !y || x.length !== y.length) return null
+  let dot = 0
+  let nx = 0
+  let ny = 0
+  for (let i = 0; i < x.length; i++) {
+    dot += x[i] * y[i]
+    nx += x[i] * x[i]
+    ny += y[i] * y[i]
+  }
+  return nx && ny ? dot / Math.sqrt(nx * ny) : null
+}

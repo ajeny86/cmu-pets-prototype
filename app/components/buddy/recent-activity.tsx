@@ -3,11 +3,12 @@
 import Link from "next/link"
 
 import { field, petLabel } from "@/lib/ai/story"
+import { SEARCH, openSearch } from "@/lib/lost-search"
 import { update, useBuddy } from "@/lib/store"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 
 const STATUS: Record<string, string> = {
-  searching: "Searching",
+  searching: "Published · searching",
   match: "Possible match",
   "no-match": "Live · no match yet",
   reunited: "Reunited ✓",
@@ -20,16 +21,12 @@ export function RecentActivity() {
     ...s.reports.map((r) => ({
       id: r.id,
       at: r.createdAt,
-      href: r.status === "match" ? "/lost-found/lost/match" : r.status === "reunited" ? "/lost-found/lost/reunite" : "/lost-found/lost/no-match",
+      href: SEARCH.workspace,
       title: `Lost · ${petLabel(r.draft)}`,
       meta: [STATUS[r.status], field(r.draft, "city").v].filter(Boolean).join(" · "),
       photo: r.draft.lostPhoto,
       emoji: speciesEmoji(r.draft.species),
-      pick: () =>
-        update((st) => {
-          st.currentReport = r.id
-          st.draft = r.draft
-        }),
+      pick: () => openSearch(r.id),
     })),
     ...s.foundReports.map((r) => ({
       id: r.id,

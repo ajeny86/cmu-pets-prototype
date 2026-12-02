@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { useToast } from "@/lib/toast"
+import { dismissToast, useToast } from "@/lib/toast"
 import { useDictation } from "@/lib/ai/speech"
 import { Button } from "@/components/ui/button"
 import { ArrowRightIcon } from "@/components/buddy/icons"
@@ -18,9 +18,24 @@ export function Toaster() {
       {t && (
         <p
           key={t.id}
-          className="max-w-[360px] animate-in rounded-full bg-navy px-4 py-2.5 text-center text-[13px] leading-[18px] font-semibold text-white shadow-lift fade-in slide-in-from-bottom-2"
+          className={cn(
+            "flex max-w-[360px] animate-in items-center gap-3 rounded-full bg-navy px-4 py-2.5 text-center text-[13px] leading-[18px] font-semibold text-white shadow-lift fade-in slide-in-from-bottom-2",
+            t.action && "pointer-events-auto"
+          )}
         >
           {t.text}
+          {t.action && (
+            <button
+              type="button"
+              className="cursor-pointer font-extrabold text-pink underline underline-offset-2 hover:text-white"
+              onClick={() => {
+                t.action!.run()
+                dismissToast()
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
         </p>
       )}
     </div>

@@ -41,10 +41,15 @@ export type FoundDraft = {
 }
 
 export const foundHasContent = (f: FoundDraft) => !!(f.photo || f.animal || f.notes || f.spot)
-export type FoundReport = FoundDraft & { id: string; createdAt: number; code: string }
+/** A message an owner sent to the finder (internal messaging: the owner's email is never shown to the finder). */
+export type InboxMsg = { from: string; text: string; at: number; /** the owner's search (draft_id), to delete it with the search */ search?: string }
+export type FoundReport = FoundDraft & { id: string; createdAt: number; code: string; inbox?: InboxMsg[] }
 
 export type ChatMsg = { from: "me" | "ai"; text: string; links?: { href: string; label: string }[] }
 export type Request = { id: string; kind: "booking" | "visit"; title: string; at: number }
+
+/** Anonymous numbers about finished searches: no names, contacts, photos, places, ids or descriptions. */
+export type SearchStat = { animal: string; days: number; outcome: "Reunited"; ai: "Yes" | "No" | "Unknown" }
 
 export type Settings = { matchAlerts: boolean; sightingAlerts: boolean; newsletter: boolean }
 
@@ -70,6 +75,7 @@ export type BuddyState = {
   cart: Record<string, number>
   favourites: string[]
   settings: Settings
+  stats: SearchStat[]
 }
 
 export const freshFound = (): FoundDraft => ({
@@ -114,6 +120,7 @@ export function initialState(): BuddyState {
     cart: {},
     favourites: [],
     settings: { matchAlerts: true, sightingAlerts: true, newsletter: false },
+    stats: [],
   }
 }
 
@@ -164,10 +171,15 @@ export function getState() {
   return load()
 }
 
-/** Keeps the open draft in `drafts` under its draft_id: one record per report, updated in place, never copied. */
+/** Keeps the open draft in `drafts` under its draft_id: one record per report, updated in place, never copied.
+    A published report lives in `reports` instead, and edits to it update that one. */
 function syncDraft(s: BuddyState) {
   if (!s.draft.id) s.draft.id = newDraftId()
   const i = s.drafts.findIndex((x) => x.id === s.draft.id)
+  if (s.draft.submitted) {
+    const r = s.reports.find((x) => x.id === s.draft.id)
+    if (r && JSON.stringify(r.draft) !== JSON.stringify(s.draft)) r.draft = structuredClone(s.draft)
+  }
   if (s.draft.submitted || !draftHasContent(s.draft)) {
     if (i >= 0 && s.draft.submitted) s.drafts.splice(i, 1)
     return
@@ -193,7 +205,7 @@ export function update(fn: (s: BuddyState) => void) {
   listeners.forEach((l) => l())
 }
 
-/** Sends the open draft to the search: one report per draft_id — sending again updates it instead of adding a copy. */
+/** Publishes the open draft: one report per draft_id — publishing again updates it instead of adding a copy. */
 export function submitDraft(st: BuddyState) {
   if (!st.draft.id) st.draft.id = newDraftId()
   const id = st.draft.id

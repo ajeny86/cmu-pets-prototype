@@ -16,6 +16,7 @@ import {
   petLabel,
   reportProgress,
   REQ_LABEL,
+  searchOutdated,
   type ConvoMsg,
   type FieldKey,
   type LostDraft,
@@ -25,6 +26,7 @@ import {
   askMore,
   BENEFITS,
   CONVO_V,
+  keepSearching,
   OPTIONS,
   petName,
   resume,
@@ -36,9 +38,10 @@ import {
   type Ctx,
 } from "@/lib/report/clue"
 import { signInDemo } from "@/lib/guide"
+import { SEARCH, searchHome } from "@/lib/lost-search"
+import { CompleteDialog } from "@/components/buddy/lost-search"
 import {
   getState,
-  submitDraft,
   update,
   useBuddy,
   useHydrated,
@@ -82,9 +85,9 @@ const ctxNow = (): Ctx => {
 const say = (a: Action, text: string) =>
   act((x) => answer(x, ctxNow(), a, text))
 
+/** "Search for my pet": the draft is already saved (same draft_id) — nothing is published, no email needed. */
 function startSearch(router: ReturnType<typeof useRouter>) {
-  update((st) => void submitDraft(st))
-  router.push("/lost-found/lost/searching")
+  router.push(SEARCH.searching)
 }
 
 function useReadAloud() {
@@ -422,7 +425,16 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
         keys={d.fields.map((f) => f.k).filter((k) => !NEEDED.includes(k))}
       />
       {p.ready ? (
-        <Button onClick={() => startSearch(router)}>Start searching</Button>
+        d.search?.ranAt && !searchOutdated(d) ? (
+          <Button onClick={() => router.push(searchHome(d)!)}>Back to my search</Button>
+        ) : (
+          <>
+            {searchOutdated(d) && (
+              <p className="text-[13px] text-navy">Your report has been updated. You can check for potential matches using the updated information.</p>
+            )}
+            <Button onClick={() => startSearch(router)}>{searchOutdated(d) ? "Check for matches again" : "Search for my pet"}</Button>
+          </>
+        )
       ) : (
         <p className="text-[13px] text-muted-foreground">
           Still needed:{" "}
@@ -532,7 +544,7 @@ function ClueMessage({
   )
   const bubble = (
     <div className="relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
-      <p>
+      <p className="whitespace-pre-line">
         {/* stays a link until they sign in, even after later answers */}
         {m.data?.signIn && !getState().profile ? (
           <SignInLink text={m.text} />
@@ -540,14 +552,6 @@ function ClueMessage({
           m.text
         )}
       </p>
-      {m.kind === "complete" && (
-        <p>
-          For a better search, you can also add:
-          <br />· special marks (spots, scars)
-          <br />· collar or microchip
-          <br />· name, age, sex
-        </p>
-      )}
       {m.kind === "understood" && (
         <button
           type="button"
@@ -633,7 +637,23 @@ function ClueMessage({
   return (
     <div className="flex flex-col gap-2">
       <div className="max-w-[min(90%,520px)]">{bubble}</div>
-      {!m.done && <Replies m={m} d={d} onSpot={onSpot} />}
+      {!m.done && <Replies m={m} d={d} onSpot={onSpot} onEdit={onEdit} />}
+    </div>
+  )
+}
+
+/** "My pet is back home" in the chat: Clue asks before ending anything. */
+function ReunitedReplies() {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex flex-wrap gap-1.5 pl-1">
+      <Button size="sm" variant="green" onClick={() => setOpen(true)}>
+        Complete search
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => act((x) => keepSearching(x, "Not yet"))}>
+        Not yet
+      </Button>
+      <CompleteDialog open={open} onClose={() => setOpen(false)} />
     </div>
   )
 }
@@ -725,10 +745,12 @@ function Replies({
   m,
   d,
   onSpot,
+  onEdit,
 }: {
   m: ConvoMsg
   d: LostDraft
   onSpot: () => void
+  onEdit: () => void
 }) {
   const router = useRouter()
   const wrap = "flex flex-wrap gap-1.5 pl-1"
@@ -833,8 +855,26 @@ function Replies({
     case "complete":
       return (
         <div className="flex max-w-[min(90%,520px)] flex-col gap-1.5">
-          <Button className="w-full" onClick={() => startSearch(router)}>
-            Start searching
+          {m.data?.back ? (
+            <Button className="w-full" onClick={() => router.push(searchHome(d) ?? SEARCH.matches)}>
+              Back to my search
+            </Button>
+          ) : (
+            <Button
+              className="w-full"
+              onClick={() => {
+                update((st) => {
+                  const x = st.draft.convo?.find((c) => c.id === m.id)
+                  if (x) x.done = true
+                })
+                startSearch(router)
+              }}
+            >
+              {m.data?.again ? "Check for matches again" : "Search for my pet"}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" className="w-full" onClick={onEdit}>
+            Review & edit report
           </Button>
           <Button
             variant="outline"
@@ -846,6 +886,26 @@ function Replies({
           </Button>
         </div>
       )
+    case "reunited":
+      return <ReunitedReplies />
+    case "search": {
+      const go = m.data?.go as "matches" | "saved" | "publish" | "again" | "workspace"
+      const [label, path] =
+        go === "again"
+          ? ["Check for matches again", SEARCH.searching]
+          : go === "publish"
+            ? ["Publish my report", SEARCH.publish]
+            : go === "saved" || go === "workspace"
+              ? [go === "saved" ? "Show saved matches" : "Open search workspace", SEARCH.workspace]
+              : ["Show potential matches", SEARCH.matches]
+      return (
+        <div className={wrap}>
+          <Button size="sm" onClick={() => router.push(path)}>
+            {label}
+          </Button>
+        </div>
+      )
+    }
     case "welcome":
       return (
         <div className={wrap}>
