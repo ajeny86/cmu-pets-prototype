@@ -317,10 +317,11 @@ function ReportCard({
   )
 }
 
-export function PhotoRow({ d }: { d: LostDraft }) {
+/** `thumb={false}` where the photo is already shown just above, so it isn't there twice. */
+export function PhotoRow({ d, thumb = true }: { d: LostDraft; thumb?: boolean }) {
   return (
     <div className="flex items-center gap-3">
-      <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={56} />
+      {thumb && <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={56} />}
       <div className="flex flex-col gap-1">
         <span className="text-[12.5px] text-muted-foreground">
           {d.photoNote ??
