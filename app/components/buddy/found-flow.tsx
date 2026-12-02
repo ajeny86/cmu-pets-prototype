@@ -14,7 +14,7 @@ import { currentFound, freshFound, update, useBuddy, useHydrated, type FoundDraf
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { AiNote, LinkCard, PetPhoto, PhotoPicker, SectionTitle, speciesEmoji, StatusSteps } from "@/components/buddy/kit"
-import { BuddyMap, MapKey, placeName, type Pin } from "@/components/buddy/map"
+import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
 import { Pill } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
@@ -378,6 +378,13 @@ export function SightingRoute() {
   const f = s.found
   const start = f.spotLL ?? DEFAULT_CENTER
   const route = f.route
+  // A place named in words ("near Jamor Park") but not on the map yet: find it, so the map opens there.
+  useEffect(() => {
+    if (f.spotLL || !f.spot.trim()) return
+    let live = true
+    placeLL(f.spot).then((ll) => live && ll && setFound((x) => (x.spotLL ? {} : { spotLL: ll })))
+    return () => void (live = false)
+  }, [f.spot, f.spotLL])
   const save = () => {
     update((st) => void submitFound(st, true))
     router.push("/lost-found/found/sighting-map")

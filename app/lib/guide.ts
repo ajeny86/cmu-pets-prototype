@@ -2,7 +2,7 @@
 
 /* Clue's routing: a free-text message → the right part of the app (prototype `#askGuide`). */
 
-import { applyProfile, freshDraft, understand, type Intent } from "@/lib/ai/story"
+import { applyProfile, field, freshDraft, understand, type Intent } from "@/lib/ai/story"
 import { similarDraft } from "@/lib/drafts"
 import { understandMessage } from "@/lib/report/understand"
 import { freshFound, getState, signUp, update } from "@/lib/store"
@@ -107,12 +107,25 @@ export function planMessage(typed: string): Plan {
   return { kind: "go", path: "/where-to" }
 }
 
-/** Found (has the animal) or spotted (only saw it): the message goes along as the report's notes. */
+/** Found (has the animal) or spotted (only saw it): the message goes along as the report's notes,
+    and what it says (animal, place, time) fills the empty fields — "I saw a black dog near Jamor Park this morning". */
 export function goFound(text: string, seenOnly: boolean) {
+  const read = understandMessage(freshDraft(), text, null).draft
+  const v = (k: Parameters<typeof field>[1]) => field(read, k)?.v.trim() ?? ""
+  const breed = v("breed")
+  const animal = [v("species"), breed && `looks like a ${breed}`, v("colour")].filter(Boolean).join(" · ")
   update((s) => {
     s.pending = null
     if (s.found.submitted) s.found = freshFound() // a new report, its own draft_id
-    if (!s.found.notes) s.found.notes = text
+    const f = s.found
+    if (!f.notes) f.notes = text
+    if (seenOnly) f.now = "seen"
+    if (!f.animal && animal) f.animal = animal
+    if (!f.spot && v("lost")) {
+      f.spot = v("lost")
+      f.spotLL = f.spotLL ?? read.lostPin
+    }
+    if (!f.time && v("time")) f.time = v("time")
   })
   return seenOnly ? "/lost-found/found/sighting" : INTENT_PATH.found
 }
