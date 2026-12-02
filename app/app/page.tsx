@@ -1,6 +1,7 @@
 import { AskPill, ClueGreeting } from "@/components/buddy/ai"
 import { BagTopicIcon, CareTopicIcon, HeartTopicIcon, SearchTopicIcon } from "@/components/buddy/icons"
 import { RecentActivity } from "@/components/buddy/recent-activity"
+import { UnfinishedReports } from "@/components/buddy/unfinished-reports"
 import { Screen } from "@/components/buddy/screen"
 import { TopicTile } from "@/components/buddy/topic-tile"
 
@@ -24,9 +25,6 @@ export default function HomePage() {
           <div className="mt-[26px] flex flex-col gap-3.5 md:mt-8 md:max-w-[520px]">
             <ClueGreeting />
             <AskPill />
-            <p className="hidden text-xs text-muted-foreground md:block">
-              Try: “I lost my cat Luna near Central Park this morning” · “I want to adopt a puppy” · “my dog needs vaccines”
-            </p>
           </div>
         </div>
 
@@ -40,6 +38,7 @@ export default function HomePage() {
           </div>
         </div>
       </div>
+      <UnfinishedReports />
       <RecentActivity />
     </Screen>
   )

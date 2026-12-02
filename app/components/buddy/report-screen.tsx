@@ -20,7 +20,6 @@ import {
   type FieldKey,
   type LostDraft,
 } from "@/lib/ai/story"
-import { useDictation } from "@/lib/ai/speech"
 import {
   answer,
   askMore,
@@ -37,11 +36,17 @@ import {
   type Ctx,
 } from "@/lib/report/clue"
 import { signInDemo } from "@/lib/guide"
-import { getState, uid, update, useBuddy, useHydrated } from "@/lib/store"
+import {
+  getState,
+  submitDraft,
+  update,
+  useBuddy,
+  useHydrated,
+} from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { ArrowRightIcon } from "@/components/buddy/icons"
-import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
+import { MicButton, PetPhoto, speciesEmoji } from "@/components/buddy/kit"
 import {
   addLostPhoto,
   centerFor,
@@ -68,24 +73,17 @@ function act(fn: (d: LostDraft) => LostDraft) {
 }
 const ctxNow = (): Ctx => {
   const s = getState()
-  return { signedIn: !!s.profile, profilePet: s.pets[0]?.name ?? null, profileSpecies: s.pets[0]?.species ?? null }
+  return {
+    signedIn: !!s.profile,
+    profilePet: s.pets[0]?.name ?? null,
+    profileSpecies: s.pets[0]?.species ?? null,
+  }
 }
 const say = (a: Action, text: string) =>
   act((x) => answer(x, ctxNow(), a, text))
 
 function startSearch(router: ReturnType<typeof useRouter>) {
-  const id = uid()
-  update((st) => {
-    st.draft.updatedAt = Date.now()
-    st.reports.unshift({
-      id,
-      createdAt: Date.now(),
-      draft: structuredClone(st.draft),
-      status: "searching",
-      match: null,
-    })
-    st.currentReport = id
-  })
+  update((st) => void submitDraft(st))
   router.push("/lost-found/lost/searching")
 }
 
@@ -199,9 +197,7 @@ export function ReportScreen() {
             onSpot={() => setSpot(true)}
           />
           <InputBar
-            onSend={(text, voice) =>
-              act((x) => userSays(x, ctxNow(), text, voice))
-            }
+            onSend={(text) => act((x) => userSays(x, ctxNow(), text))}
           />
         </>
       ) : (
@@ -1084,98 +1080,14 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
   )
 }
 
-/* ---------- input: text, voice, photo ---------- */
+/* ---------- input: type or dictate into the same box (the words appear as you speak), then send ---------- */
 
-function InputBar({
-  onSend,
-}: {
-  onSend: (text: string, voice?: number) => void
-}) {
+function InputBar({ onSend }: { onSend: (text: string) => void }) {
   const [v, setV] = useState("")
-  const [voice, setVoice] = useState<{ text: string; sec: number } | null>(null)
-  const [showText, setShowText] = useState(false)
-  const [sec, setSec] = useState(0)
-  const startedAt = useRef(0)
-  const lastSec = useRef(0)
   const photo = useRef<HTMLInputElement>(null)
-  const { listening, busy, toggle } = useDictation({
-    onDone: (text) => (
-      setVoice({ text, sec: Math.max(1, lastSec.current) }),
-      setShowText(false)
-    ),
-  })
-  useEffect(() => {
-    if (!listening) return
-    startedAt.current = Date.now()
-    const t = setInterval(() => {
-      lastSec.current = Math.round((Date.now() - startedAt.current) / 1000)
-      setSec(lastSec.current)
-    }, 250)
-    return () => clearInterval(t)
-  }, [listening])
-  const shell =
-    "sticky bottom-3 z-20 flex flex-col gap-2 rounded-[26px] bg-white p-2 shadow-lift"
-
-  if (voice)
-    return (
-      <div className={shell}>
-        <div className="flex items-center gap-2 pl-2">
-          <span className="flex-1 text-[14px] font-semibold">
-            Voice message · {fmtSec(voice.sec)}
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowText(!showText)}
-            className="cursor-pointer text-[12.5px] font-semibold text-pink-ink underline"
-          >
-            {showText ? "Hide transcript" : "View transcript"}
-          </button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Delete voice message"
-            onClick={() => setVoice(null)}
-          >
-            ✕
-          </Button>
-          <Button
-            size="sm"
-            className="h-10"
-            onClick={() => (onSend(voice.text, voice.sec), setVoice(null))}
-          >
-            Send
-          </Button>
-        </div>
-        {showText && (
-          <p className="px-2 pb-1 text-[13px] italic">“{voice.text}”</p>
-        )}
-      </div>
-    )
-  if (listening || busy)
-    return (
-      <div className={cn(shell, "flex-row items-center gap-3 pl-4")}>
-        <span
-          className={cn(
-            "size-2.5 rounded-full",
-            busy ? "bg-periwinkle-2" : "animate-pulse bg-magenta"
-          )}
-          aria-hidden
-        />
-        <span className="flex-1 text-[14px] font-semibold">
-          {busy
-            ? "Turning your voice into text…"
-            : `● ${fmtSec(sec)} — take your time`}
-        </span>
-        {listening && (
-          <Button size="sm" className="h-10" onClick={toggle}>
-            ■ Stop
-          </Button>
-        )}
-      </div>
-    )
   return (
     <form
-      className={cn(shell, "flex-row items-center gap-1.5 pl-2")}
+      className="sticky bottom-3 z-20 flex items-center gap-1.5 rounded-[26px] bg-white p-2 pl-2 shadow-lift"
       onSubmit={(e) => {
         e.preventDefault()
         if (v.trim()) onSend(v.trim())
@@ -1212,16 +1124,7 @@ function InputBar({
         aria-label="Message to Clue"
         className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]"
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Record a voice message"
-        onClick={toggle}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-        <img src="/assets/mic.svg" alt="" width={22} height={22} />
-      </Button>
+      <MicButton value={v} onText={setV} />
       <Button
         type="submit"
         size="icon-sm"

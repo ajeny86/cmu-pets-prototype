@@ -10,7 +10,7 @@ import { cap, counts, field, petLabel, setField, type LostDraft } from "@/lib/ai
 import { DEFAULT_CENTER, fmtKm, kmBetween, nearestPlaces } from "@/lib/demo-data"
 import { findMatch, foundLL, sightings } from "@/lib/match"
 import { signInDemo } from "@/lib/guide"
-import { currentReport, uid, update, useBuddy, useHydrated } from "@/lib/store"
+import { currentReport, submitDraft, update, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { AiNote, LinkCard, PetPhoto, SectionTitle, speciesEmoji, StatusSteps } from "@/components/buddy/kit"
@@ -143,11 +143,7 @@ export function LocationStep() {
   )
   const missing = counts(d).missing
   const submit = () => {
-    const id = uid()
-    update((st) => {
-      st.reports.unshift({ id, createdAt: Date.now(), draft: structuredClone(st.draft), status: "searching", match: null })
-      st.currentReport = id
-    })
+    update((st) => void submitDraft(st))
     router.push("/lost-found/lost/searching")
   }
   const okToSubmit = !!(chosen || d.lostPin || city) && missing === 0

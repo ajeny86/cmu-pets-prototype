@@ -76,10 +76,20 @@ export type LostDraft = ReportState & {
   updatedAt?: number
   /** Version of the conversation's layout; an older one is restarted in the new look (the report's fields stay). */
   convoV?: number
+  /** draft_id: made once when the draft is created; every later change updates this same draft. */
+  id?: string
+  /** Sent to the search: no longer an unfinished draft. */
+  submitted?: boolean
 }
+
+export const newDraftId = () => `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+
+/** Has the user put anything into this draft yet? An empty one isn't an "unfinished report". */
+export const draftHasContent = (d: LostDraft) => !!(d.lostPhoto || d.fields.some((f) => f.v) || d.convo?.some((m) => m.from === "me"))
 
 export function freshDraft(): LostDraft {
   return {
+    id: newDraftId(),
     fields: freshFields(),
     transcript: "",
     pet: "",

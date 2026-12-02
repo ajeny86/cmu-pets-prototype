@@ -2,7 +2,9 @@
 
 /* Clue's routing: a free-text message → the right part of the app (prototype `#askGuide`). */
 
-import { applyProfile, freshDraft, parseInto, understand, type Intent } from "@/lib/ai/story"
+import { applyProfile, freshDraft, understand, type Intent } from "@/lib/ai/story"
+import { similarDraft } from "@/lib/drafts"
+import { understandMessage } from "@/lib/report/understand"
 import { getState, signUp, update } from "@/lib/store"
 import { toast } from "@/lib/toast"
 
@@ -56,42 +58,62 @@ export const INTENT_PATH: Record<NonNullable<Intent>, string> = {
   shop: "/shop",
 }
 
-/** Starts a lost report from a message (and the member's saved pet, if signed in). */
+/** Starts a new lost report (a new draft_id) from a message — everything the person said goes into its fields
+    (animal, name, breed, colour, size, when, where…); nothing is made up. */
 export function startLostReport(message: string) {
   update((s) => {
-    const d = parseInto(freshDraft(), message).draft
-    // never fill in a saved profile on its own: it may be another pet (only when the user chooses to sign in)
+    const d = understandMessage(freshDraft(), message, null).draft
+    d.transcript = message.trim()
     s.draft = d
     s.pending = null
   })
 }
 
-/** Reads a message and returns where to go. Unclear messages go to "Where to?". */
-export function routeMessage(typed: string): string {
+/** Seen but maybe not taken: "I saw a dog alone in Jamor Park" — found and spotted are different reports. */
+const SEEN = /\b(saw|seen|spotted|noticed)\b|видел|видела|заметил|заметила|\bvi\b|avistei/i
+const TOOK = /\b(took|taken|have (it|him|her)|with me|picked (it|him|her)? ?up|caught|brought|found)\b|забрал|забрала|взял|взяла|у меня|поймал|нашёл|нашел|нашла|peguei|encontrei/i
+const ANIMAL = /\b(dog|cat|puppy|kitten|bird|parrot|rabbit|pet|animal)s?\b|собак|кошк|кот|пёс|пес|щен|котён|котен|птиц|попуга|кролик|живот|\b(cão|cao|gato|animal)\b/i
+
+export type Plan =
+  | { kind: "go"; path: string }
+  /** Looks like a draft they already have: continue it, or start a new one? */
+  | { kind: "duplicate"; draftId: string; pet: string; text: string }
+  /** Saw an animal: did they take it with them, or only see it? */
+  | { kind: "found-or-seen"; text: string }
+
+/** Reads a message from Home and decides what Clue does next. Unclear messages go to "Where to?". */
+export function planMessage(typed: string): Plan {
   const { text, fixes, intent } = understand(typed)
   if (fixes.length) toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
   if (intent === "lost") {
-    // straight to the form, filled in from the message; the form offers sign-in to members
+    const candidate = understandMessage(freshDraft(), text, null).draft
+    const dup = similarDraft(candidate)
+    if (dup?.id) return { kind: "duplicate", draftId: dup.id, pet: dup.pet || (dup.species ? `your ${dup.species}` : "your pet"), text }
     startLostReport(text)
-    return REPORT_PATH
+    return { kind: "go", path: REPORT_PATH }
   }
-  if (intent === "found") {
-    update((s) => {
-      s.pending = null
-    })
-    return INTENT_PATH.found
-  }
+  if ((intent === "found" || (!intent && ANIMAL.test(text))) && SEEN.test(text) && !TOOK.test(text)) return { kind: "found-or-seen", text }
+  if (intent === "found") return { kind: "go", path: goFound(text, false) }
   if (intent) {
     update((s) => {
       s.query = text
       s.pending = null
     })
-    return INTENT_PATH[intent]
+    return { kind: "go", path: INTENT_PATH[intent] }
   }
   update((s) => {
     s.pending = text
   })
-  return "/where-to"
+  return { kind: "go", path: "/where-to" }
+}
+
+/** Found (has the animal) or spotted (only saw it): the message goes along as the report's notes. */
+export function goFound(text: string, seenOnly: boolean) {
+  update((s) => {
+    s.pending = null
+    if (!s.found.notes) s.found.notes = text
+  })
+  return seenOnly ? "/lost-found/found/sighting" : INTENT_PATH.found
 }
 
 const FIND_LOST = /(how (to|do i|can i|should i) (find|look for|search for)|where (to|should i|do i) (look|search)|как (найти|искать|отыскать|разыскать)|где (искать|найти)|что делать.{0,30}(потерял|пропал|сбежал)|como (encontrar|procurar))/

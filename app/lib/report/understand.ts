@@ -91,6 +91,18 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
     Object.assign(chip, { ...field(before, "chip") })
   }
 
+  // a name right after the animal or breed: "my black Labrador Max", "моя кошка Мурка"
+  if (!F("name").v) {
+    const words = ["dog", "cat", "puppy", "kitten", "pup", "собака", "собаку", "кошка", "кошку", "кот", "кота", "пёс", "пса", "щенок", "щенка", ...BREEDS.map(([b]) => b)]
+    const re = new RegExp(`(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\s+([A-ZА-ЯЁ][a-zа-яё]{1,})`, "i")
+    const m = raw.match(re)
+    const STOP = /^(yesterday|today|tonight|this|last|in|at|near|on|and|with|who|that|вчера|сегодня|в|у|и|около|возле|ontem|hoje)$/i
+    if (m && /^[A-ZА-ЯЁ]/.test(m[1]) && !STOP.test(m[1]) && !BREEDS.some(([b]) => b.toLowerCase() === m[1].toLowerCase())) {
+      Object.assign(F("name"), { v: m[1], s: "ok" })
+      d.pet = m[1]
+    }
+  }
+
   const unsure = UNSURE.test(raw)
   if (!unsure) {
     set("breed", BREEDS.find(([, re]) => re.test(raw))?.[0] ?? null)

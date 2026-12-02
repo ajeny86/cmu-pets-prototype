@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Clue } from "@/components/buddy/clue"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import { MicButton } from "@/components/buddy/kit"
-import { routeMessage } from "@/lib/guide"
+import { goFound, planMessage, REPORT_PATH, startLostReport, type Plan } from "@/lib/guide"
+import { openDraft } from "@/lib/drafts"
 import { toast } from "@/lib/toast"
 
 /* AI components. Pink is reserved for Clue, the AI guide (Figma sheet: "a pink for AI"). */
@@ -18,10 +19,10 @@ import { toast } from "@/lib/toast"
 export function ClueGreeting({
   title = (
     <>
-      Hi! I’m <em className="text-pink not-italic">Clue</em>
+      Hi! I’m <em className="text-pink not-italic">Clue</em>.
     </>
   ),
-  children = "Adoption, care, lost & found, shop — just ask, I’ll take you there.",
+  children = "Tell me what you need. I’ll help you find the right information and guide you step by step.",
   className,
 }: {
   title?: React.ReactNode
@@ -39,19 +40,23 @@ export function ClueGreeting({
   )
 }
 
-/** "Ask me anything…" pill on Home: free text or voice → Clue routes it (lib/guide.ts). */
+const TRY = ["I lost my pet", "I found an animal", "Find a vet", "I want to adopt"]
+
+/** The message box on Home: type or dictate (the words appear in the box as you speak), then send.
+    Clue reads it (lib/guide.ts planMessage): goes to the right place with what you said, or asks first. */
 export function AskPill({
-  placeholder = "Ask me anything…",
+  placeholder = "Tell me what you need…",
   className,
   onSend,
 }: {
   placeholder?: string
   className?: string
-  /** Default: read the message and go to the right screen. */
+  /** Instead of Clue's routing (other pages). */
   onSend?: (text: string) => void
 }) {
   const router = useRouter()
   const [v, setV] = useState("")
+  const [ask, setAsk] = useState<Exclude<Plan, { kind: "go" }> | null>(null)
   const send = (t = v) => {
     const text = t.trim()
     if (!text) {
@@ -59,39 +64,103 @@ export function AskPill({
       return
     }
     setV("")
-    if (onSend) onSend(text)
-    else router.push(routeMessage(text))
+    if (onSend) return onSend(text)
+    const p = planMessage(text)
+    if (p.kind === "go") router.push(p.path)
+    else setAsk(p)
   }
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        send()
-      }}
-      className={cn(
-        "flex min-h-14 cursor-text items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]",
-        className
-      )}
-    >
-      <textarea
-        rows={1}
-        value={v}
-        aria-label="Ask Clue"
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault()
-            send()
-          }
+    <div className="flex flex-col gap-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          send()
         }}
-        placeholder={placeholder}
-        className="field-sizing-content h-auto max-h-[88px] min-h-[22px] flex-1 resize-none bg-transparent p-0 text-base leading-[21px] text-navy outline-none placeholder:text-[#767fa3]"
-      />
-      <MicButton onText={setV} onDone={send} />
-      <Button type="submit" size="icon-sm" aria-label="Send to Clue" className="size-[42px]">
-        <ArrowRightIcon />
-      </Button>
-    </form>
+        className={cn(
+          "flex min-h-14 cursor-text items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]",
+          className
+        )}
+      >
+        <textarea
+          rows={1}
+          value={v}
+          aria-label="Tell Clue what you need"
+          onChange={(e) => setV(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault()
+              send()
+            }
+          }}
+          placeholder={placeholder}
+          className="field-sizing-content h-auto max-h-[88px] min-h-[22px] flex-1 resize-none bg-transparent p-0 text-base leading-[21px] text-navy outline-none placeholder:text-[#767fa3]"
+        />
+        <MicButton value={v} onText={setV} />
+        <Button type="submit" size="icon-sm" aria-label="Send to Clue" className="size-[42px]">
+          <ArrowRightIcon />
+        </Button>
+      </form>
+      {ask && <ClueAsks plan={ask} onDone={() => setAsk(null)} />}
+      {!onSend && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] font-bold text-navy">Try asking me</span>
+          <div className="flex flex-wrap gap-2">
+            {TRY.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => send(t)}
+                className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint"
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Clue asks before going anywhere when the message could mean two things, or matches a draft you have. */
+function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDone: () => void }) {
+  const router = useRouter()
+  const go = (path: string) => {
+    onDone()
+    router.push(path)
+  }
+  const question =
+    plan.kind === "duplicate"
+      ? `You already have an unfinished report for ${plan.pet}. Would you like to continue it or create a new report?`
+      : "Did you take the animal with you, or did you only see it?"
+  return (
+    <div className="flex items-start gap-2" role="status">
+      <Clue state="thinking" width={40} alt="Clue" />
+      <div className="flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy shadow-soft">
+        <p>{question}</p>
+        <div className="flex flex-wrap gap-2">
+          {plan.kind === "duplicate" ? (
+            <>
+              <Button size="sm" onClick={() => (openDraft(plan.draftId), go(REPORT_PATH))}>
+                Continue existing report
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => (startLostReport(plan.text), go(REPORT_PATH))}>
+                Create a new report
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" onClick={() => go(goFound(plan.text, false))}>
+                I have it with me
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => go(goFound(plan.text, true))}>
+                I only saw it
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 

@@ -4,7 +4,6 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 
 import { cn } from "@/lib/utils"
-import { isMember, useBuddy } from "@/lib/store"
 import {
   HomeIcon,
   PawIcon,
@@ -30,8 +29,8 @@ type TabBarProps = React.ComponentProps<"nav"> & {
 /** Tab bar (Figma: "5 tabs + pink FAB"). White bar with a notch for the raised pink button. */
 export function TabBar({ member: memberProp, inline = false, className, ...props }: TabBarProps) {
   const pathname = usePathname()
-  const s = useBuddy()
-  const member = memberProp ?? isMember(s)
+  // four flat tabs for everyone: "Create account" lives in the header now (spec: Bottom Navigation)
+  const member = memberProp ?? true
   const items = member ? tabs : [tabs[0], tabs[1], null, tabs[2], tabs[3]]
 
   return (
