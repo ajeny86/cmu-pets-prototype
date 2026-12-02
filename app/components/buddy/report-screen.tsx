@@ -455,7 +455,7 @@ function Conversation({
   }, [msgs.length])
   return (
     <div className="flex flex-col gap-2 py-1" aria-live="polite">
-      {msgs.map((m, i) =>
+      {msgs.map((m) =>
         m.from === "me" ? (
           <MyMessage key={m.id} m={m} />
         ) : (
@@ -463,7 +463,6 @@ function Conversation({
             key={m.id}
             m={m}
             d={d}
-            first={msgs[i - 1]?.from !== "clue"}
             speaking={speaking === m.id}
             onRead={(text) => toggle(m.id, text)}
             onEdit={onEdit}
@@ -479,7 +478,6 @@ function Conversation({
 function ClueMessage({
   m,
   d,
-  first,
   speaking,
   onRead,
   onEdit,
@@ -487,7 +485,6 @@ function ClueMessage({
 }: {
   m: ConvoMsg
   d: LostDraft
-  first: boolean
   speaking: boolean
   onRead: (text: string) => void
   onEdit: () => void
@@ -632,18 +629,9 @@ function ClueMessage({
         </p>
       </div>
     )
+  // later messages: just the bubble — Clue is already shown once at the top of the dialog
   return (
     <div className="flex flex-col gap-2">
-      {first && (
-        <span className="flex items-center gap-1.5 text-[12px] font-bold text-pink-ink">
-          <Clue
-            state={m.kind === "complete" ? "success" : "hello"}
-            width={40}
-            alt=""
-          />
-          Clue
-        </span>
-      )}
       <div className="max-w-[min(90%,520px)]">{bubble}</div>
       {!m.done && <Replies m={m} d={d} onSpot={onSpot} />}
     </div>
