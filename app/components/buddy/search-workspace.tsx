@@ -127,18 +127,18 @@ export function SearchWorkspace() {
 
   return (
     <div className="flex flex-col gap-5 pb-20 md:pb-24">
-      {/* "My pet is found" stays at the top, always in reach — small, so it doesn't push the search down */}
-      <div className="flex items-center justify-between gap-3">
-        <BackLink href="/">Home</BackLink>
-        <Button variant="green" size="sm" className="h-9 px-4" onClick={() => setDialog("found")}>
+      <BackLink href="/">Home</BackLink>
+      {/* "My pet is found" belongs to the search, so it sits with its title: under the status on a phone, beside the title on a wide screen */}
+      <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6">
+        <header className="flex min-w-0 flex-col gap-2">
+          <h1 className="text-h1">Search for {nameOrKind(d)}</h1>
+          <Publication d={d} />
+          <SearchStatus d={d} groups={groups} checking={checking} onOpen={() => open(groups.fresh.length || groups.unreviewed.length ? "matches" : "saved")} />
+        </header>
+        <Button variant="green" size="sm" className="h-10 shrink-0 px-5 md:mt-2" onClick={() => setDialog("found")}>
           My pet is found
         </Button>
       </div>
-      <header className="flex min-w-0 flex-col gap-2">
-        <h1 className="text-h1">Search for {nameOrKind(d)}</h1>
-        <Publication d={d} />
-        <SearchStatus d={d} groups={groups} checking={checking} onOpen={() => open(groups.fresh.length || groups.unreviewed.length ? "matches" : "saved")} />
-      </header>
 
       <ReportSummary d={d} onShare={() => setDialog("share")} onClose={() => setDialog("close")} />
       {searchOutdated(d) && <Outdated />}
@@ -283,7 +283,7 @@ function ReportSummary({ d, onShare, onClose }: { d: LostDraft; onShare: () => v
       </div>
       {editing && (
         <div className="flex flex-col gap-3">
-          <PhotoRow d={d} />
+          <PhotoRow d={d} thumb={false} />
           <ReportFields d={d} />
           <p className="text-xs text-muted-foreground">Changes are saved as you type{d.submitted ? " and update your published report" : ""}.</p>
           <Button variant="outline" size="sm" className="self-end" onClick={() => setView(null)}>
@@ -931,11 +931,12 @@ function PostAndPoster({ open, onClose }: { open: boolean; onClose: () => void }
 /** Print one picture on its own page (a hidden frame, so no pop-up). */
 function printImage(url: string) {
   const f = document.createElement("iframe")
-  f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"
+  // a real page-sized frame (off screen): a 0×0 one makes some browsers print only a corner of the picture
+  f.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0"
   document.body.appendChild(f)
   const doc = f.contentDocument!
   doc.open()
-  doc.write(`<!doctype html><title>Missing pet poster</title><style>@page{size:A4;margin:0}html,body{margin:0}img{display:block;width:100%;height:auto}</style><img src="${url}">`)
+  doc.write(`<!doctype html><title>Missing pet poster</title><style>@page{size:A4;margin:0}html,body{margin:0}html,body{height:100%}img{display:block;width:100%;height:100%;object-fit:contain}</style><img src="${url}">`)
   doc.close()
   const img = doc.querySelector("img")!
   const go = () => {

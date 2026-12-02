@@ -148,7 +148,14 @@ export async function drawMissingPost(card: PostCard, format: PostFormat): Promi
   ctx.roundRect(pad, y, inner, photoH, 44)
   ctx.clip()
   if (img) {
-    const s = Math.max(inner / img.width, photoH / img.height)
+    // fill the frame only when little of the photo is lost; a tall photo is shown whole, so the head isn't cut off
+    const cover = Math.max(inner / img.width, photoH / img.height)
+    const kept = (inner * photoH) / (img.width * cover * img.height * cover)
+    const s = kept >= 0.85 ? cover : Math.min(inner / img.width, photoH / img.height)
+    if (kept < 0.85) {
+      ctx.fillStyle = C.soft
+      ctx.fillRect(pad, y, inner, photoH)
+    }
     ctx.drawImage(img, pad + (inner - img.width * s) / 2, y + (photoH - img.height * s) / 2, img.width * s, img.height * s)
   } else {
     ctx.fillStyle = C.soft
