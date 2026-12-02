@@ -618,14 +618,47 @@ export function askMore(draft: LostDraft, text: string): LostDraft {
   return touch(d)
 }
 
-/** Back to Clue after the form (§11): continue from what's in the report, no repeated questions. */
+/** What the form can change, to tell whether anything was added while Clue was away. */
+export const formSnapshot = (d: LostDraft) => JSON.stringify([d.fields.map((f) => f.v), d.lostPhoto?.length ?? 0, d.lostPin])
+
+const RESUMED = "Welcome back to Clue — I’ve got what you added in the form."
+
+/** Clue's repeats with nothing from the owner in between: the same text again, or an old "welcome back to Clue". */
+function tidy(convo: ConvoMsg[]) {
+  const out: ConvoMsg[] = []
+  for (const m of convo) {
+    if (m.from === "clue" && (m.text === RESUMED || m.data?.resumed)) continue
+    if (m.from === "clue") {
+      // the same Clue message since the owner last said something: keep only the newest (it has the buttons)
+      const since = out.slice(out.map((x) => x.from).lastIndexOf("me") + 1)
+      const dup = since.find((x) => x.from === "clue" && x.text === m.text)
+      if (dup) out.splice(out.indexOf(dup), 1)
+    }
+    out.push(m)
+  }
+  return out
+}
+
+/** Clears repeats that piled up in an older conversation (opening the report shows it clean). */
+export function tidyConversation(draft: LostDraft): LostDraft {
+  if (!draft.convo?.length) return draft
+  const convo = tidy(draft.convo)
+  return convo.length === draft.convo.length ? draft : { ...draft, convo }
+}
+
+/** Back to Clue after the form (§11): continue from what's in the report — no repeated greetings or questions.
+    Says "I've got what you added" only when the form really changed. */
 export function resume(draft: LostDraft, ctx: Ctx): LostDraft {
   const d = structuredClone(draft)
   d.mode = "clue"
   if (!d.convo?.length) return startConversation(d, ctx)
-  closeCards(d) // the question gets asked again below: only that one keeps its buttons
-  push(d, say("Welcome back to Clue — I’ve got what you added in the form."))
-  proceed(d, ctx, true)
+  const changed = !!d.formSnap && d.formSnap !== formSnapshot(d)
+  delete d.formSnap
+  d.convo = tidy(d.convo)
+  if (!changed) return d
+  closeCards(d) // the next question gets asked below: only that one keeps its buttons
+  push(d, say("Thanks — I’ve got what you added in the form.", undefined, { resumed: true }))
+  proceed(d, ctx)
   return touch(d)
 }
 

@@ -39,7 +39,7 @@ import {
   unavailable,
   unsaveMatch,
 } from "@/lib/lost-search"
-import { saysReunited } from "@/lib/report/clue"
+import { formSnapshot, saysReunited } from "@/lib/report/clue"
 import { searchRadiusFor } from "@/lib/search-radius"
 import { getState, update, useBuddy, type BuddyState } from "@/lib/store"
 import { toast } from "@/lib/toast"
@@ -144,7 +144,12 @@ export function SearchWorkspace() {
         label="How to search"
         manualLabel="Manual search"
         onClue={() => update((st) => void (st.draft.mode = "clue"))}
-        onManual={() => update((st) => void (st.draft.mode = "manual"))}
+        onManual={() =>
+          update((st) => {
+            if (st.draft.mode !== "manual") st.draft.formSnap = formSnapshot(st.draft)
+            st.draft.mode = "manual"
+          })
+        }
       />
 
       {mode === "clue" ? <WorkspaceClue {...tools} /> : <ManualSearch {...tools} />}

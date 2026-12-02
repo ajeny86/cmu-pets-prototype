@@ -283,7 +283,7 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
 export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
   const show = keys ? d.fields.filter((f) => keys.includes(f.k)) : d.fields
   return (
-    <div className="rounded-card bg-frost px-3.5 py-1 shadow-soft md:bg-white md:px-5">
+    <div className="border-y border-line">
       <datalist id="buddy-cities">{CITIES.map((c) => <option key={c} value={c} />)}</datalist>
       <datalist id="buddy-places">{PLACES.map((c) => <option key={c} value={c} />)}</datalist>
       {show.map((f) =>

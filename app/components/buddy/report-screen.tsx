@@ -29,7 +29,9 @@ import {
   keepSearching,
   OPTIONS,
   petName,
+  formSnapshot,
   resume,
+  tidyConversation,
   startConversation,
   userSays,
   welcomeBack,
@@ -132,8 +134,9 @@ export function ReportScreen() {
     const KEY = "buddy:report-visit"
     if (!cur.convo?.length || cur.convoV !== CONVO_V)
       act((x) => startConversation(x, ctxNow()))
+    else act(tidyConversation)
     // "welcome back" only after a real break, once — not on every visit or reload
-    else if (
+    if (cur.convo?.length && cur.convoV === CONVO_V &&
       sessionStorage.getItem(KEY) !== cur.convo[0].id &&
       Date.now() - (cur.updatedAt ?? 0) > 30 * 60e3
     )
@@ -141,7 +144,7 @@ export function ReportScreen() {
     sessionStorage.setItem(KEY, getState().draft.convo?.[0]?.id ?? "")
   }, [ready])
 
-  const toManual = () => act((x) => ({ ...x, mode: "manual" }))
+  const toManual = () => act((x) => (x.mode === "manual" ? x : { ...x, mode: "manual", formSnap: formSnapshot(x) }))
   const toClue = () => {
     setDown(false)
     if (mode !== "clue") act((x) => resume(x, ctxNow()))
@@ -234,8 +237,8 @@ function ReportCard({
 }) {
   const f = facts(d)
   return (
-    <section className="rounded-card bg-white/95 shadow-[0_8px_24px_rgb(16_40_139/0.12)] backdrop-blur-sm">
-      <div className="flex items-center gap-3 p-3 md:px-4">
+    <section className="border-b border-line backdrop-blur-xl">
+      <div className="flex items-center gap-3 py-3">
         <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={60} />
         <span className="flex min-w-0 flex-1 flex-col">
           <b className="truncate text-[16px]">
@@ -264,7 +267,7 @@ function ReportCard({
         </button>
       </div>
       {open && (
-        <div className="flex max-h-[62svh] flex-col gap-3 overflow-y-auto border-t border-line/70 p-3 md:max-h-[calc(100svh-180px)] md:px-4">
+        <div className="flex max-h-[62svh] flex-col gap-3 overflow-y-auto border-t border-line py-3 md:max-h-[calc(100svh-180px)]">
           <PhotoRow d={d} />
           <ReportFields d={d} />
           <div className="flex items-center justify-between">
@@ -375,14 +378,12 @@ export function ModeSwitch({
   manualLabel?: string
   label?: string
 }) {
+  // a switch: the chosen option is a filled pill (pink for Clue, navy for the form), the other is plain text —
+  // no box around the two
   const tab =
-    "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold"
+    "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold transition-colors"
   return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="flex gap-1 rounded-full bg-white p-1 shadow-soft"
-    >
+    <div role="tablist" aria-label={label} className="flex gap-1">
       <button
         role="tab"
         type="button"
@@ -390,7 +391,7 @@ export function ModeSwitch({
         onClick={onClue}
         className={cn(
           tab,
-          mode === "clue" ? "bg-pink text-white" : "text-navy hover:bg-tint"
+          mode === "clue" ? "bg-pink text-white" : "text-navy hover:bg-white/60"
         )}
       >
         ✧ Clue
@@ -402,7 +403,7 @@ export function ModeSwitch({
         onClick={onManual}
         className={cn(
           tab,
-          mode === "manual" ? "bg-navy text-white" : "text-navy hover:bg-tint"
+          mode === "manual" ? "bg-navy text-white" : "text-navy hover:bg-white/60"
         )}
       >
         {manualLabel}

@@ -143,6 +143,8 @@ export type LostDraft = ReportState & {
   /** The report screen's conversation (kept with the draft, so it survives switching modes and leaving). */
   convo?: ConvoMsg[]
   mode?: "clue" | "manual"
+  /** The form as it was when the owner left Clue for it (so Clue only mentions real changes). */
+  formSnap?: string
   /** Steps Clue has already done: "understood", "plan", "profile", "photo". */
   steps?: string[]
   /** The size the photo suggests (breed vote, or the species): filled in as "✧ please check". */
