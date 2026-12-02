@@ -22,6 +22,7 @@ import { dogBreedSize } from "@/lib/ai/sizes"
 import { toColour } from "@/lib/lost-pets/query"
 import { uid } from "@/lib/store"
 import { understandMessage } from "@/lib/report/understand"
+import { wholeArea } from "@/lib/report/places"
 
 export type Ctx = {
   signedIn: boolean
@@ -211,11 +212,16 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
         mode: "ask",
       })
     case "precision": {
-      const place = [field(d, "lost").v, field(d, "city").v]
+      const lost = field(d, "lost").v
+      const place = [lost, field(d, "city").v]
         .filter(Boolean)
         .join(", ")
+      // a whole town, park or neighbourhood (or just the city) is too wide to search from
+      const big = lost ? wholeArea(lost)?.name : field(d, "city").v
       return say(
-        `I’ve noted ${place}. Want to mark the exact spot? Approximate is fine.`,
+        big
+          ? `I’ve noted ${big}. It’s a big area — can you give a more exact address or a landmark, or drop a pin on the map?`
+          : `I’ve noted ${place}. Want to mark the exact spot? Approximate is fine.`,
         "location",
         { mode: "precision", place }
       )
@@ -327,6 +333,15 @@ export function userSays(
   // typing instead of the buttons: carry on without the profile / describe instead of a photo
   if (stage === "profile") addStep(next, "profile")
   if (stage === "photo" && r.saved.length) next.photoChoice = "describe"
+  // the exact place inside the area they named: a refinement, not a change to confirm ("Rua da Pena" → "Rua da Pena, Sintra")
+  if (stage === "precision" && r.conflict?.k === "lost") {
+    const area = wholeArea(r.conflict.from)?.name ?? r.conflict.from
+    const to = r.conflict.to.toLowerCase().includes(area.toLowerCase()) ? r.conflict.to : `${r.conflict.to}, ${area}`
+    Object.assign(field(next, "lost"), { v: to, s: "ok", fromPhoto: false })
+    next.saidPlace = to
+    r.saved.push("lost")
+    r.conflict = null
+  }
   if (
     stage === "precision" &&
     r.saved.some((k) => k === "lost" || k === "city")

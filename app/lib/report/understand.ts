@@ -6,6 +6,7 @@
 import { parseWhen, type FieldKey } from "@/lib/ai/engine"
 import { cap, field, parseInto, type LostDraft, type PendingChange } from "@/lib/ai/story"
 import { toColour, toSize, toSpecies } from "@/lib/lost-pets/query"
+import { areaIn } from "@/lib/report/places"
 
 const BREEDS: [string, RegExp][] = [
   ["Golden Retriever", /golden retriever|голден|золотист\w* ретривер/i],
@@ -104,6 +105,15 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
   }
 
   const unsure = UNSURE.test(raw)
+  // a known area the story parser has no pattern for: "in Alfama", "in Sintra", "в Синтре"
+  if (!unsure && !F("lost").v) {
+    const area = areaIn(raw)
+    if (area) {
+      Object.assign(F("lost"), { v: area.name, s: "ok" })
+      d.saidPlace = area.name
+      if (area.city && !F("city").v) Object.assign(F("city"), { v: area.city, s: "check" })
+    }
+  }
   if (!unsure) {
     set("breed", BREEDS.find(([, re]) => re.test(raw))?.[0] ?? null)
     set("size", (() => {
