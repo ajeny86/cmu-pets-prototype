@@ -487,6 +487,26 @@ export function clearWelcome() {
   } catch {}
 }
 
+/** Deletes a report the owner no longer needs (not "found" — no statistics): off the map, with its matches and messages. */
+export function deleteSearch(id: string) {
+  update((s) => {
+    s.drafts = s.drafts.filter((y) => y.id !== id)
+    s.reports = s.reports.filter((r) => r.id !== id)
+    for (const r of s.foundReports) if (r.inbox) r.inbox = r.inbox.filter((b) => b.search !== id)
+    if (s.currentReport === id) s.currentReport = null
+    if (s.draft.id === id) s.draft = freshDraft()
+  })
+}
+
+/** One line about where a search stands, for cards ("Published · 2 potential matches"). */
+export function searchStatus(d: LostDraft) {
+  const x = d.search
+  const k = activeMatches(x).length
+  const state = d.submitted ? "Published" : "Not published"
+  if (!x?.ranAt) return `${state} · not checked yet`
+  return `${state} · ${k ? `${k} potential match${k > 1 ? "es" : ""}` : "no matches yet"}`
+}
+
 /* ---------- opening a search ---------- */
 
 /** Every search the owner has on this device: unpublished ones (in drafts) and published ones. */

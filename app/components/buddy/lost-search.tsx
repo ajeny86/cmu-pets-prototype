@@ -19,6 +19,7 @@ import {
   clearWelcome,
   completeSearch,
   contactFinder,
+  deleteSearch,
   dismissMatch,
   findPotentialMatches,
   publishSearch,
@@ -143,6 +144,41 @@ export function CompleteDialog({ open, onClose, viaMatch }: { open: boolean; onC
             }}
           >
             {published ? "Yes, close my report" : "Complete search"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "Delete this report?": for a report the owner no longer needs. Asks first; can't be undone. */
+export function DeleteSearchDialog({ id, onClose, onDeleted }: { id: string | null; onClose: () => void; onDeleted?: () => void }) {
+  const s = useBuddy()
+  if (!id) return null
+  const published = s.reports.some((r) => r.id === id)
+  return (
+    <div className="fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-5" role="dialog" aria-modal="true" aria-labelledby="delete-search-title">
+      <div className="flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]">
+        <h2 id="delete-search-title" className="text-[18px] font-extrabold">
+          Delete this report?
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {published ? "It will be removed from the search map. " : ""}Your report, photos and potential matches will be permanently deleted.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            className="bg-magenta hover:bg-magenta/90"
+            onClick={() => {
+              deleteSearch(id)
+              onClose()
+              toast("Report deleted")
+              onDeleted?.()
+            }}
+          >
+            Delete report
           </Button>
         </div>
       </div>
@@ -697,6 +733,7 @@ const LAYERS = ["My report", "Vets & shelters"] as const
 
 export function SearchWorkspace() {
   const { s, d, ready, router } = useOpenSearch(false)
+  const [deleting, setDeleting] = useState<string | null>(null)
   const [center, setCenter] = useState<LatLng | null>(null)
   const place = `${d.lostPin}|${field(d, "lost").v}|${field(d, "city").v}`
   useEffect(() => {
@@ -756,10 +793,10 @@ export function SearchWorkspace() {
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link href={REPORT_PATH} className={cn(whiteBtn, "h-11 flex-1")}>
+            <Link href={REPORT_PATH} className={cn(whiteBtn, "h-11 flex-1 px-4 whitespace-nowrap")}>
               View & edit report
             </Link>
-            <PetIsFoundButton className="h-11 flex-1" />
+            <PetIsFoundButton className="h-11 flex-1 px-4" />
           </div>
           {!d.submitted && <PublishPrompt title="Publish your report" />}
         </section>
@@ -781,7 +818,7 @@ export function SearchWorkspace() {
           </Link>
           {!searchOutdated(d) && (
             <Button variant="outline" className="self-start" onClick={() => router.push(SEARCH.searching)}>
-              Check for matches again
+              {x?.ranAt ? "Check for matches again" : "Check for matches"}
             </Button>
           )}
         </section>
@@ -846,6 +883,17 @@ export function SearchWorkspace() {
             ))}
           </ul>
         </details>
+        <button type="button" className={cn(textBtn, "self-start text-magenta")} onClick={() => setDeleting(d.id ?? null)}>
+          Delete this report
+        </button>
+        <DeleteSearchDialog
+          id={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            ending = true
+            router.push("/")
+          }}
+        />
       </div>
 
       <section className="flex flex-col gap-3 md:sticky md:top-24">

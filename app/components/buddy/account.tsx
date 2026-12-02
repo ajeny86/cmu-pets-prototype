@@ -7,7 +7,7 @@ import { useState } from "react"
 import { applyProfile, cap, field, freshDraft, petLabel } from "@/lib/ai/story"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { ADOPTION } from "@/lib/demo-data"
-import { SEARCH, openSearch } from "@/lib/lost-search"
+import { SEARCH, openSearch, searchStatus } from "@/lib/lost-search"
 import { resetAll, signUp, uid, update, useBuddy, useHydrated, type MyPet, type Profile } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
@@ -138,8 +138,6 @@ function PetForm({ onSave, onCancel }: { onSave: (p: MyPet) => void; onCancel: (
   )
 }
 
-const STATUS: Record<string, string> = { searching: "Published · searching", match: "Possible match", "no-match": "Live · no match yet", reunited: "Reunited ✓" }
-
 export function MyPets() {
   const s = useBuddy()
   const router = useRouter()
@@ -210,7 +208,7 @@ export function MyPets() {
               <span className="min-w-0">
                 <Badge variant="lost" className="text-[11px]">lost</Badge>
                 <b className="block text-sm">{cap(petLabel(r.draft))}</b>
-                <span className="block truncate text-xs text-muted-foreground">{[STATUS[r.status], field(r.draft, "city").v, new Date(r.createdAt).toLocaleDateString("en-GB")].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-xs text-muted-foreground">{[searchStatus(r.draft), field(r.draft, "city").v, new Date(r.createdAt).toLocaleDateString("en-GB")].filter(Boolean).join(" · ")}</span>
               </span>
             </Link>
           ))}
