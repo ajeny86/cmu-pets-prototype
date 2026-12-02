@@ -140,6 +140,29 @@ export function whenShort(d: LostDraft) {
   return t.v.split(" · ")[0]
 }
 
+/** Size from a breed the photo recognised (or the profile) — so Clue doesn't ask what the photo already shows. */
+const SMALL =
+  /chihuahua|dachshund|yorkshire|yorkie|pug|pomeranian|maltese|shih|papillon|toy|miniature|jack russell|bichon|pekingese|lhasa|cavalier|french bulldog|dwarf|siamese|persian|sphynx/i
+const MEDIUM =
+  /beagle|border collie|collie|cocker|spaniel|bulldog|schnauzer|whippet|corgi|podengo|basset|shiba|terrier/i
+const LARGE =
+  /labrador|retriever|shepherd|husky|malamute|rottweiler|doberman|great dane|mastiff|boxer|bernese|newfoundland|greyhound|pointer|setter|maine coon|malinois|akita|weimaraner/i
+export function sizeFromBreed(breed?: string | null) {
+  if (!breed) return null
+  if (SMALL.test(breed)) return "Small"
+  if (LARGE.test(breed)) return "Large"
+  if (MEDIUM.test(breed)) return "Medium"
+  return null
+}
+
+/** Fill the size from the breed, marked ✧ to check, if it's still empty. Returns it. */
+function sizeFromPhoto(d: LostDraft) {
+  const size = sizeFromBreed(field(d, "breed").v || d.photoBreed)
+  if (size && !field(d, "size").v)
+    Object.assign(field(d, "size"), { v: size, s: "check", fromPhoto: true })
+  return size
+}
+
 /* ---------- what Clue asks now ---------- */
 
 export function stageOf(d: LostDraft): Stage {
@@ -389,6 +412,7 @@ export function answer(
   switch (action.type) {
     case "profile":
       addStep(d, "profile")
+      if (action.to === "used") sizeFromPhoto(d)
       if (action.to === "used")
         push(
           d,
@@ -418,6 +442,8 @@ export function answer(
             s: "check",
             fromPhoto: true,
           })
+        const size = sizeFromPhoto(d)
+        if (size) seen.push(size.toLowerCase())
         push(
           d,
           say(
