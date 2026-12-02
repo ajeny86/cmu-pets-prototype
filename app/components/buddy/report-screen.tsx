@@ -162,59 +162,51 @@ export function ReportScreen() {
           Create a report and get help to find your pet faster.
         </p>
       </div>
-      {/* phone: report card on top, then the conversation · computer: conversation left, report card right */}
-      <div className="flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,1fr)_360px] md:items-start md:gap-8">
-        <aside className="sticky top-2 z-30 md:top-24 md:order-2">
-          <ReportCard d={d} open={cardOpen} setOpen={setCardOpen} />
-        </aside>
-        <div className="flex min-w-0 flex-col gap-3 md:order-1">
-          <ModeSwitch
-            mode={down ? "manual" : mode}
-            onClue={toClue}
-            onManual={toManual}
-          />
-          {down && (
-            <div className="flex items-center gap-3 rounded-card bg-white p-4 shadow-soft">
-              <Clue state="no-results" width={56} alt="" />
-              <div className="flex flex-col gap-2 text-[13px]">
-                <b className="text-[15px]">Clue is temporarily unavailable</b>
-                Your report is saved — carry on in the form, or try again.
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => (setDown(false), toManual())}
-                  >
-                    Continue manually
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setDown(false)}
-                  >
-                    Try again
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-          {mode === "clue" && !down ? (
-            <>
-              <Conversation
-                d={d}
-                onEdit={() => setCardOpen(true)}
-                onSpot={() => setSpot(true)}
-              />
-              <InputBar
-                onSend={(text, voice) =>
-                  act((x) => userSays(x, ctxNow(), text, voice))
-                }
-              />
-            </>
-          ) : (
-            <ManualForm d={d} onClue={toClue} />
-          )}
-        </div>
+      <div className="sticky top-2 z-30 md:top-20">
+        <ReportCard d={d} open={cardOpen} setOpen={setCardOpen} />
       </div>
+      <ModeSwitch
+        mode={down ? "manual" : mode}
+        onClue={toClue}
+        onManual={toManual}
+      />
+      {down && (
+        <div className="flex items-center gap-3 rounded-card bg-white p-4 shadow-soft">
+          <Clue state="no-results" width={56} alt="" />
+          <div className="flex flex-col gap-2 text-[13px]">
+            <b className="text-[15px]">Clue is temporarily unavailable</b>
+            Your report is saved — carry on in the form, or try again.
+            <div className="flex gap-2">
+              <Button size="sm" onClick={() => (setDown(false), toManual())}>
+                Continue manually
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setDown(false)}
+              >
+                Try again
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {mode === "clue" && !down ? (
+        <>
+          <Conversation
+            d={d}
+            onEdit={() => setCardOpen(true)}
+            onSpot={() => setSpot(true)}
+          />
+          <InputBar
+            onSend={(text, voice) =>
+              act((x) => userSays(x, ctxNow(), text, voice))
+            }
+          />
+        </>
+      ) : (
+        <ManualForm d={d} onClue={toClue} />
+      )}
       {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
     </div>
   )
