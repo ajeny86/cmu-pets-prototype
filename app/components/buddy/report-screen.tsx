@@ -536,7 +536,8 @@ function ClueMessage({
   const bubble = (
     <div className="relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p>
-        {m.data?.signIn && !m.done && !getState().profile ? (
+        {/* stays a link until they sign in, even after later answers */}
+        {m.data?.signIn && !getState().profile ? (
           <SignInLink text={m.text} />
         ) : (
           m.text
@@ -649,7 +650,7 @@ function ClueMessage({
   )
 }
 
-/** "…sign in…" in Clue's first message is a link: signing in fills the report from the pet's profile. */
+/** "…sign in…" in Clue's first message is a lilac link (until they sign in): signing in fills the report from the pet's profile. */
 function SignInLink({ text }: { text: string }) {
   const i = text.indexOf("sign in")
   if (i < 0) return <>{text}</>
@@ -658,7 +659,7 @@ function SignInLink({ text }: { text: string }) {
       {text.slice(0, i)}
       <button
         type="button"
-        className="cursor-pointer font-bold text-pink-ink underline underline-offset-2"
+        className="cursor-pointer rounded-sm font-bold text-pink-ink underline decoration-pink/60 decoration-2 underline-offset-[3px] transition-colors hover:text-magenta hover:decoration-pink-ink focus-visible:ring-2 focus-visible:ring-pink focus-visible:outline-none"
         onClick={() => {
           signInDemo()
           toast("Signed in — the report is filled in from your profile")
