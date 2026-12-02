@@ -46,7 +46,7 @@ import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
 import { drawMissingPost, POST_SIZE, postCard, type PostFormat } from "@/lib/social-image"
-import { centerFor } from "@/components/buddy/lost-report"
+import { centerFor, ReportFields } from "@/components/buddy/lost-report"
 import {
   CompleteDialog,
   EMAIL,
@@ -61,11 +61,10 @@ import {
   textBtn,
   useDismiss,
   useOpenSearch,
-  whiteBtn,
 } from "@/components/buddy/lost-search"
 import { BuddyMap, MapKey, placeLL, type Pin } from "@/components/buddy/map"
 import { BackLink } from "@/components/buddy/page-title"
-import { InputBar, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
+import { InputBar, PhotoRow, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -113,7 +112,11 @@ export function SearchWorkspace() {
   const base = d.lostPin ?? center
   const groups = matchGroups(d.search, (k) => !!unavailable(s, k))
   const open = (t: WorkspaceTool) => {
-    if (t === "share" || t === "poster") setDialog(t)
+    if (t === "matches" || t === "saved") {
+      // one match: straight to its card; several: the Potential matches screen
+      const all = t === "saved" ? groups.saved : [...groups.fresh, ...groups.unreviewed, ...groups.saved]
+      router.push(all.length === 1 ? SEARCH.match(all[0].key) : SEARCH.matches)
+    } else if (t === "share" || t === "poster") setDialog(t)
     else if (t === "found") setDialog("found")
     else if (t === "edit") router.push(REPORT_PATH)
     else if (t === "publish") router.push(SEARCH.publish)
@@ -138,12 +141,11 @@ export function SearchWorkspace() {
       </header>
 
       <ReportSummary d={d} onShare={() => setDialog("share")} onPoster={() => setDialog("poster")} onClose={() => setDialog("close")} />
+      {searchOutdated(d) && <Outdated />}
 
       {/* one page, in the order to work through it; Clue at the bottom for questions */}
       <div className="flex flex-col gap-10">
         <NextSteps {...tools} title="Your steps" />
-        <MatchesSection {...tools} />
-        <SavedSection {...tools} />
         <SharingSection onTool={open} />
         <NearbyHelp {...tools} />
         <SearchMap {...tools} />
@@ -224,6 +226,14 @@ function SearchStatus({ d, groups, checking, onOpen }: { d: LostDraft; groups: G
         <b className={cn("text-[17px] leading-[22px] font-extrabold", x?.error && !checking && "text-magenta")}>{title}</b>
       )}
       {sub && <span className="text-[13.5px] leading-[19px] text-muted-foreground">{sub}</span>}
+      {x?.ranAt && !x.error && !checking && !searchOutdated(d) && (
+        <span className="text-xs text-muted-foreground">
+          Last checked {fmtWhen(x.ranAt).toLowerCase()} ·{" "}
+          <Link href={SEARCH.searching} className="font-bold text-green underline underline-offset-2">
+            Check again
+          </Link>
+        </span>
+      )}
       {(x?.error || !x?.ranAt) && !checking && (
         <Link href={SEARCH.searching} className={cn(textBtn, "mt-1 self-start text-green")}>
           {x?.error ? "Try again" : "Check for matches"}
@@ -236,7 +246,9 @@ function SearchStatus({ d, groups, checking, onOpen }: { d: LostDraft; groups: G
 /* ---------- the owner's own report: collapsed by default ---------- */
 
 function ReportSummary({ d, onShare, onPoster, onClose }: { d: LostDraft; onShare: () => void; onPoster: () => void; onClose: () => void }) {
-  const [open, setOpen] = useState(false)
+  const [view, setView] = useState<null | "full" | "edit">(null)
+  const open = view === "full"
+  const editing = view === "edit"
   const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
   const sp = speciesOf(d) ?? "pet"
   const looks = [v("breed") || clean(d.photoBreed), v("size"), v("colour")].filter(Boolean)
@@ -258,11 +270,29 @@ function ReportSummary({ d, onShare, onPoster, onClose }: { d: LostDraft; onShar
           <span className="text-[12.5px] leading-[17px] text-muted-foreground">
             {[where && `Last seen ${where}`, when && `missing since ${when}`].filter(Boolean).join(" · ")}
           </span>
+          {!editing && (
+            <button type="button" aria-expanded={open} onClick={() => setView(open ? null : "full")} className={cn(textBtn, "self-start pt-1 text-[13px]")}>
+              {open ? "Hide full report ▴" : "Full report ▾"}
+            </button>
+          )}
         </div>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(textBtn, "shrink-0 pt-0.5")}>
-          {open ? "Hide ▴" : "Full report ▾"}
+        {/* always visible: the report can be corrected here, then folded back with Done */}
+        <button type="button" aria-expanded={editing} onClick={() => setView(editing ? null : "edit")} className="flex shrink-0 cursor-pointer items-center gap-1 text-[13.5px] font-bold text-navy hover:underline">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+          <img src="/assets/edit.svg" alt="" width={16} height={16} />
+          {editing ? "Done" : "Edit"}
         </button>
       </div>
+      {editing && (
+        <div className="flex flex-col gap-3">
+          <PhotoRow d={d} />
+          <ReportFields d={d} />
+          <p className="text-xs text-muted-foreground">Changes are saved as you type{d.submitted ? " and update your published report" : ""}.</p>
+          <Button variant="outline" size="sm" className="self-end" onClick={() => setView(null)}>
+            Done
+          </Button>
+        </div>
+      )}
       {open && (
         <div className="flex flex-col gap-4 pl-0 md:pl-[76px]">
           <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[14px] leading-[19px]">
@@ -280,9 +310,6 @@ function ReportSummary({ d, onShare, onPoster, onClose }: { d: LostDraft; onShar
             )}
           </dl>
           <div className="flex flex-wrap gap-2">
-            <Link href={REPORT_PATH} className={cn(whiteBtn, "h-11 px-4")}>
-              Edit report
-            </Link>
             <Button variant="outline" className="h-11" onClick={onShare}>
               Share post
             </Button>
@@ -314,9 +341,10 @@ function MatchesSection({ d, groups }: ToolProps) {
   const outdated = searchOutdated(d)
   return (
     <section className="flex flex-col gap-3">
-      <SectionHead id="ws-matches" title="Potential matches">
-        {fresh.length || unreviewed.length ? "Found and spotted animals that could be your pet. You don’t have to check them all." : d.search?.ranAt ? "No potential matches yet." : "Not checked yet."}
-      </SectionHead>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-h1">Potential matches</h1>
+        <p className="text-[13.5px] leading-[19px] text-muted-foreground">{fresh.length || unreviewed.length ? "Found and spotted animals that could be your pet. You don’t have to check them all." : d.search?.ranAt ? "No potential matches yet." : "Not checked yet."}</p>
+      </div>
       {outdated && <Outdated />}
       {fresh.length > 0 && (
         <div className="flex flex-col gap-1">
@@ -337,6 +365,21 @@ function MatchesSection({ d, groups }: ToolProps) {
       )}
       {d.search?.ranAt ? <span className="text-xs text-muted-foreground">Last checked {fmtWhen(d.search.ranAt).toLowerCase()}</span> : null}
     </section>
+  )
+}
+
+/** Potential matches once the owner has the workspace: New · Not reviewed yet · Saved. */
+export function WorkspaceMatches() {
+  const { s, d, ready } = useOpenSearch()
+  if (!ready) return null
+  const groups = matchGroups(d.search, (k) => !!unavailable(s, k))
+  const p: ToolProps = { d, s, base: null, groups, onTool: () => {} }
+  return (
+    <div className="flex flex-col gap-6">
+      <BackLink href={SEARCH.workspace}>Search workspace</BackLink>
+      <MatchesSection {...p} />
+      <SavedSection {...p} />
+    </div>
   )
 }
 
@@ -797,7 +840,7 @@ function suggestions(d: LostDraft, g: Groups): WorkspaceTool[] {
 }
 
 /** Tools that are sections of this page: Clue scrolls to them instead of opening a copy in the chat. */
-const ON_PAGE = new Set<WorkspaceTool>(["matches", "saved", "map", "help", "steps"])
+const ON_PAGE = new Set<WorkspaceTool>(["map", "help", "steps"])
 
 const INTENTS: [WorkspaceTool, RegExp][] = [
   ["recheck", /\b(again|re-?check|updated?)\b.*\bmatch|\bmatch\w*\b.*\bagain\b|check again/i],
@@ -813,8 +856,8 @@ const INTENTS: [WorkspaceTool, RegExp][] = [
 ]
 
 const REPLY: Record<WorkspaceTool, string> = {
-  matches: "Your potential matches are on this page, newest first — I’ve scrolled to them.",
-  saved: "The matches you saved are on this page — I’ve scrolled to them.",
+  matches: "Here are your potential matches.",
+  saved: "Here are the matches you saved.",
   map: "The search map is on this page, centred on where your pet was last seen — I’ve scrolled to it. Tap a marker to see the report.",
   share: "I’ll prepare a post from your report — you check it and choose what contact to show.",
   poster: "I’ll make a poster from your report. A phone number is needed so people on the street can call.",
@@ -859,6 +902,10 @@ function AskClue(p: ToolProps) {
       }
       setTimeout(() => document.getElementById(`ws-${tool}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
       return
+    }
+    if (tool === "matches" || tool === "saved") {
+      if (typed) push({ from: "me", text: said ?? "" }, { from: "clue", text: REPLY[tool] })
+      return p.onTool(tool)
     }
     if (tool === "share" || tool === "poster" || tool === "edit" || tool === "publish") {
       p.onTool(tool)

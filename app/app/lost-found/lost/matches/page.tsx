@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { PotentialMatches } from "@/components/buddy/lost-search"
+import { MatchesScreen } from "@/components/buddy/matches-screen"
 import { Screen } from "@/components/buddy/screen"
 
 export const metadata: Metadata = { title: "Potential matches" }
@@ -9,7 +9,7 @@ export default function Page() {
   return (
     <Screen>
       <div className="flex flex-col gap-4 pt-2">
-        <PotentialMatches />
+        <MatchesScreen />
       </div>
     </Screen>
   )

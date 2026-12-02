@@ -317,14 +317,16 @@ function ReportCard({
   )
 }
 
-function PhotoRow({ d }: { d: LostDraft }) {
+export function PhotoRow({ d }: { d: LostDraft }) {
   return (
     <div className="flex items-center gap-3">
       <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={56} />
       <div className="flex flex-col gap-1">
         <span className="text-[12.5px] text-muted-foreground">
           {d.photoNote ??
-            "A photo helps people recognise your pet. It stays private until you publish."}
+            (d.submitted
+              ? "A photo helps people recognise your pet. It’s shown on your published report."
+              : "A photo helps people recognise your pet. It stays private until you publish.")}
         </span>
         <PhotoButton
           label={d.lostPhoto ? "Change photo" : "Add photo"}
