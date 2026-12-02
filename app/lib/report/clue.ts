@@ -20,7 +20,13 @@ export type Ctx = {
 
 export type Stage = "profile" | "photo" | ReqKey | "precision" | "complete"
 
-export const BENEFITS = ["🔎 Search found pets", "🗂 Add to database", "🖨 Make a poster", "📣 Post on social media"]
+/** What Clue can do, shown with the first message (icons: public/assets/icons). */
+export const BENEFITS = (pet: string) => [
+  { icon: "search-found-pets", title: "Search found pets", sub: "Check reports of pets found nearby." },
+  { icon: "add-to-database", title: `Add ${pet} to our database`, sub: "Finders can match their pet to yours." },
+  { icon: "make-a-poster", title: "Make a poster", sub: "A clear, ready-to-print notice." },
+  { icon: "post-on-social-media", title: "Share on social media", sub: "Reach more people around you." },
+]
 
 export const OPTIONS: Partial<Record<FieldKey, string[]>> = {
   species: ["Dog", "Cat", "Bird", "Rabbit", "Other"],
@@ -72,14 +78,6 @@ export function whenShort(d: LostDraft) {
   if (t.date === isoDay(new Date())) return t.chip && t.chip !== "Today" ? t.chip : "today"
   if (t.date === isoDay(y)) return "yesterday"
   return t.v.split(" · ")[0]
-}
-
-/** The facts the report already has, for "I've added …" */
-function factsText(d: LostDraft) {
-  const sp = field(d, "species").v.toLowerCase()
-  return [sp, d.pet, whenShort(d).toLowerCase(), field(d, "lost").v || field(d, "city").v, field(d, "colour").v.toLowerCase(), field(d, "size").v.toLowerCase()]
-    .filter(Boolean)
-    .join(", ")
 }
 
 /* ---------- what Clue asks now ---------- */
@@ -141,10 +139,10 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   if (d.convo?.length) return d
   d.convo = []
   const said = d.transcript.trim()
-  if (said) push(d, me(said), say(`I’m sorry ${petName(d)} is missing. I’ve added what you told me to your report ↑ — ${factsText(d)}.`, "understood"))
-  else push(d, say("Hi, I’m Clue. I’ll help you find your pet."))
+  // what they said is already in the report card above — no need to repeat it here
+  push(d, say(said ? `I’m sorry ${petName(d)} is missing. Let’s get the search started.` : "Hi, I’m Clue. I’ll help you find your pet.", undefined, { hero: true }))
   if (stageOf(d, ctx) === "profile") {
-    push(d, say("A few details and I can:", undefined, { benefits: true }))
+    push(d, say("", undefined, { benefits: true }))
     proceed(d, ctx)
   } else {
     const intro = said

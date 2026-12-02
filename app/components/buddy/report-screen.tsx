@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils"
 import { DAY_PARTS, TIME_CHIPS, isoDay, type LatLng } from "@/lib/ai/engine"
 import { cap, field, freshDraft, petLabel, reportProgress, REQ_LABEL, type ConvoMsg, type FieldKey, type LostDraft } from "@/lib/ai/story"
 import { useDictation } from "@/lib/ai/speech"
-import { signInDemo } from "@/lib/guide"
 import { answer, askMore, BENEFITS, OPTIONS, petName, resume, startConversation, userSays, welcomeBack, whenShort, type Action, type Ctx } from "@/lib/report/clue"
 import { getState, uid, update, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
@@ -105,23 +104,11 @@ export function ReportScreen() {
 
   return (
     <div className="flex flex-col gap-3 pt-2 pb-4">
-      <div className="flex items-center justify-between">
-        <BackLink href="/lost-found">Lost & Found</BackLink>
-        {!s.profile && (
-          <button
-            type="button"
-            className="cursor-pointer text-[13px] font-semibold text-navy underline"
-            onClick={() => {
-              signInDemo()
-              toast("Signed in to the demo account")
-              act((x) => answer(x, ctxNow(), { type: "profile", to: "used" }, "Signed in"))
-            }}
-          >
-            Sign in
-          </button>
-        )}
+      <BackLink href="/lost-found">Lost & Found</BackLink>
+      <div>
+        <h1 className="text-h1">Report a lost pet</h1>
+        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground">Create a report and get help to find your pet faster.</p>
       </div>
-      <h1 className="text-h1">Report a lost pet</h1>
       <ReportCard d={d} open={cardOpen} setOpen={setCardOpen} />
       <ModeSwitch mode={down ? "manual" : mode} onClue={toClue} onManual={toManual} />
       {down && (
@@ -164,17 +151,19 @@ function ReportCard({ d, open, setOpen }: { d: LostDraft; open: boolean; setOpen
   const f = facts(d)
   return (
     <section className="sticky top-2 z-30 rounded-card bg-white/95 shadow-[0_8px_24px_rgb(16_40_139/0.12)] backdrop-blur-sm md:top-20">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-pointer items-center gap-3 p-3 text-left md:px-4">
-        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={44} />
+      <div className="flex items-center gap-3 p-3 md:px-4">
+        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={60} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <b className="truncate text-[15px]">Your report{d.pet ? ` · ${d.pet}` : ""}</b>
-          {f.length > 0 && <span className="truncate text-[12.5px] font-semibold">{f.join(" · ")}</span>}
-          <span className="text-[11px] text-muted-foreground">{f.length || d.lostPhoto ? "Saved automatically" : "Nothing added yet"}</span>
+          <b className="truncate text-[16px]">Your report{d.pet ? `: ${d.pet}` : ""}</b>
+          {f.length > 0 && <span className="text-[13px] leading-[17px] font-bold">{f.join(" · ")}</span>}
+          <span className="text-[11.5px] text-muted-foreground">{f.length || d.lostPhoto ? "Saved automatically" : "Nothing added yet"}</span>
         </span>
-        <span className={cn("text-lg transition-transform", open && "rotate-180")} aria-hidden>
-          ⌄
-        </span>
-      </button>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1 self-start text-[13.5px] font-bold">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+          <img src="/assets/edit.svg" alt="" width={16} height={16} />
+          {open ? "Done" : "Edit"}
+        </button>
+      </div>
       {open && (
         <div className="flex max-h-[62svh] flex-col gap-3 overflow-y-auto border-t border-line/70 p-3 md:px-4">
           <PhotoRow d={d} />
@@ -219,8 +208,10 @@ function PhotoButton({ label, onDone, primary }: { label: string; onDone: () => 
   const ref = useRef<HTMLInputElement>(null)
   return (
     <>
-      <Button size="sm" variant={primary ? "default" : "outline"} className={primary ? "w-full" : "w-fit"} onClick={() => ref.current?.click()}>
-        📷 {label}
+      <Button size={primary ? "default" : "sm"} variant={primary ? "default" : "outline"} className={primary ? "w-full" : "w-fit"} onClick={() => ref.current?.click()}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+        <img src="/assets/icons/camera.svg" alt="" width={20} height={20} className={primary ? "brightness-0 invert" : ""} />
+        {label}
       </Button>
       <input
         ref={ref}
@@ -294,50 +285,100 @@ function Conversation({ d, onEdit, onSpot }: { d: LostDraft; onEdit: () => void;
         m.from === "me" ? (
           <MyMessage key={m.id} m={m} />
         ) : (
-          <div key={m.id} className="flex flex-col gap-2">
-            {msgs[i - 1]?.from !== "clue" && (
-              <span className="flex items-center gap-1.5 text-[12px] font-bold text-pink-ink">
-                <Clue state={m.kind === "complete" ? "success" : "hello"} width={40} alt="" />
-                Clue
-              </span>
-            )}
-            <div className="flex max-w-[min(90%,520px)] flex-col gap-1.5 rounded-[20px] rounded-bl-md bg-white px-3.5 py-2.5 text-[14px] leading-[19px] text-navy shadow-soft">
-              {m.data?.benefits ? (
-                <>
-                  <b>A few details and I can:</b>
-                  <ul className="flex flex-col gap-0.5">
-                    {BENEFITS.map((b) => (
-                      <li key={b}>{b}</li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-              {m.text && (m.data?.benefits ? <p className="mt-1">{m.text}</p> : <p>{m.text}</p>)}
-              {m.kind === "complete" && (
-                <p>
-                  For a better search, you can also add:
-                  <br />· special marks (spots, scars)
-                  <br />· collar or microchip
-                  <br />· name, age, sex
-                </p>
-              )}
-              {m.kind === "understood" && (
-                <button type="button" onClick={onEdit} className="cursor-pointer self-start text-[12.5px] font-bold text-pink-ink underline">
-                  Review & edit
-                </button>
-              )}
-              {m.kind === "saved" && <span className="text-[11.5px] font-bold text-green">✓ Saved to your report</span>}
-              {m.text && (
-                <button type="button" onClick={() => toggle(m.id, m.text)} className="cursor-pointer self-start text-[11.5px] text-muted-foreground hover:text-navy">
-                  {speaking === m.id ? "■ Stop reading" : "🔊 Read aloud"}
-                </button>
-              )}
-            </div>
-            {!m.done && <Replies m={m} d={d} onSpot={onSpot} />}
-          </div>
+          <ClueMessage key={m.id} m={m} d={d} first={msgs[i - 1]?.from !== "clue"} speaking={speaking === m.id} onRead={() => toggle(m.id, m.text)} onEdit={onEdit} onSpot={onSpot} />
         )
       )}
       <div ref={end} />
+    </div>
+  )
+}
+
+function ClueMessage({ m, d, first, speaking, onRead, onEdit, onSpot }: { m: ConvoMsg; d: LostDraft; first: boolean; speaking: boolean; onRead: () => void; onEdit: () => void; onSpot: () => void }) {
+  const read = m.text && (
+    <button type="button" onClick={onRead} className="cursor-pointer self-start text-[11.5px] text-muted-foreground hover:text-navy">
+      {speaking ? "■ Stop reading" : "🔊 Read aloud"}
+    </button>
+  )
+  const bubble = (
+    <div className="flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft">
+      <p>{m.text}</p>
+      {m.kind === "complete" && (
+        <p>
+          For a better search, you can also add:
+          <br />· special marks (spots, scars)
+          <br />· collar or microchip
+          <br />· name, age, sex
+        </p>
+      )}
+      {m.kind === "understood" && (
+        <button type="button" onClick={onEdit} className="cursor-pointer self-start text-[12.5px] font-bold text-pink-ink underline">
+          Review & edit
+        </button>
+      )}
+      {m.kind === "saved" && <span className="text-[11.5px] font-bold text-green">✓ Saved to your report</span>}
+      {read}
+    </div>
+  )
+  // the first message: a big Clue next to it
+  if (m.data?.hero)
+    return (
+      <div className="flex items-end gap-2">
+        <Clue state="hello" width={118} alt="Clue" priority className="shrink-0" />
+        <div className="mb-3 max-w-[min(100%,420px)]">{bubble}</div>
+      </div>
+    )
+  // what Clue can do, then the photo question — one panel
+  if (m.data?.benefits)
+    return (
+      <div className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3.5 rounded-[24px] bg-white p-4 shadow-soft md:p-5">
+          <h2 className="text-[18px] leading-[23px] font-extrabold">Here’s what we can do together:</h2>
+          <ul className="flex flex-col gap-3">
+            {BENEFITS(d.pet || "your pet").map((b) => (
+              <li key={b.icon} className="flex items-center gap-3.5">
+                {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
+                <img src={`/assets/icons/${b.icon}.svg`} alt="" width={48} height={48} className="shrink-0" />
+                <span>
+                  <b className="block text-[15.5px]">{b.title}</b>
+                  <span className="text-[13.5px] text-muted-foreground">{b.sub}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {m.text && <p className="text-[15px] leading-[21px] font-bold">{m.text}</p>}
+          {!m.done && m.kind === "photo" && <PhotoChoice m={m} d={d} />}
+        </section>
+        <p className="flex items-start justify-center gap-2 text-center text-[13px] text-muted-foreground">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+          <img src="/assets/icons/lock.svg" alt="" width={18} height={18} className="shrink-0" />
+          Your information and photos stay private and are only used for the search.
+        </p>
+      </div>
+    )
+  return (
+    <div className="flex flex-col gap-2">
+      {first && (
+        <span className="flex items-center gap-1.5 text-[12px] font-bold text-pink-ink">
+          <Clue state={m.kind === "complete" ? "success" : "hello"} width={40} alt="" />
+          Clue
+        </span>
+      )}
+      <div className="max-w-[min(90%,520px)]">{bubble}</div>
+      {!m.done && <Replies m={m} d={d} onSpot={onSpot} />}
+    </div>
+  )
+}
+
+/** Upload a photo or describe the pet — two buttons side by side (Figma: Button / navy + white). */
+function PhotoChoice({ m, d }: { m: ConvoMsg; d: LostDraft }) {
+  const n = petName(d)
+  const describe = m.data?.fresh ? "Answer questions" : `Describe ${d.pet || "my pet"}`
+  return (
+    <div className="grid grid-cols-2 gap-2.5">
+      <PhotoButton primary label="Upload photo" onDone={() => say({ type: "photo", to: "added" }, "📷 Photo added")} />
+      <Button variant="outline" className="w-full" onClick={() => say({ type: "photo", to: "describe" }, m.data?.fresh ? "No photo — answer a few questions" : `No photo — I’ll describe ${n}`)}>
+        {describe}
+      </Button>
     </div>
   )
 }
@@ -363,16 +404,11 @@ function Replies({ m, d, onSpot }: { m: ConvoMsg; d: LostDraft; onSpot: () => vo
   const router = useRouter()
   const wrap = "flex flex-wrap gap-1.5 pl-1"
   const chip = "px-3.5 py-2 text-[13px]"
-  const n = petName(d)
   switch (m.kind) {
     case "photo":
       return (
-        <div className="flex max-w-[min(90%,520px)] flex-col gap-1.5">
-          <PhotoButton primary label="Upload a photo" onDone={() => say({ type: "photo", to: "added" }, "📷 Photo added")} />
-          <Button variant="outline" size="sm" className="w-full" onClick={() => say({ type: "photo", to: "describe" }, m.data?.fresh ? "No photo — answer a few questions" : `No photo — I’ll describe ${n}`)}>
-            {m.data?.fresh ? "No photo — answer a few questions" : `No photo — I’ll describe ${n}`}
-          </Button>
-          <span className="text-center text-[11.5px] text-muted-foreground">{m.data?.fresh ? "Or just tell me what happened." : "The photo stays private until you publish."}</span>
+        <div className="max-w-[min(90%,520px)]">
+          <PhotoChoice m={m} d={d} />
         </div>
       )
     case "profile":
