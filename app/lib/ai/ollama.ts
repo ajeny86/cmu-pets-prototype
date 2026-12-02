@@ -84,8 +84,10 @@ export async function ollamaHealth() {
 /** What the local model sees on a pet photo. Size is the adult size the animal looks like (a photo has no scale). */
 export type PhotoLook = { kind: string | null; breed: string | null; size: "Small" | "Medium" | "Large" | null; colour: string | null }
 
-const LOOK_PROMPT = `Look at the animal in the photo. Reply with JSON only:
-{"kind": "dog|cat|bird|rabbit|hamster|guinea pig|ferret|other|none", "breed": "most likely breed, or \\"mixed\\"", "size": "small|medium|large", "colour": "main coat colour"}
+const LOOK_PROMPT = `Look at the animal in the photo. Reply with JSON only, like {"kind": "dog", "breed": "Labrador Retriever", "size": "large", "colour": "black"}.
+- kind: dog, cat, bird, rabbit, hamster, guinea pig, ferret, other, or none.
+- breed: the breed's name if you can tell, otherwise "mixed".
+- colour: the main coat colour.
 Size means the adult animal: small up to about 10 kg (dachshund, chihuahua, jack russell, any house cat), medium about 10–25 kg (beagle, border collie, podengo), large over 25 kg (labrador, german shepherd).`
 
 const KIND_NAMES: Record<string, string> = { dog: "Dog", cat: "Cat", bird: "Bird", rabbit: "Rabbit", hamster: "Hamster", "guinea pig": "Guinea pig", ferret: "Ferret" }
@@ -113,7 +115,8 @@ export async function ollamaLookAt(imageBase64: string, signal?: AbortSignal): P
   const breed = str(raw.breed)
   return {
     kind: KIND_NAMES[str(raw.kind).toLowerCase()] ?? null,
-    breed: breed && !/^(mixed|unknown|none|n\/a)/i.test(breed) ? breed.replace(/\b\w/g, (c) => c.toUpperCase()) : null,
+    // never a placeholder or a hedge as a breed ("most likely breed, or mixed")
+    breed: breed && !/^(mixed|unknown|none|n\/a|domestic)|breed|likely|\bor\b|["|]/i.test(breed) ? breed.replace(/\b\w/g, (c) => c.toUpperCase()) : null,
     size: SIZES[str(raw.size).toLowerCase() as keyof typeof SIZES] ?? null,
     colour: str(raw.colour) || null,
   }
