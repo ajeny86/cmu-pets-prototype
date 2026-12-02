@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { bindReport, cap, fmtDay, fmtHM, LOST_REPORTS, ruleVerdict, type LatLng } from "@/lib/ai/engine"
+import { bindReport, fmtDay, fmtHM, LOST_REPORTS, ruleVerdict, type LatLng } from "@/lib/ai/engine"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { field, petLabel } from "@/lib/ai/story"
 import { DEFAULT_CENTER, fmtKm, kmBetween, nearestPlaces } from "@/lib/demo-data"
@@ -275,7 +275,7 @@ export function FoundCreated() {
           <PetPhoto src={rep.draft.lostPhoto} emoji={speciesEmoji(rep.draft.species)} size={56} />
           <span>
             <Badge variant="match">{v.score} points</Badge>
-            <b className="block text-sm">Could be {cap(petLabel(rep.draft))}, lost {field(rep.draft, "time").v || "recently"}</b>
+            <b className="block text-sm">Could be {petLabel(rep.draft)}, lost {field(rep.draft, "time").v || "recently"}</b>
           </span>
         </Link>
       ))}

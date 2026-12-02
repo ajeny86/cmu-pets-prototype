@@ -532,6 +532,7 @@ export function resume(draft: LostDraft, ctx: Ctx): LostDraft {
   const d = structuredClone(draft)
   d.mode = "clue"
   if (!d.convo?.length) return startConversation(d, ctx)
+  closeCards(d) // the question gets asked again below: only that one keeps its buttons
   push(d, say("Welcome back to Clue — I’ve got what you added in the form."))
   proceed(d, ctx, true)
   return touch(d)

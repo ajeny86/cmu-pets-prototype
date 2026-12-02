@@ -286,7 +286,7 @@ export function MatchStep() {
         No match to show. <Link href="/lost-found/lost/no-match" className="underline">See your report</Link>
       </AiNote>
     )
-  const n = cap(petLabel(r.draft))
+  const n = petLabel(r.draft) // mid-sentence: "Max" or "your rabbit"
   const answer = (yes: boolean) => {
     update((st) => {
       const rep = st.reports.find((x) => x.id === r.id)!
@@ -341,7 +341,7 @@ export function Reunite() {
   const r = useNeedReport()
   const center = useCenter(r?.draft ?? s.draft)
   if (!r) return null
-  const n = cap(petLabel(r.draft))
+  const n = petLabel(r.draft) // mid-sentence: "Max" or "your rabbit"
   const lost = r.draft.lostPin ?? center
   const found = r.match ? foundLL(r.match, lost) : null
   const mid: LatLng | null = found ? [(lost[0] + found[0]) / 2 + 0.001, (lost[1] + found[1]) / 2] : null
@@ -352,7 +352,7 @@ export function Reunite() {
     <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8">
       <div className="flex flex-col gap-4">
         <Clue state="success" width={130} alt="Clue is happy" className="self-center md:self-start" />
-        <PageTitle title={`${n} is marked as found`}>Great news. Here’s how to reunite safely.</PageTitle>
+        <PageTitle title={`${cap(n)} is marked as found`}>Great news. Here’s how to reunite safely.</PageTitle>
         <ol className="flex list-decimal flex-col gap-2 pl-5 text-[14px] leading-[19px]">
           <li>Message the finder in the private chat — no phone number needed.</li>
           <li>Agree on a public place to meet, or a vet nearby.</li>
@@ -389,21 +389,21 @@ export function NoMatch() {
   const [contact, setContact] = useState("")
   if (!r) return null
   const d = r.draft
-  const n = cap(petLabel(d))
+  const n = petLabel(d) // mid-sentence: "Max" or "your rabbit"
   const sp = (d.species || "pet").toLowerCase()
   const city = field(d, "city").v || "your area"
   const base = d.lostPin ?? center
   const radius = searchRadiusFor(d)
   const edge = [0, 90, 180, 270].map((deg) => atBearing(base, radius.km, deg)) // fit the whole circle in view
   const phone = field(d, "contact").v
-  const tips = [...(typeof TIPS[sp] === "string" ? [TIPS[sp] as string] : []), ...TIPS.common].map((t) => t.replace("{n}", n))
+  const tips = [...(typeof TIPS[sp] === "string" ? [TIPS[sp] as string] : []), ...TIPS.common].map((t) => t.replace("{n}’s name", d.pet ? `${d.pet}’s name` : "its name").replace("{n}", n))
   const vets = nearestPlaces(base, showAll ? 5 : 3)
-  const pins: Pin[] = [{ ll: base, kind: "lost", label: `${n} · last seen`, permanent: true }]
+  const pins: Pin[] = [{ ll: base, kind: "lost", label: `${cap(n)} · last seen`, permanent: true }]
   if (layers.includes("Lost pets")) LOST_REPORTS.forEach((l) => pins.push({ ll: atBearing(base, l.km, l.bearing), kind: "lost", label: l.desc }))
   if (layers.includes("Found pets")) FOUND_REPORTS.forEach((f) => pins.push({ ll: atBearing(base, f.km, f.bearing), kind: "found", label: `Found · ${f.desc}` }))
   if (layers.includes("Vets & shelters")) vets.forEach((v) => pins.push({ ll: v.ll, kind: v.kind, label: v.name }))
   const share = async () => {
-    const text = `LOST ${sp.toUpperCase()}: ${n}. ${field(d, "traits").v} Last seen ${[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ")} · ${field(d, "time").v}.${phone ? ` Call ${phone}.` : ""}`
+    const text = `LOST ${sp.toUpperCase()}: ${cap(n)}. ${field(d, "traits").v} Last seen ${[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ")} · ${field(d, "time").v}.${phone ? ` Call ${phone}.` : ""}`
     try {
       if (navigator.share) await navigator.share({ title: `Lost ${sp}: ${n}`, text })
       else {
@@ -436,7 +436,7 @@ export function NoMatch() {
             <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={72} />
             <span className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
               <Badge variant="lost" className="text-[11px]">Lost {sp}</Badge>
-              <b className="text-base font-extrabold text-navy">{n}</b>
+              <b className="text-base font-extrabold text-navy">{cap(n)}</b>
               {field(d, "time").v && <span>📅 {field(d, "time").v}</span>}
               <span>📍 {[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ") || "Place not set"}</span>
               {(field(d, "traits").v || d.photoLook) && <span className="line-clamp-2">✧ {field(d, "traits").v || d.photoLook}</span>}
@@ -554,7 +554,7 @@ function useSeen() {
   const center = useCenter(d)
   const base = d.lostPin ?? center
   const data = sightings(base)
-  const name = cap(petLabel(d)) // the user’s own pet — never a made-up name
+  const name = petLabel(d) // the user’s own pet — never a made-up name; mid-sentence: "Max" or "your dog"
   return { r, d, data, name, sp: (d.species || "dog").toLowerCase() }
 }
 
@@ -645,7 +645,7 @@ export function SeenMap() {
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-8">
       <div className="flex flex-col gap-3 md:sticky md:top-24">
         <BackLink href="/lost-found/lost/seen">Sighting</BackLink>
-        <PageTitle title={`${name} was last seen here`}>
+        <PageTitle title={`${cap(name)} was last seen here`}>
           {data.mins} min ago · {names[2] ? `near ${names[2]}` : "near the last sighting"}. Nobody took {name} in, so they’re most likely still close by.
         </PageTitle>
         <BuddyMap className="h-[300px] md:h-[440px]" center={last} zoom={15} pins={pins} circle={{ center: last, radius: data.radius }} path={[data.base, ...data.pts]} fit={[data.base, ...data.pts]} />
