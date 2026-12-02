@@ -237,7 +237,7 @@ function ReportCard({
 }) {
   const f = facts(d)
   return (
-    <section className="border-b border-line backdrop-blur-xl">
+    <section className="border-b border-line bg-tint/90 backdrop-blur-xl">
       <div className="flex items-center gap-3 py-3">
         <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={60} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -417,38 +417,56 @@ export function ModeSwitch({
 const NEEDED: FieldKey[] = ["species", "city", "lost", "time", "size", "colour"]
 
 function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
-  const router = useRouter()
-  const p = reportProgress(d)
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-section">Needed to start the search</h2>
       <ReportFields d={d} keys={NEEDED} />
-      <h2 className="mt-1 text-section">Photo and more details</h2>
+      {/* right under the required fields — not after all the optional ones */}
+      <NextStep d={d} />
+      <h2 className="mt-4 text-section">Photo and more details</h2>
+      <p className="-mt-2 text-[13px] text-muted-foreground">Optional — they help people recognise your pet.</p>
       <PhotoRow d={d} />
       <ReportFields
         d={d}
         keys={d.fields.map((f) => f.k).filter((k) => !NEEDED.includes(k))}
       />
-      {p.ready ? (
-        d.search?.ranAt && !searchOutdated(d) ? (
-          <Button onClick={() => router.push(searchHome(d)!)}>Back to my search</Button>
-        ) : (
-          <>
-            {searchOutdated(d) && (
-              <p className="text-[13px] text-navy">Your report has been updated. You can check for potential matches using the updated information.</p>
-            )}
-            <Button variant="green" onClick={() => startSearch(router)}>{searchOutdated(d) ? "Check for matches again" : "Search for my pet"}</Button>
-          </>
-        )
-      ) : (
-        <p className="text-[13px] text-muted-foreground">
-          Still needed:{" "}
-          {p.missing.map((k) => REQ_LABEL[k].toLowerCase()).join(", ")}
-        </p>
-      )}
+      {reportProgress(d).ready && <NextStep d={d} quiet />}
       <Button variant="outline" className="self-center" onClick={onClue}>
         ✧ Continue with Clue
       </Button>
+    </div>
+  )
+}
+
+/** What happens next: "all set — search", or what's still needed. `quiet`: just the button (end of the form). */
+function NextStep({ d, quiet }: { d: LostDraft; quiet?: boolean }) {
+  const router = useRouter()
+  const p = reportProgress(d)
+  if (!p.ready)
+    return (
+      <p className="text-[13.5px] text-muted-foreground">
+        Still needed:{" "}
+        <b className="text-magenta">{p.missing.map((k) => REQ_LABEL[k].toLowerCase()).join(", ")}</b>
+      </p>
+    )
+  const outdated = searchOutdated(d)
+  return (
+    <div className="flex flex-col gap-2">
+      {!quiet && (
+        <p className="flex items-center gap-2 text-[14px] font-bold text-teal">
+          <span className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold" aria-hidden>
+            ✓
+          </span>
+          {outdated ? "Your report has been updated." : "All required fields are filled."}
+        </p>
+      )}
+      {d.search?.ranAt && !outdated ? (
+        <Button onClick={() => router.push(searchHome(d)!)}>Back to my search</Button>
+      ) : (
+        <Button variant="green" onClick={() => startSearch(router)}>
+          {outdated ? "Check for matches again" : "Search for my pet"}
+        </Button>
+      )}
     </div>
   )
 }
