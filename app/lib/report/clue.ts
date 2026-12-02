@@ -7,7 +7,17 @@
    → "ready to search", with optional details for a better search. */
 
 import { isoDay, type FieldKey } from "@/lib/ai/engine"
-import { cap, field, reportProgress, setField, setTimeChip, setTimeDate, type ConvoMsg, type LostDraft, type ReqKey } from "@/lib/ai/story"
+import {
+  cap,
+  field,
+  reportProgress,
+  setField,
+  setTimeChip,
+  setTimeDate,
+  type ConvoMsg,
+  type LostDraft,
+  type ReqKey,
+} from "@/lib/ai/story"
 import { toColour } from "@/lib/lost-pets/query"
 import { uid } from "@/lib/store"
 import { understandMessage } from "@/lib/report/understand"
@@ -19,24 +29,30 @@ export type Ctx = {
   profileSpecies?: string | null
 }
 
-/** Offer the saved pet's profile only when what the user said fits that pet — "my cat" is never about the dog Max. */
-function profileFits(d: LostDraft, ctx: Ctx) {
-  if (!ctx.signedIn || !ctx.profilePet) return false
-  const sp = field(d, "species").v.toLowerCase()
-  const nm = (d.pet || "").toLowerCase()
-  if (sp && ctx.profileSpecies && sp !== ctx.profileSpecies.toLowerCase()) return false
-  if (nm && nm !== ctx.profilePet.toLowerCase()) return false
-  return true
-}
-
 export type Stage = "profile" | "photo" | ReqKey | "precision" | "complete"
 
 /** What Clue can do, shown with the first message (icons: public/assets/icons). */
 export const BENEFITS = (pet: string) => [
-  { icon: "search-found-pets", title: "Search found pets", sub: "Check reports of pets found nearby." },
-  { icon: "add-to-database", title: `Add ${pet} to our database`, sub: "Finders can match their pet to yours." },
-  { icon: "make-a-poster", title: "Make a poster", sub: "A clear, ready-to-print notice." },
-  { icon: "post-on-social-media", title: "Share on social media", sub: "Reach more people around you." },
+  {
+    icon: "search-found-pets",
+    title: "Search found pets",
+    sub: "Check reports of pets found nearby.",
+  },
+  {
+    icon: "add-to-database",
+    title: `Add ${pet} to our database`,
+    sub: "Finders can match their pet to yours.",
+  },
+  {
+    icon: "make-a-poster",
+    title: "Make a poster",
+    sub: "A clear, ready-to-print notice.",
+  },
+  {
+    icon: "post-on-social-media",
+    title: "Share on social media",
+    sub: "Reach more people around you.",
+  },
 ]
 
 export const OPTIONS: Partial<Record<FieldKey, string[]>> = {
@@ -48,24 +64,54 @@ export const OPTIONS: Partial<Record<FieldKey, string[]>> = {
 }
 
 /** Which report field answers a stage's question. */
-export const FIELD_OF: Partial<Record<Stage, FieldKey>> = { species: "species", location: "lost", precision: "lost", time: "time", size: "size", colour: "colour" }
+export const FIELD_OF: Partial<Record<Stage, FieldKey>> = {
+  species: "species",
+  location: "lost",
+  precision: "lost",
+  time: "time",
+  size: "size",
+  colour: "colour",
+}
 
 /* ---------- small helpers ---------- */
 
-const say = (text: string, kind?: ConvoMsg["kind"], data?: ConvoMsg["data"]): ConvoMsg => ({ id: uid(), from: "clue", text, kind, data })
-const me = (text: string, voice?: number): ConvoMsg => ({ id: uid(), from: "me", text, ...(voice ? { voice } : {}) })
-const push = (d: LostDraft, ...m: ConvoMsg[]) => void (d.convo = [...(d.convo ?? []), ...m])
+const say = (
+  text: string,
+  kind?: ConvoMsg["kind"],
+  data?: ConvoMsg["data"]
+): ConvoMsg => ({ id: uid(), from: "clue", text, kind, data })
+const me = (text: string, voice?: number): ConvoMsg => ({
+  id: uid(),
+  from: "me",
+  text,
+  ...(voice ? { voice } : {}),
+})
+const push = (d: LostDraft, ...m: ConvoMsg[]) =>
+  void (d.convo = [...(d.convo ?? []), ...m])
 const has = (d: LostDraft, step: string) => !!d.steps?.includes(step)
-const addStep = (d: LostDraft, step: string) => void (d.steps = [...new Set([...(d.steps ?? []), step])])
+const addStep = (d: LostDraft, step: string) =>
+  void (d.steps = [...new Set([...(d.steps ?? []), step])])
 /** Answering anything closes the earlier messages' buttons. */
 const closeCards = (d: LostDraft) =>
-  void (d.convo = (d.convo ?? []).map((m) => ((m.kind || m.data?.signIn) && !m.done && m.kind !== "saved" ? { ...m, done: true } : m)))
+  void (d.convo = (d.convo ?? []).map((m) =>
+    (m.kind || m.data?.signIn) && !m.done && m.kind !== "saved"
+      ? { ...m, done: true }
+      : m
+  ))
 const touch = (d: LostDraft) => ((d.updatedAt = Date.now()), d)
 
-export const petName = (d: LostDraft) => d.pet || (d.species ? `your ${d.species}` : "your pet")
-const possessive = (d: LostDraft) => (d.pet ? `${d.pet}’s` : d.species ? `your ${d.species}’s` : "your pet’s")
-const pronoun = (d: LostDraft) => (field(d, "sex").v === "Male" ? "his" : field(d, "sex").v === "Female" ? "her" : "its")
-const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`)
+export const petName = (d: LostDraft) =>
+  d.pet || (d.species ? `your ${d.species}` : "your pet")
+const possessive = (d: LostDraft) =>
+  d.pet ? `${d.pet}’s` : d.species ? `your ${d.species}’s` : "your pet’s"
+const pronoun = (d: LostDraft) =>
+  field(d, "sex").v === "Male"
+    ? "his"
+    : field(d, "sex").v === "Female"
+      ? "her"
+      : "its"
+const andList = (xs: string[]) =>
+  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`
 
 /** "Max’s colour and size", "where and when Max went missing and Max’s size"… */
 function missingText(d: LostDraft) {
@@ -73,7 +119,8 @@ function missingText(d: LostDraft) {
   const visual = m.filter((k) => k === "colour" || k === "size")
   const parts: string[] = []
   if (m.includes("species")) parts.push("the animal")
-  const where = m.includes("location"), when = m.includes("time")
+  const where = m.includes("location"),
+    when = m.includes("time")
   if (where && when) parts.push(`where and when ${petName(d)} went missing`)
   else if (where) parts.push(`where ${petName(d)} went missing`)
   else if (when) parts.push(`when ${petName(d)} went missing`)
@@ -87,21 +134,28 @@ export function whenShort(d: LostDraft) {
   if (!t.v) return ""
   const y = new Date()
   y.setDate(y.getDate() - 1)
-  if (t.date === isoDay(new Date())) return t.chip && t.chip !== "Today" ? t.chip : "today"
+  if (t.date === isoDay(new Date()))
+    return t.chip && t.chip !== "Today" ? t.chip : "today"
   if (t.date === isoDay(y)) return "yesterday"
   return t.v.split(" · ")[0]
 }
 
 /* ---------- what Clue asks now ---------- */
 
-export function stageOf(d: LostDraft, ctx: Ctx): Stage {
-  if (profileFits(d, ctx) && !d.fromProfile && !has(d, "profile")) return "profile"
+export function stageOf(d: LostDraft): Stage {
   if (!d.lostPhoto && !d.photoChoice) return "photo"
   const { missing } = reportProgress(d)
-  for (const k of ["species", "location", "time", "size", "colour"] as ReqKey[]) {
+  for (const k of [
+    "species",
+    "location",
+    "time",
+    "size",
+    "colour",
+  ] as ReqKey[]) {
     if (missing.includes(k)) return k
     // once there's a place, offer the exact spot — optional, asked once
-    if (k === "location" && !has(d, "precision") && !d.lostPin) return "precision"
+    if (k === "location" && !has(d, "precision") && !d.lostPin)
+      return "precision"
   }
   return "complete"
 }
@@ -110,37 +164,61 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
   const n = petName(d)
   switch (stage) {
     case "profile":
-      return say(`Is this about ${ctx.profilePet}? I can take the details and the photo from ${ctx.profilePet}’s profile.`, "profile")
+      return say(
+        `Is this about ${ctx.profilePet}? I can take the details and the photo from ${ctx.profilePet}’s profile.`,
+        "profile"
+      )
     case "photo":
-      return say(`To start, I need ${missingText(d)} — the easiest way is a photo.`, "photo")
+      return say(
+        `To start, I need ${missingText(d)} — the easiest way is a photo.`,
+        "photo"
+      )
     case "species":
       return say("What kind of animal is it?", "chips", { k: "species" })
     case "location":
-      return say(`Where did ${n} go missing? Roughly is fine.`, "location", { mode: "ask" })
+      return say(`Where did ${n} go missing? Roughly is fine.`, "location", {
+        mode: "ask",
+      })
     case "precision": {
-      const place = [field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ")
-      return say(`I’ve noted ${place}. Want to mark the exact spot? Approximate is fine.`, "location", { mode: "precision", place })
+      const place = [field(d, "lost").v, field(d, "city").v]
+        .filter(Boolean)
+        .join(", ")
+      return say(
+        `I’ve noted ${place}. Want to mark the exact spot? Approximate is fine.`,
+        "location",
+        { mode: "precision", place }
+      )
     }
     case "time":
       return say(`When did ${n} go missing? Roughly is fine.`, "date")
     case "size":
       return say(`How big is ${n}?`, "chips", { k: "size" })
     case "colour":
-      return say(`And ${d.pet ? pronoun(d) : `${n}’s`} colour? Describe it any way you like — mixed colours and spots are fine.`, "chips", { k: "colour", hint: "or say it: “grey-brown with white spots”" })
+      return say(
+        `And ${d.pet ? pronoun(d) : `${n}’s`} colour? Describe it any way you like — mixed colours and spots are fine.`,
+        "chips",
+        { k: "colour", hint: "or say it: “grey-brown with white spots”" }
+      )
     default:
-      return say(`${cap(possessive(d))} report is ready — I can start searching now.`, "complete")
+      return say(
+        `${cap(possessive(d))} report is ready — I can start searching now.`,
+        "complete"
+      )
   }
 }
 
 /** Ask the next thing — unless it's already the open question. `again` re-asks after other details came in. */
 function proceed(d: LostDraft, ctx: Ctx, again = false) {
-  const stage = stageOf(d, ctx)
-  const last = [...(d.convo ?? [])].reverse().find((m) => m.from === "clue" && m.kind !== "saved")
+  const stage = stageOf(d)
+  const last = [...(d.convo ?? [])]
+    .reverse()
+    .find((m) => m.from === "clue" && m.kind !== "saved")
   if (last && !last.done && last.data?.stage === stage && !again) return
   if (stage === "complete" && last?.kind === "complete" && !last.done) return
   const q = question(d, stage, ctx)
   q.data = { ...q.data, stage }
-  if (again && !["complete", "photo", "profile"].includes(stage)) q.text = `Now, back to my question. ${q.text}`
+  if (again && !["complete", "photo", "profile"].includes(stage))
+    q.text = `Now, back to my question. ${q.text}`
   push(d, q)
 }
 
@@ -157,38 +235,57 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   const said = d.transcript.trim()
   // what they said is already in the report card above — no need to repeat it here
   // a guest may already have an account: remind them first, so they don't type everything twice
-  const hello = said ? `I’m sorry ${petName(d)} is missing.` : "Hi, I’m Clue. I’ll help you find your pet."
+  const hello = said
+    ? `I’m sorry ${petName(d)} is missing.`
+    : "Hi, I’m Clue. I’ll help you find your pet."
   const signIn = ctx.signedIn
     ? " Let’s get the search started."
     : ` If you already have a buddy account, sign in — I’ll fill in the report from your pet’s profile. If not, let’s continue.`
   push(d, say(hello + signIn, undefined, { hero: true, signIn: !ctx.signedIn }))
-  if (stageOf(d, ctx) === "profile") {
-    push(d, say("", undefined, { benefits: true }))
-    proceed(d, ctx)
-  } else {
+  {
     const intro = said
       ? `To start, I need ${missingText(d) || `a photo of ${petName(d)}`} — the easiest way is a photo.`
       : "To start, I need 5 things: the animal, where and when it went missing, its colour and size. A photo gives me most of it."
-    push(d, say(intro, "photo", { benefits: true, stage: "photo", fresh: !said }))
+    push(
+      d,
+      say(intro, "photo", { benefits: true, stage: "photo", fresh: !said })
+    )
   }
   return touch(d)
 }
 
 /* ---------- the user writes or speaks (§8, §10) ---------- */
 
-const label = (d: LostDraft, k: FieldKey) => (k === "lost" ? "where" : k === "time" ? "when" : field(d, k).label.toLowerCase())
+const label = (d: LostDraft, k: FieldKey) =>
+  k === "lost"
+    ? "where"
+    : k === "time"
+      ? "when"
+      : field(d, k).label.toLowerCase()
 
-export function userSays(draft: LostDraft, ctx: Ctx, text: string, voice?: number): LostDraft {
+export function userSays(
+  draft: LostDraft,
+  ctx: Ctx,
+  text: string,
+  voice?: number
+): LostDraft {
   const d = structuredClone(draft)
   closeCards(d)
   push(d, me(text, voice))
 
   if (d.pending) {
-    if (/^\s*(yes|yeah|ok|sure|update|да|ага|обнови|sim)/i.test(text)) return resolve(d, ctx, true)
-    if (/^\s*(no|keep|нет|оставь|n[ãa]o)/i.test(text)) return resolve(d, ctx, false)
+    if (/^\s*(yes|yeah|ok|sure|update|да|ага|обнови|sim)/i.test(text))
+      return resolve(d, ctx, true)
+    if (/^\s*(no|keep|нет|оставь|n[ãa]o)/i.test(text))
+      return resolve(d, ctx, false)
   }
-  const stage = stageOf(d, ctx)
-  if (/^\s*(that'?s all|that is all|nothing else|no more|done|всё|все(?=$|[\s.!,])|больше ничего|это всё|é tudo|nada mais)/i.test(text) && stage === "complete") {
+  const stage = stageOf(d)
+  if (
+    /^\s*(that'?s all|that is all|nothing else|no more|done|всё|все(?=$|[\s.!,])|больше ничего|это всё|é tudo|nada mais)/i.test(
+      text
+    ) &&
+    stage === "complete"
+  ) {
     proceed(d, ctx, true)
     return touch(d)
   }
@@ -199,18 +296,53 @@ export function userSays(draft: LostDraft, ctx: Ctx, text: string, voice?: numbe
   // typing instead of the buttons: carry on without the profile / describe instead of a photo
   if (stage === "profile") addStep(next, "profile")
   if (stage === "photo" && r.saved.length) next.photoChoice = "describe"
-  if (stage === "precision" && r.saved.some((k) => k === "lost" || k === "city")) addStep(next, "precision")
+  if (
+    stage === "precision" &&
+    r.saved.some((k) => k === "lost" || k === "city")
+  )
+    addStep(next, "precision")
 
   if (r.conflict) {
     const k = r.conflict.k
     next.pending = r.conflict
-    push(next, say(`You said ${r.conflict.from} before — update ${label(next, k)} to ${r.conflict.to}?`, "confirm", { ...r.conflict }))
+    push(
+      next,
+      say(
+        `You said ${r.conflict.from} before — update ${label(next, k)} to ${r.conflict.to}?`,
+        "confirm",
+        { ...r.conflict }
+      )
+    )
     return touch(next)
   }
-  if (r.unsure) push(next, say("That’s okay — I’ve noted it as not sure. You can change it any time."))
-  else if (r.saved.length) push(next, say(`Got it — ${r.saved.map((k) => `${label(next, k)}: ${field(next, k).v}`).join(" · ")}.`, "saved", { count: r.saved.length }))
-  else push(next, say("I didn’t catch a detail in that — could you say it another way? The buttons work too."))
-  proceed(next, ctx, r.saved.some((k) => k !== asked) && !!asked && !r.saved.includes(asked))
+  if (r.unsure)
+    push(
+      next,
+      say(
+        "That’s okay — I’ve noted it as not sure. You can change it any time."
+      )
+    )
+  else if (r.saved.length)
+    push(
+      next,
+      say(
+        `Got it — ${r.saved.map((k) => `${label(next, k)}: ${field(next, k).v}`).join(" · ")}.`,
+        "saved",
+        { count: r.saved.length }
+      )
+    )
+  else
+    push(
+      next,
+      say(
+        "I didn’t catch a detail in that — could you say it another way? The buttons work too."
+      )
+    )
+  proceed(
+    next,
+    ctx,
+    r.saved.some((k) => k !== asked) && !!asked && !r.saved.includes(asked)
+  )
   return touch(next)
 }
 
@@ -218,7 +350,15 @@ function resolve(d: LostDraft, ctx: Ctx, accept: boolean): LostDraft {
   const p = d.pending!
   d.pending = null
   if (accept) {
-    if (p.k === "time") Object.assign(field(d, "time"), { v: p.to, s: "ok", chip: null, date: null, part: null, exact: null })
+    if (p.k === "time")
+      Object.assign(field(d, "time"), {
+        v: p.to,
+        s: "ok",
+        chip: null,
+        date: null,
+        part: null,
+        exact: null,
+      })
     else Object.assign(d, setField(d, p.k, p.to))
     push(d, say(`Updated — ${label(d, p.k)}: ${p.to}.`, "saved", { count: 1 }))
   } else push(d, say(`Okay, I’ll keep ${p.from}.`))
@@ -237,14 +377,27 @@ export type Action =
   | { type: "confirm"; accept: boolean }
   | { type: "welcome"; to: "continue" }
 
-export function answer(draft: LostDraft, ctx: Ctx, action: Action, text: string): LostDraft {
+export function answer(
+  draft: LostDraft,
+  ctx: Ctx,
+  action: Action,
+  text: string
+): LostDraft {
   let d = structuredClone(draft)
   closeCards(d)
   push(d, me(text))
   switch (action.type) {
     case "profile":
       addStep(d, "profile")
-      if (action.to === "used") push(d, say(`I’ve added ${possessive(d)} details and photo from the profile.`, "saved", { count: 1 }))
+      if (action.to === "used")
+        push(
+          d,
+          say(
+            `I’ve added ${possessive(d)} details and photo from the profile.`,
+            "saved",
+            { count: 1 }
+          )
+        )
       break
     case "photo":
       if (action.to === "added") {
@@ -252,17 +405,36 @@ export function answer(draft: LostDraft, ctx: Ctx, action: Action, text: string)
         const seen: string[] = []
         if (d.photoKind) seen.push(d.photoKind.toLowerCase())
         const c = toColour(d.photoColour)
-        if (c && !field(d, "colour").v) Object.assign(field(d, "colour"), { v: cap(c), s: "check", fromPhoto: true })
+        if (c && !field(d, "colour").v)
+          Object.assign(field(d, "colour"), {
+            v: cap(c),
+            s: "check",
+            fromPhoto: true,
+          })
         if (c) seen.push(c)
-        if (d.photoBreed && !field(d, "breed").v) Object.assign(field(d, "breed"), { v: d.photoBreed, s: "check", fromPhoto: true })
-        push(d, say(seen.length ? `I can see ${andList(seen)}${d.photoBreed ? ` — looks like a ${d.photoBreed}` : ""} ✧ please check.` : "Thanks — I couldn’t read much from this photo, so a few quick questions."))
+        if (d.photoBreed && !field(d, "breed").v)
+          Object.assign(field(d, "breed"), {
+            v: d.photoBreed,
+            s: "check",
+            fromPhoto: true,
+          })
+        push(
+          d,
+          say(
+            seen.length
+              ? `I can see ${andList(seen)}${d.photoBreed ? ` — looks like a ${d.photoBreed}` : ""} ✧ please check.`
+              : "Thanks — I couldn’t read much from this photo, so a few quick questions."
+          )
+        )
       } else d.photoChoice = "describe"
       break
     case "chip":
       d = setField(d, action.k, action.value)
       break
     case "date":
-      d = action.chip ? setTimeChip(d, action.chip) : setTimeDate(d, action.date!, action.part ?? null)
+      d = action.chip
+        ? setTimeChip(d, action.chip)
+        : setTimeDate(d, action.date!, action.part ?? null)
       break
     case "location":
       addStep(d, "precision")
@@ -283,8 +455,19 @@ export function askMore(draft: LostDraft, text: string): LostDraft {
   const d = structuredClone(draft)
   closeCards(d)
   push(d, me(text))
-  const empty = (["traits", "collar", "chip", "breed", "name", "age", "sex"] as FieldKey[]).filter((k) => !field(d, k).v).map((k) => field(d, k).label.toLowerCase())
-  push(d, say(empty.length ? `Tell me anything that helps people recognise ${petName(d)}: ${empty.join(", ")}. Say “that’s all” when you’re done.` : `Tell me anything else you remember about ${petName(d)}.`))
+  const empty = (
+    ["traits", "collar", "chip", "breed", "name", "age", "sex"] as FieldKey[]
+  )
+    .filter((k) => !field(d, k).v)
+    .map((k) => field(d, k).label.toLowerCase())
+  push(
+    d,
+    say(
+      empty.length
+        ? `Tell me anything that helps people recognise ${petName(d)}: ${empty.join(", ")}. Say “that’s all” when you’re done.`
+        : `Tell me anything else you remember about ${petName(d)}.`
+    )
+  )
   return touch(d)
 }
 
@@ -303,6 +486,9 @@ export function welcomeBack(draft: LostDraft): LostDraft {
   const d = structuredClone(draft)
   closeCards(d)
   d.convo = (d.convo ?? []).filter((m) => m.kind !== "welcome") // never pile up
-  push(d, say(`Welcome back! Let’s continue with ${possessive(d)} report.`, "welcome"))
+  push(
+    d,
+    say(`Welcome back! Let’s continue with ${possessive(d)} report.`, "welcome")
+  )
   return d
 }

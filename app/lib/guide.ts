@@ -59,8 +59,8 @@ export const INTENT_PATH: Record<NonNullable<Intent>, string> = {
 /** Starts a lost report from a message (and the member's saved pet, if signed in). */
 export function startLostReport(message: string) {
   update((s) => {
-    let d = parseInto(freshDraft(), message).draft
-    if (s.profile && s.pets[0]) d = applyProfile(d, s.pets[0], s.profile.phone, s.profile.email).draft
+    const d = parseInto(freshDraft(), message).draft
+    // never fill in a saved profile on its own: it may be another pet (only when the user chooses to sign in)
     s.draft = d
     s.pending = null
   })
