@@ -17,8 +17,9 @@ type Item = { id: string; at: number; href: string; title: string; meta: string;
 export function RecentActivity() {
   const s = useBuddy()
   const [deleting, setDeleting] = useState<string | null>(null)
-  const mine: Item[] = [
-    ...s.reports.map((r) => ({
+  // the owner's lost reports, newest first
+  const mine: Item[] = s.reports
+    .map((r) => ({
       id: r.id,
       at: r.createdAt,
       href: SEARCH.workspace,
@@ -28,8 +29,11 @@ export function RecentActivity() {
       photo: r.draft.lostPhoto,
       emoji: speciesEmoji(r.draft.species),
       pick: () => openSearch(r.id),
-    })),
-    ...s.foundReports.map((r) => ({
+    }))
+    .sort((a, b) => b.at - a.at)
+  // animals the person reported as found or spotted: their own group
+  const found: Item[] = s.foundReports
+    .map((r) => ({
       id: r.id,
       at: r.createdAt,
       href: "/lost-found/found/share",
@@ -41,8 +45,9 @@ export function RecentActivity() {
         update((st) => {
           st.currentFound = r.id
         }),
-    })),
-  ].sort((a, b) => b.at - a.at)
+    }))
+    .sort((a, b) => b.at - a.at)
+  const [more, setMore] = useState(false)
 
   // potential matches of every lost report: one row per animal, newest first
   const seen = new Set<string>()
@@ -72,20 +77,38 @@ export function RecentActivity() {
       },
     }))
 
-  if (!mine.length && !matches.length) return null
+  if (!mine.length && !matches.length && !found.length) return null
   return (
     <section className="mt-8 flex flex-col gap-4">
       <SectionTitle action={<Link href="/pets" className="text-[13px] font-semibold text-muted-foreground hover:underline">See all →</Link>}>
         Reports
       </SectionTitle>
-      <Fold title="Your reports" count={mine.length}>
-        {mine.map((i) => (
-          <Row key={i.id} i={i} onDelete={i.lost ? () => setDeleting(i.id) : undefined} />
-        ))}
-      </Fold>
+      {/* the newest lost report is always visible; any others fold under it */}
+      {mine.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          <b className="text-[15.5px] font-extrabold text-navy">Your reports</b>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+            {(more ? mine : mine.slice(0, 1)).map((i) => (
+              <Row key={i.id} i={i} onDelete={() => setDeleting(i.id)} />
+            ))}
+          </div>
+          {mine.length > 1 && (
+            <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="cursor-pointer self-start text-[13px] font-bold text-navy hover:underline">
+              {more ? "Show less ▴" : `${mine.length - 1} more ▾`}
+            </button>
+          )}
+        </div>
+      )}
       {matches.length > 0 && (
         <Fold title="Found · potential matches" count={matches.length} note={matches.some((m) => m.fresh) ? `${matches.filter((m) => m.fresh).length} new` : undefined}>
           {matches.map((i) => (
+            <Row key={i.id} i={i} />
+          ))}
+        </Fold>
+      )}
+      {found.length > 0 && (
+        <Fold title="Animals you found or spotted" count={found.length}>
+          {found.map((i) => (
             <Row key={i.id} i={i} />
           ))}
         </Fold>
