@@ -313,7 +313,7 @@ function ClueMessage({ m, d, first, speaking, onRead, onEdit, onSpot }: { m: Con
   )
   const bubble = (
     <div className="flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft">
-      <p>{m.text}</p>
+      <p>{m.data?.signIn && !getState().profile ? <SignInLink text={m.text} /> : m.text}</p>
       {m.kind === "complete" && (
         <p>
           For a better search, you can also add:
@@ -336,22 +336,7 @@ function ClueMessage({ m, d, first, speaking, onRead, onEdit, onSpot }: { m: Con
     return (
       <div className="flex items-end gap-2">
         <Clue state="hello" width={118} alt="Clue" priority className="shrink-0" />
-        <div className="mb-3 flex max-w-[min(100%,420px)] flex-col gap-2">
-          {bubble}
-          {!!m.data?.signIn && !m.done && !getState().profile && (
-            <Button
-              variant="outline"
-              className="self-start"
-              onClick={() => {
-                signInDemo()
-                toast("Signed in — the report is filled in from your profile")
-                say({ type: "profile", to: "used" }, "Signed in")
-              }}
-            >
-              Sign in
-            </Button>
-          )}
-        </div>
+        <div className="mb-3 max-w-[min(100%,420px)]">{bubble}</div>
       </div>
     )
   // what Clue can do, then the photo question — one panel
@@ -393,6 +378,29 @@ function ClueMessage({ m, d, first, speaking, onRead, onEdit, onSpot }: { m: Con
       <div className="max-w-[min(90%,520px)]">{bubble}</div>
       {!m.done && <Replies m={m} d={d} onSpot={onSpot} />}
     </div>
+  )
+}
+
+/** "…sign in…" in Clue's first message is a link: signing in fills the report from the pet's profile. */
+function SignInLink({ text }: { text: string }) {
+  const i = text.indexOf("sign in")
+  if (i < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, i)}
+      <button
+        type="button"
+        className="cursor-pointer font-bold text-pink-ink underline underline-offset-2"
+        onClick={() => {
+          signInDemo()
+          toast("Signed in — the report is filled in from your profile")
+          say({ type: "profile", to: "used" }, "Signed in")
+        }}
+      >
+        sign in
+      </button>
+      {text.slice(i + 7)}
+    </>
   )
 }
 
