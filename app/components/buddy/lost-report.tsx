@@ -132,7 +132,7 @@ function Status({ f, d }: { f: Field; d: LostDraft }) {
 
 function Row({ f, d, children }: { f: Field; d: LostDraft; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 border-b border-line/70 py-2.5 last:border-0 md:grid-cols-[140px_minmax(0,1fr)_16px]">
+    <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 py-2 md:grid-cols-[140px_minmax(0,1fr)_16px]">
       <span className="pt-2.5 text-[12.5px] font-bold text-navy-muted">
         {f.label}
         {isReq(d, f.k) && <i className="text-magenta not-italic">*</i>}
@@ -283,7 +283,7 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
 export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
   const show = keys ? d.fields.filter((f) => keys.includes(f.k)) : d.fields
   return (
-    <div className="border-b border-line">
+    <div>
       <datalist id="buddy-cities">{CITIES.map((c) => <option key={c} value={c} />)}</datalist>
       <datalist id="buddy-places">{PLACES.map((c) => <option key={c} value={c} />)}</datalist>
       {show.map((f) =>
