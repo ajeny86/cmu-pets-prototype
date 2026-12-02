@@ -4,7 +4,6 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 
 import { cn } from "@/lib/utils"
-import { isMember, useBuddy } from "@/lib/store"
 import {
   HomeIcon,
   PawIcon,
@@ -30,36 +29,38 @@ type TabBarProps = React.ComponentProps<"nav"> & {
 /** Tab bar (Figma: "5 tabs + pink FAB"). White bar with a notch for the raised pink button. */
 export function TabBar({ member: memberProp, inline = false, className, ...props }: TabBarProps) {
   const pathname = usePathname()
-  const s = useBuddy()
-  const member = memberProp ?? isMember(s)
+  // four flat tabs for everyone: "Create account" lives in the header now (spec: Bottom Navigation)
+  const member = memberProp ?? true
   const items = member ? tabs : [tabs[0], tabs[1], null, tabs[2], tabs[3]]
 
   return (
     <nav
       aria-label="Main"
       className={cn(
-        "z-20 h-[calc(92px+env(safe-area-inset-bottom))] w-full max-w-[393px]",
+        // full width on any phone or small tablet; the notched guest bar keeps the Figma 393 px
+        "z-20 h-[calc(92px+env(safe-area-inset-bottom))] w-full",
+        !member && "max-w-[393px]",
         inline ? "relative" : "fixed bottom-0 left-1/2 -translate-x-1/2",
         className
       )}
       {...props}
     >
-      <svg
-        className="absolute inset-x-0 top-0 h-[92px] w-full drop-shadow-[0_-3px_10px_rgb(16_40_139/0.07)]"
-        viewBox="0 0 393 92"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          fill="#fff"
-          d={
-            member
-              ? "M0 20 Q0 6 14 6 H379 Q393 6 393 20 V92 H0 Z"
-              : "M0 20 Q0 6 14 6 H148 C165 6 167 34 196.5 34 C226 34 228 6 245 6 H379 Q393 6 393 20 V92 H0 Z"
-          }
-        />
-      </svg>
-      <div className="absolute inset-x-0 top-[91px] bottom-0 bg-white" />
+      {member ? (
+        // a white sheet with rounded top corners: stays round at any width (an SVG would stretch them)
+        <div className="absolute inset-x-0 top-1.5 bottom-0 rounded-t-[14px] bg-white shadow-[0_-3px_10px_rgb(16_40_139/0.07)]" />
+      ) : (
+        <>
+          <svg
+            className="absolute inset-x-0 top-0 h-[92px] w-full drop-shadow-[0_-3px_10px_rgb(16_40_139/0.07)]"
+            viewBox="0 0 393 92"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path fill="#fff" d="M0 20 Q0 6 14 6 H148 C165 6 167 34 196.5 34 C226 34 228 6 245 6 H379 Q393 6 393 20 V92 H0 Z" />
+          </svg>
+          <div className="absolute inset-x-0 top-[91px] bottom-0 bg-white" />
+        </>
+      )}
 
       {!member && (
         <Link
@@ -73,7 +74,7 @@ export function TabBar({ member: memberProp, inline = false, className, ...props
 
       <div
         className={cn(
-          "absolute inset-x-2.5 top-4 z-10 grid text-center",
+          "absolute inset-x-2.5 top-4 z-10 mx-auto grid max-w-[480px] text-center", // tabs stay together on wider screens
           member ? "grid-cols-4" : "grid-cols-5"
         )}
       >

@@ -1,6 +1,24 @@
 // Types for ./engine.js (the logic ported from the single-file prototype).
 
-export type FieldKey = "species" | "name" | "traits" | "city" | "lost" | "time" | "chip" | "home" | "contact"
+export type FieldKey =
+  | "species"
+  | "name"
+  | "traits"
+  | "city"
+  | "lost"
+  | "time"
+  | "chip"
+  | "home"
+  | "contact"
+  // added for the AI-assisted report (spec §6); the engine leaves them alone
+  | "breed"
+  | "size"
+  | "colour"
+  | "coat"
+  | "sex"
+  | "age"
+  | "collar"
+  | "email"
 export type FieldStatus = "missing" | "optional" | "check" | "ok"
 export type LatLng = [number, number]
 
@@ -78,6 +96,8 @@ export interface RuleLost {
   colour: string | null
   size: string | null
   lostDay: Date
+  /** Search radius for this pet (lib/search-radius); without it the lab's RULE.NEAR_KM. */
+  nearKm?: number
 }
 export type Clue = [string, number]
 export interface Verdict {
@@ -134,5 +154,5 @@ export function bindReport(S: ReportState): {
   applyWhen(w: When): void
   parseStory(raw: string, opts?: { merge?: boolean; asked?: FieldKey | null }): StoryFound
   lostForRule(): RuleLost
-  searchFound(): SearchResult | null
+  searchFound(nearKm?: number): SearchResult | null
 }

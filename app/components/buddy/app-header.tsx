@@ -1,8 +1,11 @@
+"use client"
+
 import Image from "next/image"
 import Link from "next/link"
 
 import { cn } from "@/lib/utils"
 import { BellIcon } from "@/components/buddy/icons"
+import { useBuddy, useHydrated } from "@/lib/store"
 
 /** Round avatar button: periwinkle disc with the person glyph, white ring (prototype `.avatar`). */
 export function AccountButton({ className, href = "/profile", ...props }: React.ComponentProps<"a"> & { href?: string }) {
@@ -34,12 +37,32 @@ export function AppHeader({ className, ...props }: React.ComponentProps<"header"
       <Link href="/" aria-label="buddy home">
         <Image src="/assets/buddy-wordmark-green.svg" alt="buddy" width={101} height={32} priority />
       </Link>
-      <div className="flex items-center gap-3">
+      <HeaderActions />
+    </header>
+  )
+}
+
+/** Guests: Sign in + Create account. Signed in: notifications + profile (spec: Header — registration). */
+export function HeaderActions({ className }: { className?: string }) {
+  const s = useBuddy()
+  const ready = useHydrated()
+  if (ready && s.profile)
+    return (
+      <div className={cn("flex items-center gap-3", className)}>
         <Link href="/pets" aria-label="Notifications" className="grid place-items-center rounded-full transition-opacity hover:opacity-80">
           <BellIcon />
         </Link>
         <AccountButton />
       </div>
-    </header>
+    )
+  return (
+    <div className={cn("flex items-center gap-2", className)}>
+      <Link href="/signin" className="rounded-full px-2.5 py-2 text-[14px] font-bold text-navy hover:bg-tint">
+        Sign in
+      </Link>
+      <Link href="/signup" className="rounded-full bg-white px-3.5 py-2 text-[14px] font-bold text-navy shadow-[0_4px_12px_rgb(16_40_139/0.12)] hover:bg-tint">
+        Create account
+      </Link>
+    </div>
   )
 }

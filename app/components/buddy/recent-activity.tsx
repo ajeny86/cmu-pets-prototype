@@ -1,67 +1,164 @@
 "use client"
 
 import Link from "next/link"
+import { useState } from "react"
 
-import { field, petLabel } from "@/lib/ai/story"
+import { cn } from "@/lib/utils"
+import { field } from "@/lib/ai/story"
+import { SEARCH, activeMatches, candidateFor, dismissMatch, openSearch, searchStatus, unavailable, undoDismiss } from "@/lib/lost-search"
+import { toast } from "@/lib/toast"
 import { update, useBuddy } from "@/lib/store"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
+import { DeleteSearchDialog, kindLabel } from "@/components/buddy/lost-search"
 
-const STATUS: Record<string, string> = {
-  searching: "Searching",
-  match: "Possible match",
-  "no-match": "Live · no match yet",
-  reunited: "Reunited ✓",
-}
+type Item = { id: string; at: number; href: string; title: string; meta: string; photo: string | null | undefined; emoji: string; pick: () => void; lost?: boolean; fresh?: boolean; notMine?: () => void }
 
-/** "Your reports" on Home: the lost and found reports saved on this device. */
+/** Home: the owner's reports, and below them the found / spotted animals that could be their pet — both folded. */
 export function RecentActivity() {
   const s = useBuddy()
-  const items = [
-    ...s.reports.map((r) => ({
+  const [deleting, setDeleting] = useState<string | null>(null)
+  // the owner's lost reports, newest first
+  const mine: Item[] = s.reports
+    .map((r) => ({
       id: r.id,
       at: r.createdAt,
-      href: r.status === "match" ? "/lost-found/lost/match" : r.status === "reunited" ? "/lost-found/lost/reunite" : "/lost-found/lost/no-match",
-      title: `Lost · ${petLabel(r.draft)}`,
-      meta: [STATUS[r.status], field(r.draft, "city").v].filter(Boolean).join(" · "),
+      href: SEARCH.workspace,
+      title: `Lost ${(field(r.draft, "species").v || r.draft.species || "pet").toLowerCase()}${r.draft.pet ? ` · ${r.draft.pet}` : ""}`,
+      meta: [searchStatus(r.draft), field(r.draft, "city").v].filter(Boolean).join(" · "),
+      lost: true,
       photo: r.draft.lostPhoto,
       emoji: speciesEmoji(r.draft.species),
-      pick: () =>
-        update((st) => {
-          st.currentReport = r.id
-          st.draft = r.draft
-        }),
-    })),
-    ...s.foundReports.map((r) => ({
+      pick: () => openSearch(r.id),
+    }))
+    .sort((a, b) => b.at - a.at)
+  // animals the person found and has with them; a sighting ("I only saw it") isn't theirs to keep track of
+  const found: Item[] = s.foundReports
+    .filter((r) => r.now === "with" || r.now === "home")
+    .map((r) => ({
       id: r.id,
       at: r.createdAt,
       href: "/lost-found/found/share",
       title: `Found · ${r.animal || "animal"}`,
-      meta: [r.now === "seen" ? "Sighting" : "In someone’s care", r.spot].filter(Boolean).join(" · "),
+      meta: [r.now === "home" ? "At your home" : "With you", r.spot].filter(Boolean).join(" · "),
       photo: r.photo,
       emoji: speciesEmoji(r.reading?.kind),
       pick: () =>
         update((st) => {
           st.currentFound = r.id
         }),
-    })),
-  ].sort((a, b) => b.at - a.at)
-  if (!items.length) return null
+    }))
+    .sort((a, b) => b.at - a.at)
+  const [more, setMore] = useState(false)
+
+  // potential matches of every lost report: one row per animal, newest first
+  const seen = new Set<string>()
+  const matches: Item[] = s.reports
+    .flatMap((r) =>
+      activeMatches(r.draft.search)
+        .filter((m) => !unavailable(s, m.key))
+        .map((m) => ({ r, m }))
+    )
+    .sort((a, b) => b.m.addedAt - a.m.addedAt)
+    .filter(({ m }) => !seen.has(m.key) && !!seen.add(m.key))
+    .map(({ r, m }) => ({
+      id: `${r.id}:${m.key}`,
+      at: m.addedAt,
+      // opened from Home: "Not my pet" and Back come back here
+      href: `${SEARCH.match(m.key)}?from=home`,
+      title: m.card.title,
+      meta: [kindLabel(m.card.kind), m.card.place, `for your ${r.draft.pet?.trim() || (field(r.draft, "species").v || "pet").toLowerCase()}`].filter(Boolean).join(" · "),
+      photo: candidateFor(s, m.key)?.photo,
+      emoji: speciesEmoji(m.card.species),
+      pick: () => openSearch(r.id),
+      fresh: !m.viewed,
+      notMine: () => {
+        openSearch(r.id)
+        dismissMatch(m.key)
+        toast("Match dismissed.", { label: "Undo", run: () => undoDismiss(m.key) })
+      },
+    }))
+
+  if (!mine.length && !matches.length && !found.length) return null
   return (
-    <section className="mt-8">
+    <section className="mt-8 flex flex-col gap-4">
       <SectionTitle action={<Link href="/pets" className="text-[13px] font-semibold text-muted-foreground hover:underline">See all →</Link>}>
-        Your reports
+        Reports
       </SectionTitle>
-      <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-3">
-        {items.slice(0, 3).map((i) => (
-          <Link key={i.id} href={i.href} onClick={i.pick} className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft hover:shadow-lift md:bg-white">
-            <PetPhoto src={i.photo} emoji={i.emoji} size={52} />
-            <span className="min-w-0">
-              <b className="block truncate text-sm font-extrabold">{i.title}</b>
-              <span className="block truncate text-xs text-muted-foreground">{i.meta}</span>
-            </span>
-          </Link>
-        ))}
-      </div>
+      {/* the newest lost report is always visible; any others fold under it */}
+      {mine.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          <b className="text-[15.5px] font-extrabold text-navy">Your reports</b>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+            {(more ? mine : mine.slice(0, 1)).map((i) => (
+              <Row key={i.id} i={i} onDelete={() => setDeleting(i.id)} />
+            ))}
+          </div>
+          {mine.length > 1 && (
+            <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="cursor-pointer self-start text-[13px] font-bold text-navy hover:underline">
+              {more ? "Show less ▴" : `${mine.length - 1} more ▾`}
+            </button>
+          )}
+        </div>
+      )}
+      {matches.length > 0 && (
+        <Fold title="Found · potential matches" count={matches.length} note={matches.some((m) => m.fresh) ? `${matches.filter((m) => m.fresh).length} new` : undefined}>
+          {matches.map((i) => (
+            <Row key={i.id} i={i} />
+          ))}
+        </Fold>
+      )}
+      {found.length > 0 && (
+        <Fold title="Animals you found and took in" count={found.length}>
+          {found.map((i) => (
+            <Row key={i.id} i={i} />
+          ))}
+        </Fold>
+      )}
+      <DeleteSearchDialog id={deleting} onClose={() => setDeleting(null)} />
     </section>
+  )
+}
+
+/** A group that starts folded: its name and how many; tap to open. */
+function Fold({ title, count, note, children }: { title: string; count: number; note?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex flex-col gap-2.5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center justify-between gap-3 text-left">
+        <span className="flex items-center gap-2">
+          <b className="text-[15.5px] font-extrabold text-navy">{title}</b>
+          <span className="text-[13px] font-semibold text-muted-foreground">{count}</span>
+          {note && <span className="rounded-full bg-match-soft px-2 py-0.5 text-[11px] font-extrabold text-teal">{note}</span>}
+        </span>
+        <span className={cn("text-[13px] font-bold text-navy transition-transform", open && "rotate-180")} aria-hidden>
+          ▾
+        </span>
+      </button>
+      {open && <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">{children}</div>}
+    </div>
+  )
+}
+
+function Row({ i, onDelete }: { i: Item; onDelete?: () => void }) {
+  return (
+    <article className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft hover:shadow-lift md:bg-white">
+      <Link href={i.href} onClick={i.pick} className="flex min-w-0 flex-1 items-center gap-3">
+        <PetPhoto src={i.photo} emoji={i.emoji} size={52} />
+        <span className="min-w-0">
+          <b className="block truncate text-sm font-extrabold first-letter:uppercase">{i.title}</b>
+          <span className="block truncate text-xs text-muted-foreground">{i.meta}</span>
+        </span>
+      </Link>
+      {i.notMine && (
+        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-muted-foreground underline-offset-2 hover:text-navy hover:underline" onClick={i.notMine}>
+          Not my pet
+        </button>
+      )}
+      {onDelete && (
+        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-magenta underline-offset-2 hover:underline" onClick={onDelete}>
+          Delete
+        </button>
+      )}
+    </article>
   )
 }

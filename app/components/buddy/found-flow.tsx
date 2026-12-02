@@ -5,16 +5,16 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { bindReport, cap, fmtDay, fmtHM, LOST_REPORTS, ruleVerdict, type LatLng } from "@/lib/ai/engine"
+import { bindReport, fmtDay, fmtHM, LOST_REPORTS, ruleVerdict, type LatLng } from "@/lib/ai/engine"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { field, petLabel } from "@/lib/ai/story"
 import { DEFAULT_CENTER, fmtKm, kmBetween, nearestPlaces } from "@/lib/demo-data"
 import { localToDemo } from "@/lib/match"
-import { currentFound, freshFound, uid, update, useBuddy, useHydrated, type FoundDraft, type FoundNow } from "@/lib/store"
+import { currentFound, freshFound, update, useBuddy, useHydrated, type FoundDraft, type FoundNow, submitFound } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { AiNote, LinkCard, PetPhoto, PhotoPicker, SectionTitle, speciesEmoji, StatusSteps } from "@/components/buddy/kit"
-import { BuddyMap, MapKey, placeName, type Pin } from "@/components/buddy/map"
+import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
 import { Pill } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
@@ -150,11 +150,7 @@ export function FoundCheck() {
   }, [ready, f.photo, router])
   const create = () => {
     if (f.now === "seen") return router.push("/lost-found/found/sighting")
-    const id = uid()
-    update((st) => {
-      st.foundReports.unshift({ ...structuredClone(st.found), id, createdAt: Date.now(), code: id.slice(0, 4) })
-      st.currentFound = id
-    })
+    update((st) => void submitFound(st, false))
     router.push("/lost-found/found/created")
   }
   return (
@@ -264,7 +260,7 @@ export function FoundCreated() {
       {matches.map(({ rep, v }) => (
         <Link
           key={rep.id}
-          href="/lost-found/lost/match"
+          href="/lost-found/lost/workspace"
           onClick={() =>
             update((st) => {
               const x = st.reports.find((y) => y.id === rep.id)!
@@ -272,6 +268,7 @@ export function FoundCreated() {
               x.match = { ...v, f: demo, lost: bindReport(structuredClone(x.draft)).lostForRule(), desc: demo.desc, ll: r.spotLL ?? undefined, localId: r.id, photo: r.photo }
               x.status = "match"
               st.currentReport = x.id
+              st.draft = structuredClone(x.draft)
             })
           }
           className="flex items-center gap-3 rounded-card bg-cream p-3 shadow-soft ring-1 ring-card-line/60"
@@ -279,7 +276,7 @@ export function FoundCreated() {
           <PetPhoto src={rep.draft.lostPhoto} emoji={speciesEmoji(rep.draft.species)} size={56} />
           <span>
             <Badge variant="match">{v.score} points</Badge>
-            <b className="block text-sm">Could be {cap(petLabel(rep.draft))}, lost {field(rep.draft, "time").v || "recently"}</b>
+            <b className="block text-sm">Could be {petLabel(rep.draft)}, lost {field(rep.draft, "time").v || "recently"}</b>
           </span>
         </Link>
       ))}
@@ -382,12 +379,15 @@ export function SightingRoute() {
   const f = s.found
   const start = f.spotLL ?? DEFAULT_CENTER
   const route = f.route
+  // A place named in words ("near Jamor Park") but not on the map yet: find it, so the map opens there.
+  useEffect(() => {
+    if (f.spotLL || !f.spot.trim()) return
+    let live = true
+    placeLL(f.spot).then((ll) => live && ll && setFound((x) => (x.spotLL ? {} : { spotLL: ll })))
+    return () => void (live = false)
+  }, [f.spot, f.spotLL])
   const save = () => {
-    const id = uid()
-    update((st) => {
-      st.foundReports.unshift({ ...structuredClone(st.found), now: "seen", id, createdAt: Date.now(), code: id.slice(0, 4) })
-      st.currentFound = id
-    })
+    update((st) => void submitFound(st, true))
     router.push("/lost-found/found/sighting-map")
   }
   const pins: Pin[] = [{ ll: start, kind: "seen", label: "Seen here", permanent: true }, ...route.map((ll, i) => ({ ll, kind: (i === route.length - 1 ? "last" : "seen") as Pin["kind"] }))]

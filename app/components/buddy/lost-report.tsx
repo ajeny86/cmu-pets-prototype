@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { CITIES, CITY_LL, cap, parseWhen, PLACES, TIME_CHIPS, DAY_PARTS, isoDay, type LatLng } from "@/lib/ai/engine"
@@ -9,18 +9,21 @@ import {
   counts,
   field,
   freshDraft,
-  isMissingReq,
   nextAsk,
   parseInto,
   petLabel,
   question,
+  isAnimal,
+  requiredKeys,
   setField,
   setTimeChip,
   setTimeDate,
   type Field,
   type FieldKey,
   type LostDraft,
+  type ReqKey,
 } from "@/lib/ai/story"
+import { OPTIONS } from "@/lib/report/clue"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { saysNo, saysYes, signInDemo, signOutDemo } from "@/lib/guide"
 import { update, useBuddy } from "@/lib/store"
@@ -29,6 +32,7 @@ import { DEFAULT_CENTER } from "@/lib/demo-data"
 import { Clue } from "@/components/buddy/clue"
 import { AskBar, PetPhoto, PhotoPicker, speciesEmoji } from "@/components/buddy/kit"
 import { BuddyMap, placeLL, placeName } from "@/components/buddy/map"
+import { wholeArea } from "@/lib/report/places"
 import { Button } from "@/components/ui/button"
 
 export const setDraft = (fn: (d: LostDraft) => LostDraft) =>
@@ -39,7 +43,7 @@ export const setDraft = (fn: (d: LostDraft) => LostDraft) =>
 /* ---------- photo → what the AI can read from it (prototype analysePhoto) ---------- */
 export async function addLostPhoto(file: File) {
   const url = await shrinkPhoto(file)
-  setDraft((d) => ({ ...d, lostPhoto: url, photoKind: null, photoLook: null, photoBreed: null, photoColour: null, photoNote: "AI is looking at the photo…", fromProfile: false }))
+  setDraft((d) => ({ ...d, lostPhoto: url, photoKind: null, photoLook: null, photoBreed: null, photoSize: null, photoColour: null, photoNote: "AI is looking at the photo…", fromProfile: false }))
   const r = await readPhoto(url)
   setDraft((cur) => {
     if (cur.lostPhoto !== url) return cur // photo changed meanwhile
@@ -56,6 +60,7 @@ export async function addLostPhoto(file: File) {
       } else notes.push(`the photo looks like a ${r.kind.toLowerCase()}, but the card says ${sp.v.toLowerCase()}`)
     }
     d.photoBreed = r.kind ? r.breed ?? null : null
+    d.photoSize = r.kind ? r.size ?? null : null
     d.photoColour = r.colour
     d.photoLook = r.look
     d.photoKind = r.kind
@@ -96,27 +101,43 @@ export function PhotoBlock({ d }: { d: LostDraft }) {
 const PLACEHOLDER: Partial<Record<FieldKey, string>> = {
   species: "Dog, cat, bird…",
   name: "Pet’s name",
-  traits: "Marks, collar, character — e.g. white spot on chest, shy",
+  breed: "e.g. Labrador, small terrier, mixed",
+  size: "Small, medium or large",
+  colour: "Main colour",
+  coat: "Short, long, curly…",
+  sex: "Male or female",
+  age: "e.g. 3 years, puppy",
+  collar: "e.g. red collar with a tag",
+  email: "For publishing and match alerts",
+  traits: "Marks or character — e.g. white spot on chest, shy",
   city: "Start typing a city…",
   lost: "Street, park or landmark",
-  chip: "Microchip no. or collar",
+  chip: "Chipped? Number if you have it",
   home: "Optional · kept private",
-  contact: "Phone or email · shown only to finders",
+  contact: "Optional · shown only to finders",
+}
+
+/** Required now (spec §6): always animal, last seen and when; plus photo — or, without one, breed, size, colour and coat. */
+function isReq(d: LostDraft, k: FieldKey) {
+  const req = requiredKeys(d)
+  return k === "lost" ? req.includes("location") && !field(d, "city").v : k === "city" ? req.includes("location") && !field(d, "lost").v : req.includes(k as ReqKey)
 }
 
 function Status({ f, d }: { f: Field; d: LostDraft }) {
   if (f.s === "check") return <span title="Filled by AI — check it" className="text-xs font-bold text-pink-ink">✧</span>
+  if (f.k === "species" && f.v.trim() && !isAnimal(f.v)) return <span title="Not a kind of animal" className="text-xs font-bold text-magenta">•</span>
   if (f.s === "ok") return <span title="Confirmed" className="text-xs font-bold text-green">✓</span>
-  if (isMissingReq(d, f)) return <span title="Needed" className="text-xs font-bold text-magenta">•</span>
+  const pinned = (f.k === "lost" || f.k === "city") && !!d.lostPin
+  if (isReq(d, f.k) && !f.v && !pinned) return <span title="Needed" className="text-xs font-bold text-magenta">•</span>
   return <span />
 }
 
 function Row({ f, d, children }: { f: Field; d: LostDraft; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 border-b border-line/70 py-2.5 last:border-0 md:grid-cols-[140px_minmax(0,1fr)_16px]">
+    <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 py-2 md:grid-cols-[140px_minmax(0,1fr)_16px]">
       <span className="pt-2.5 text-[12.5px] font-bold text-navy-muted">
         {f.label}
-        {f.req && <i className="text-magenta not-italic">*</i>}
+        {isReq(d, f.k) && <i className="text-magenta not-italic">*</i>}
       </span>
       <div className="flex min-w-0 flex-col gap-1.5">{children}</div>
       <span className="pt-2.5">
@@ -207,7 +228,15 @@ export function useCurrentLocation(onPin: (ll: LatLng, name: string | null) => v
 }
 
 export async function centerFor(d: LostDraft): Promise<LatLng> {
-  return d.lostPin ?? (await placeLL(field(d, "lost").v && field(d, "city").v ? `${field(d, "lost").v}, ${field(d, "city").v}` : null)) ?? (await placeLL(field(d, "city").v, CITY_LL)) ?? DEFAULT_CENTER
+  const lost = field(d, "lost").v
+  const city = field(d, "city").v
+  return (
+    d.lostPin ??
+    wholeArea(lost)?.ll ?? // "Sintra", "Jamor Park": the area's centre
+    (lost ? await placeLL(city ? `${lost}, ${city}` : lost) : null) ??
+    (await placeLL(city, CITY_LL)) ??
+    DEFAULT_CENTER
+  )
 }
 
 function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
@@ -253,20 +282,80 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
   )
 }
 
+/** Animal: pick one, or type it. Only a real kind of animal counts ("SD" doesn't) — "Other" asks to type which. */
+function SpeciesField({ f, d }: { f: Field; d: LostDraft }) {
+  const [other, setOther] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const main = OPTIONS.species!.filter((o) => o !== "Other")
+  const typedOther = !!f.v && !main.some((o) => o.toLowerCase() === f.v.trim().toLowerCase())
+  const wrong = !!f.v.trim() && !isAnimal(f.v)
+  return (
+    <Row f={f} d={d}>
+      <input
+        ref={input}
+        value={f.v}
+        placeholder={other ? "Which animal? e.g. turtle, hamster" : PLACEHOLDER.species}
+        onChange={(e) => setDraft((x) => setField(x, "species", e.target.value))}
+        aria-invalid={wrong}
+        className={cn(
+          "w-full rounded-[14px] bg-white px-3 py-2 text-[14.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:font-normal placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]",
+          wrong && "shadow-[inset_0_0_0_1.5px_var(--magenta)]"
+        )}
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {main.map((o) => (
+          <Pill
+            key={o}
+            on={f.v.trim().toLowerCase() === o.toLowerCase()}
+            onClick={() => {
+              setOther(false)
+              setDraft((x) => setField(x, "species", o))
+            }}
+          >
+            {o}
+          </Pill>
+        ))}
+        <Pill
+          on={other || (typedOther && !wrong)}
+          onClick={() => {
+            setOther(true)
+            if (!typedOther || wrong) setDraft((x) => setField(x, "species", ""))
+            input.current?.focus()
+          }}
+        >
+          Other
+        </Pill>
+      </div>
+      {wrong && <span className="text-xs font-semibold text-magenta">“{f.v.trim()}” isn’t a kind of animal we know. Choose one above, or type it — e.g. turtle, hamster, parrot.</span>}
+    </Row>
+  )
+}
+
 export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
   const show = keys ? d.fields.filter((f) => keys.includes(f.k)) : d.fields
   return (
-    <div className="rounded-card bg-frost px-3.5 py-1 shadow-soft md:bg-white md:px-5">
+    <div>
       <datalist id="buddy-cities">{CITIES.map((c) => <option key={c} value={c} />)}</datalist>
       <datalist id="buddy-places">{PLACES.map((c) => <option key={c} value={c} />)}</datalist>
       {show.map((f) =>
         f.k === "time" ? (
           <TimeField key={f.k} f={f} d={d} />
+        ) : f.k === "species" ? (
+          <SpeciesField key={f.k} f={f} d={d} />
         ) : f.k === "lost" ? (
           <PlaceField key={f.k} f={f} d={d} />
         ) : (
           <Row key={f.k} f={f} d={d}>
             <TextField f={f} d={d} list={f.k === "city" ? "buddy-cities" : undefined} area={f.k === "traits"} />
+            {OPTIONS[f.k] && (
+              <div className="flex flex-wrap gap-1.5">
+                {OPTIONS[f.k]!.map((o) => (
+                  <Pill key={o} on={f.v === o} onClick={() => setDraft((x) => setField(x, f.k, o))}>
+                    {o}
+                  </Pill>
+                ))}
+              </div>
+            )}
           </Row>
         )
       )}

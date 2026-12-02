@@ -2,8 +2,10 @@
 
 /* Clue's routing: a free-text message → the right part of the app (prototype `#askGuide`). */
 
-import { applyProfile, freshDraft, parseInto, understand, type Intent } from "@/lib/ai/story"
-import { getState, signUp, update } from "@/lib/store"
+import { applyProfile, field, freshDraft, understand, type Intent } from "@/lib/ai/story"
+import { similarDraft } from "@/lib/drafts"
+import { understandMessage } from "@/lib/report/understand"
+import { freshFound, getState, signUp, update } from "@/lib/store"
 import { toast } from "@/lib/toast"
 
 /** The lost-pet form. A message about a lost pet always lands here, filled in from what was said. */
@@ -22,7 +24,7 @@ export function isQuestion(text: string) {
 export function signInDemo() {
   if (!getState().profile) signUp({ name: "Demo member", email: "member@example.com", phone: "+351 900 000 000", city: "Lisbon" })
   update((s) => {
-    if (s.pets[0]) s.draft = applyProfile(s.draft, s.pets[0], s.profile?.phone || s.profile?.email || "").draft
+    if (s.pets[0]) s.draft = applyProfile(s.draft, s.pets[0], s.profile?.phone || "", s.profile?.email || "").draft
     s.draft.memberAsked = true
   })
 }
@@ -56,42 +58,76 @@ export const INTENT_PATH: Record<NonNullable<Intent>, string> = {
   shop: "/shop",
 }
 
-/** Starts a lost report from a message (and the member's saved pet, if signed in). */
+/** Starts a new lost report (a new draft_id) from a message — everything the person said goes into its fields
+    (animal, name, breed, colour, size, when, where…); nothing is made up. */
 export function startLostReport(message: string) {
   update((s) => {
-    let d = parseInto(freshDraft(), message).draft
-    if (s.profile && s.pets[0]) d = applyProfile(d, s.pets[0], s.profile.phone || s.profile.email).draft
+    const d = understandMessage(freshDraft(), message, null).draft
+    d.transcript = message.trim()
     s.draft = d
     s.pending = null
   })
 }
 
-/** Reads a message and returns where to go. Unclear messages go to "Where to?". */
-export function routeMessage(typed: string): string {
+/** Seen but maybe not taken: "I saw a dog alone in Jamor Park" — found and spotted are different reports. */
+const SEEN = /\b(saw|seen|spotted|noticed)\b|видел|видела|заметил|заметила|\bvi\b|avistei/i
+const TOOK = /\b(took|taken|have (it|him|her)|with me|picked (it|him|her)? ?up|caught|brought|found)\b|забрал|забрала|взял|взяла|у меня|поймал|нашёл|нашел|нашла|peguei|encontrei/i
+const ANIMAL = /\b(dog|cat|puppy|kitten|bird|parrot|rabbit|pet|animal)s?\b|собак|кошк|кот|пёс|пес|щен|котён|котен|птиц|попуга|кролик|живот|\b(cão|cao|gato|animal)\b/i
+
+export type Plan =
+  | { kind: "go"; path: string }
+  /** Looks like a draft they already have: continue it, or start a new one? */
+  | { kind: "duplicate"; draftId: string; pet: string; text: string }
+  /** Saw an animal: did they take it with them, or only see it? */
+  | { kind: "found-or-seen"; text: string }
+
+/** Reads a message from Home and decides what Clue does next. Unclear messages go to "Where to?". */
+export function planMessage(typed: string): Plan {
   const { text, fixes, intent } = understand(typed)
   if (fixes.length) toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
   if (intent === "lost") {
-    // straight to the form, filled in from the message; the form offers sign-in to members
+    const candidate = understandMessage(freshDraft(), text, null).draft
+    const dup = similarDraft(candidate)
+    if (dup?.id) return { kind: "duplicate", draftId: dup.id, pet: dup.pet || (dup.species ? `your ${dup.species}` : "your pet"), text }
     startLostReport(text)
-    return REPORT_PATH
+    return { kind: "go", path: REPORT_PATH }
   }
-  if (intent === "found") {
-    update((s) => {
-      s.pending = null
-    })
-    return INTENT_PATH.found
-  }
+  if ((intent === "found" || (!intent && ANIMAL.test(text))) && SEEN.test(text) && !TOOK.test(text)) return { kind: "found-or-seen", text }
+  if (intent === "found") return { kind: "go", path: goFound(text, false) }
   if (intent) {
     update((s) => {
       s.query = text
       s.pending = null
     })
-    return INTENT_PATH[intent]
+    return { kind: "go", path: INTENT_PATH[intent] }
   }
   update((s) => {
     s.pending = text
   })
-  return "/where-to"
+  return { kind: "go", path: "/where-to" }
+}
+
+/** Found (has the animal) or spotted (only saw it): the message goes along as the report's notes,
+    and what it says (animal, place, time) fills the empty fields — "I saw a black dog near Jamor Park this morning". */
+export function goFound(text: string, seenOnly: boolean) {
+  const read = understandMessage(freshDraft(), text, null).draft
+  const v = (k: Parameters<typeof field>[1]) => field(read, k)?.v.trim() ?? ""
+  const breed = v("breed")
+  const animal = [v("species"), breed && `looks like a ${breed}`, v("colour")].filter(Boolean).join(" · ")
+  update((s) => {
+    s.pending = null
+    if (s.found.submitted) s.found = freshFound() // a new report, its own draft_id
+    const f = s.found
+    if (!f.notes) f.notes = text
+    if (seenOnly) f.now = "seen"
+    if (!f.animal && animal) f.animal = animal
+    if (!f.spot && v("lost")) {
+      f.spot = v("lost")
+      f.spotLL = f.spotLL ?? read.lostPin
+    }
+    if (!f.time && v("time")) f.time = v("time")
+  })
+  return seenOnly ? "/lost-found/found/sighting" : INTENT_PATH.found
 }
 
 const FIND_LOST = /(how (to|do i|can i|should i) (find|look for|search for)|where (to|should i|do i) (look|search)|как (найти|искать|отыскать|разыскать)|где (искать|найти)|что делать.{0,30}(потерял|пропал|сбежал)|como (encontrar|procurar))/

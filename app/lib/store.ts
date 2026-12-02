@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react"
 
 import type { LatLng } from "@/lib/ai/engine"
-import { DEMO_PROFILE_PET, freshDraft, type LostDraft, type ProfilePet } from "@/lib/ai/story"
+import { DEMO_PROFILE_PET, draftHasContent, freshDraft, newDraftId, type LostDraft, type ProfilePet } from "@/lib/ai/story"
 
 export type Profile = { name: string; email: string; phone: string; city: string }
 export type MyPet = ProfilePet & { id: string }
@@ -34,11 +34,22 @@ export type FoundDraft = {
   now: FoundNow | null
   /** "I only saw it": the way it went, last point = last seen. */
   route: LatLng[]
+  /** draft_id, made once; the report it becomes keeps it. */
+  id?: string
+  submitted?: boolean
+  updatedAt?: number
 }
-export type FoundReport = FoundDraft & { id: string; createdAt: number; code: string }
+
+export const foundHasContent = (f: FoundDraft) => !!(f.photo || f.animal || f.notes || f.spot)
+/** A message an owner sent to the finder (internal messaging: the owner's email is never shown to the finder). */
+export type InboxMsg = { from: string; text: string; at: number; /** the owner's search (draft_id), to delete it with the search */ search?: string }
+export type FoundReport = FoundDraft & { id: string; createdAt: number; code: string; inbox?: InboxMsg[] }
 
 export type ChatMsg = { from: "me" | "ai"; text: string; links?: { href: string; label: string }[] }
 export type Request = { id: string; kind: "booking" | "visit"; title: string; at: number }
+
+/** Anonymous numbers about finished searches: no names, contacts, photos, places, ids or descriptions. */
+export type SearchStat = { animal: string; days: number; outcome: "Reunited" | "Closed — reunion not confirmed"; ai: "Yes" | "No" | "Unknown" }
 
 export type Settings = { matchAlerts: boolean; sightingAlerts: boolean; newsletter: boolean }
 
@@ -46,8 +57,10 @@ export type BuddyState = {
   v: 1
   profile: Profile | null
   pets: MyPet[]
-  /** Lost report being written. */
+  /** Lost report being written (the open one). */
   draft: LostDraft
+  /** Unfinished lost reports, by draft_id — the open draft is kept in here automatically. */
+  drafts: LostDraft[]
   /** An unclear message from Home, waiting for "where to?". */
   pending: string | null
   /** The message that sent someone to Adoption / Services / Shop. */
@@ -62,9 +75,11 @@ export type BuddyState = {
   cart: Record<string, number>
   favourites: string[]
   settings: Settings
+  stats: SearchStat[]
 }
 
 export const freshFound = (): FoundDraft => ({
+  id: newDraftId(),
   photo: null,
   reading: null,
   animal: "",
@@ -92,6 +107,7 @@ export function initialState(): BuddyState {
     profile: null,
     pets: [],
     draft: freshDraft(),
+    drafts: [],
     pending: null,
     query: null,
     reports: [],
@@ -104,6 +120,7 @@ export function initialState(): BuddyState {
     cart: {},
     favourites: [],
     settings: { matchAlerts: true, sightingAlerts: true, newsletter: false },
+    stats: [],
   }
 }
 
@@ -154,13 +171,64 @@ export function getState() {
   return load()
 }
 
+/** Keeps the open draft in `drafts` under its draft_id: one record per report, updated in place, never copied.
+    A published report lives in `reports` instead, and edits to it update that one. */
+function syncDraft(s: BuddyState) {
+  if (!s.draft.id) s.draft.id = newDraftId()
+  const i = s.drafts.findIndex((x) => x.id === s.draft.id)
+  if (s.draft.submitted) {
+    const r = s.reports.find((x) => x.id === s.draft.id)
+    if (r && JSON.stringify(r.draft) !== JSON.stringify(s.draft)) r.draft = structuredClone(s.draft)
+  }
+  if (s.draft.submitted || !draftHasContent(s.draft)) {
+    if (i >= 0 && s.draft.submitted) s.drafts.splice(i, 1)
+    return
+  }
+  const same = (a: LostDraft, b: LostDraft) => JSON.stringify({ ...a, updatedAt: 0 }) === JSON.stringify({ ...b, updatedAt: 0 })
+  if (i >= 0 && same(s.drafts[i], s.draft)) return
+  s.draft.updatedAt = Date.now()
+  const copy = structuredClone(s.draft)
+  if (i >= 0) s.drafts[i] = copy
+  else s.drafts.unshift(copy)
+}
+
 /** Change the saved state. The callback gets a copy it may change in place. */
 export function update(fn: (s: BuddyState) => void) {
   const next = structuredClone(load())
+  const foundBefore = JSON.stringify(next.found)
   fn(next)
+  syncDraft(next)
+  if (!next.found.id) next.found.id = newDraftId()
+  if (JSON.stringify(next.found) !== foundBefore && !next.found.submitted) next.found.updatedAt = Date.now()
   state = next
   save()
   listeners.forEach((l) => l())
+}
+
+/** Publishes the open draft: one report per draft_id — publishing again updates it instead of adding a copy. */
+export function submitDraft(st: BuddyState) {
+  if (!st.draft.id) st.draft.id = newDraftId()
+  const id = st.draft.id
+  st.draft.submitted = true
+  const i = st.reports.findIndex((r) => r.id === id)
+  const report: LostReport = { id, createdAt: i >= 0 ? st.reports[i].createdAt : Date.now(), draft: structuredClone(st.draft), status: "searching", match: null }
+  if (i >= 0) st.reports[i] = { ...st.reports[i], draft: report.draft }
+  else st.reports.unshift(report)
+  st.currentReport = id
+  return id
+}
+
+/** Saves the found / spotted draft as a report: one per draft_id — saving again updates it instead of adding a copy. */
+export function submitFound(st: BuddyState, seen: boolean) {
+  if (!st.found.id) st.found.id = newDraftId()
+  const id = st.found.id
+  const report: FoundReport = { ...structuredClone(st.found), ...(seen ? { now: "seen" as const } : {}), id, createdAt: Date.now(), code: id.slice(-4) }
+  const i = st.foundReports.findIndex((r) => r.id === id)
+  if (i >= 0) st.foundReports[i] = { ...report, createdAt: st.foundReports[i].createdAt }
+  else st.foundReports.unshift(report)
+  st.found.submitted = true
+  st.currentFound = id
+  return id
 }
 
 export function resetAll() {

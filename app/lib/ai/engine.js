@@ -326,7 +326,8 @@ function ruleClues(lost, f) {
   const p = [];
   if (lost.colour && lost.colour === f.colour) p.push(['Same colour', RULE.COLOUR]);
   else if (lost.colour && LOOKALIKE.some(([a, b]) => (a === lost.colour && b === f.colour) || (b === lost.colour && a === f.colour))) p.push(['Colour looks alike in photos', RULE.LOOKALIKE]);
-  if (f.km <= RULE.NEAR_KM) p.push([`Found ${f.km < 1 ? Math.round(f.km * 1000) + ' m' : f.km + ' km'} from where it went missing`, RULE.NEAR]);
+  if (f.km <= (lost.nearKm ?? RULE.NEAR_KM)) p.push( // the search radius for this pet, or the lab's 2 km
+    [`Found ${f.km < 1 ? Math.round(f.km * 1000) + ' m' : f.km + ' km'} from where it went missing`, RULE.NEAR]);
   if (lost.size && lost.size === f.size) p.push(['Same size', RULE.SIZE]);
   const days = Math.round((Date.now() - f.daysAgo * 864e5 - lost.lostDay) / 864e5);
   if (days <= RULE.FRESH_DAYS) p.push([days <= 0 ? 'Found the same day' : `Found ${days} day${days > 1 ? 's' : ''} later — a fresh lead`, RULE.FRESH]);
@@ -476,8 +477,8 @@ export function bindReport(S) {
   }
   // the points each clue gives, as [clue, points] — same order and wording as the lab
 
-  function searchFound() {
-    const lost = lostForRule();
+  function searchFound(nearKm) {
+    const lost = Object.assign(lostForRule(), nearKm ? { nearKm } : {});
     const ranked = FOUND_REPORTS.map(f => Object.assign({ f, lost }, ruleVerdict(lost, f))).filter(r => r.verdict !== 'no')
       .sort((a, b) => b.score - a.score || (b.clues.some(c => /colour/i.test(c[0])) - a.clues.some(c => /colour/i.test(c[0]))) || a.f.km - b.f.km);
     return ranked[0] ? Object.assign(ranked[0], { desc: ranked[0].f.desc }) : null;

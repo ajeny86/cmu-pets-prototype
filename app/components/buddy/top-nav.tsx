@@ -5,9 +5,8 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 
 import { cn } from "@/lib/utils"
-import { isMember, useBuddy } from "@/lib/store"
-import { AccountButton } from "@/components/buddy/app-header"
-import { BellIcon, PlusIcon } from "@/components/buddy/icons"
+import { useBuddy } from "@/lib/store"
+import { HeaderActions } from "@/components/buddy/app-header"
 
 const links = [
   { href: "/", label: "Home" },
@@ -24,7 +23,6 @@ const active = (path: string, href: string) => (href === "/" ? path === "/" : pa
 export function TopNav() {
   const path = usePathname()
   const s = useBuddy()
-  const member = isMember(s)
   const cartCount = Object.values(s.cart).reduce((a, b) => a + b, 0)
   return (
     <header className="sticky top-0 z-30 hidden border-b border-white/60 bg-white/80 backdrop-blur-md md:block">
@@ -54,20 +52,7 @@ export function TopNav() {
           >
             ✧ Ask Clue
           </Link>
-          <Link href="/pets" aria-label="Notifications" className="grid place-items-center rounded-full transition-opacity hover:opacity-80">
-            <BellIcon />
-          </Link>
-          {member ? (
-            <AccountButton />
-          ) : (
-            <Link
-              href="/signup"
-              className="flex items-center gap-1.5 rounded-full bg-pink py-2 pr-4 pl-2.5 text-sm font-bold text-white shadow-[0_6px_14px_rgb(243_124_255/0.4)] transition-[filter] hover:brightness-105 [&_svg]:size-5"
-            >
-              <PlusIcon />
-              Create account
-            </Link>
-          )}
+          <HeaderActions />
         </div>
       </div>
     </header>

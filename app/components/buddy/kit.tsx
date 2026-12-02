@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { useToast } from "@/lib/toast"
+import { dismissToast, useToast } from "@/lib/toast"
 import { useDictation } from "@/lib/ai/speech"
 import { Button } from "@/components/ui/button"
 import { ArrowRightIcon } from "@/components/buddy/icons"
@@ -18,9 +18,24 @@ export function Toaster() {
       {t && (
         <p
           key={t.id}
-          className="max-w-[360px] animate-in rounded-full bg-navy px-4 py-2.5 text-center text-[13px] leading-[18px] font-semibold text-white shadow-lift fade-in slide-in-from-bottom-2"
+          className={cn(
+            "flex max-w-[360px] animate-in items-center gap-3 rounded-full bg-navy px-4 py-2.5 text-center text-[13px] leading-[18px] font-semibold text-white shadow-lift fade-in slide-in-from-bottom-2",
+            t.action && "pointer-events-auto"
+          )}
         >
           {t.text}
+          {t.action && (
+            <button
+              type="button"
+              className="cursor-pointer font-extrabold text-pink underline underline-offset-2 hover:text-white"
+              onClick={() => {
+                t.action!.run()
+                dismissToast()
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
         </p>
       )}
     </div>
@@ -179,23 +194,34 @@ export function LinkCard({
 export function MicButton({
   onText,
   onDone,
+  value,
   className,
 }: {
   onText?: (t: string) => void
   onDone?: (t: string) => void
+  /** Dictate into a text box: the words are added after what's already there, live; nothing is sent. */
+  value?: string
   className?: string
 }) {
-  const { listening, busy, toggle } = useDictation({ onText, onDone })
+  const base = useRef("")
+  const join = (t: string) => [base.current.trim(), t.trim()].filter(Boolean).join(" ")
+  const { listening, busy, toggle } = useDictation({
+    onText: (t) => onText?.(value !== undefined ? join(t) : t),
+    onDone: (t) => (value !== undefined ? onText?.(join(t)) : onDone?.(t)),
+  })
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon-sm"
-      aria-label={busy ? "Turning your voice into text…" : listening ? "Stop listening" : "Speak"}
-      title={busy ? "Turning your voice into text…" : listening ? "Listening — tap to stop" : "Speak"}
+      aria-label={busy ? "Turning your voice into text…" : listening ? "Stop dictation" : "Dictate"}
+      title={busy ? "Turning your voice into text…" : listening ? "Listening — tap to stop" : "Dictate"}
       aria-pressed={listening}
       aria-busy={busy}
-      onClick={toggle}
+      onClick={() => {
+        if (!listening) base.current = value ?? ""
+        toggle()
+      }}
       className={cn(
         "shrink-0 hover:bg-mint aria-pressed:animate-pulse aria-pressed:bg-topic-pink aria-busy:animate-spin aria-busy:bg-mint",
         className
@@ -241,7 +267,7 @@ export function AskBar({
         autoFocus={autoFocus}
         className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-navy outline-none placeholder:text-[#767fa3]"
       />
-      <MicButton onText={setV} onDone={send} />
+      <MicButton value={v} onText={setV} />
       {sendLabel ? (
         <Button type="submit" className="h-10 shrink-0 px-4">
           {sendLabel}

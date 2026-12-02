@@ -92,13 +92,15 @@ export const PRODUCTS: Product[] = Object.entries(SHOP).flatMap(([cat, items]) =
 )
 
 /* ---------- Vets & shelters (made up) — placed around wherever the report is, so the demo works in any city ---------- */
-export type Place = { id: string; kind: "vet" | "shelter"; name: string; ll: LatLng; hours: string }
+export type Place = { id: string; kind: "vet" | "shelter" | "shop"; name: string; ll: LatLng; hours: string }
 const PLACES_AROUND: { id: string; kind: Place["kind"]; name: string; km: number; bearing: number; hours: string }[] = [
   { id: "v1", kind: "vet", name: "Neighbourhood vet clinic (demo)", km: 0.6, bearing: 30, hours: "Open today · 9:00–20:00" },
   { id: "v2", kind: "vet", name: "24h veterinary hospital (demo)", km: 1.4, bearing: 210, hours: "Open 24 hours" },
   { id: "v3", kind: "vet", name: "Family vet practice (demo)", km: 2.2, bearing: 290, hours: "Open today · 10:00–19:00" },
   { id: "s1", kind: "shelter", name: "Animal shelter · city (demo)", km: 1.9, bearing: 120, hours: "Visits 11:00–17:00" },
   { id: "s2", kind: "shelter", name: "Rescue foster network (demo)", km: 3.1, bearing: 340, hours: "Call ahead" },
+  { id: "p1", kind: "shop", name: "Corner pet shop (demo)", km: 0.4, bearing: 160, hours: "Open today · 10:00–19:00" },
+  { id: "p2", kind: "shop", name: "Pet supplies store (demo)", km: 1.7, bearing: 70, hours: "Open today · 9:00–21:00" },
 ]
 const around = (c: LatLng, km: number, deg: number): LatLng => {
   const r = (deg * Math.PI) / 180
@@ -115,8 +117,15 @@ export const kmBetween = (a: LatLng, b: LatLng) => {
 }
 export const fmtKm = (km: number) => (km < 1 ? `${Math.round(km * 100) * 10} m` : `${km.toFixed(1)} km`)
 
+/** Vets and shelters near a point (the lost / found flows). */
 export function nearestPlaces(from: LatLng, n = 5) {
+  return nearbyHelp(from)
+    .filter((p) => p.kind !== "shop")
+    .slice(0, n)
+}
+
+/** Vets, shelters and pet shops near a point, nearest first (the search workspace's Nearby help). */
+export function nearbyHelp(from: LatLng) {
   return PLACES_AROUND.map(({ km, bearing, ...p }) => ({ ...p, ll: around(from, km, bearing), km }))
     .sort((a, b) => a.km - b.km)
-    .slice(0, n)
 }

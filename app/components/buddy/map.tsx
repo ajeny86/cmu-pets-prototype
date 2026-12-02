@@ -5,18 +5,38 @@ import dynamic from "next/dynamic"
 import { cn } from "@/lib/utils"
 import type { LatLng } from "@/lib/ai/engine"
 
-export type PinKind = "lost" | "found" | "seen" | "last" | "vet" | "shelter" | "me"
-export type Pin = { ll: LatLng; kind: PinKind; label?: string; permanent?: boolean }
+export type PinKind = "lost" | "found" | "seen" | "last" | "mine" | "vet" | "shelter" | "shop" | "me"
+export type Pin = {
+  ll: LatLng
+  kind: PinKind
+  label?: string
+  permanent?: boolean
+  /** Tap → onPinClick(id). */
+  id?: string
+  /** AI suggested it as a potential match: a pink ✧ on top of its usual colour. */
+  ai?: boolean
+  /** Saved for later: a small ★. */
+  saved?: boolean
+  /** The one whose card is open. */
+  active?: boolean
+}
 export type MapProps = {
   center: LatLng
   zoom?: number
   pins?: Pin[]
   circle?: { center: LatLng; radius: number }
+  /** More circles: "radius" = the area the owner explores, "predicted" = an estimate, dashed. */
+  circles?: { center: LatLng; radius: number; style: "radius" | "predicted" }[]
+  onPinClick?: (id: string) => void
+  /** Change it to fly back to `center` / `fit` even when they didn't change. */
+  recenter?: number
   path?: LatLng[]
   /** Tap on the map → coordinates (mark a point). */
   onPick?: (ll: LatLng) => void
   /** Zoom so these points all fit. */
   fit?: LatLng[]
+  /** The map was dragged or zoomed → its new centre (a fixed pin in the middle, like a taxi app). */
+  onMoveEnd?: (center: LatLng, zoom: number) => void
 }
 
 const Inner = dynamic(() => import("@/components/buddy/map-inner"), {
@@ -38,8 +58,8 @@ export function BuddyMap({ className, hint, ...props }: MapProps & { className?:
   )
 }
 
-export function MapKey({ items }: { items: [PinKind, string][] }) {
-  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", seen: "bg-magenta", last: "bg-magenta", vet: "bg-green", shelter: "bg-teal", me: "bg-navy" }
+export function MapKey({ items }: { items: readonly (readonly [PinKind, string])[] }) {
+  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", seen: "bg-magenta", last: "bg-magenta", mine: "bg-pink", vet: "bg-green", shelter: "bg-teal", shop: "bg-periwinkle", me: "bg-navy" }
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
       {items.map(([k, label]) => (
