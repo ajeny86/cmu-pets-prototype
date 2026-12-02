@@ -44,10 +44,10 @@ import { searchRadiusFor } from "@/lib/search-radius"
 import { getState, update, useBuddy, type BuddyState } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { MicButton, PetPhoto, speciesEmoji } from "@/components/buddy/kit"
+import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
+import { drawMissingPost, POST_SIZE, postCard, type PostFormat } from "@/lib/social-image"
 import { centerFor } from "@/components/buddy/lost-report"
 import {
-  ClueSays,
   CompleteDialog,
   EMAIL,
   fmtWhen,
@@ -65,7 +65,7 @@ import {
 } from "@/components/buddy/lost-search"
 import { BuddyMap, MapKey, placeLL, type Pin } from "@/components/buddy/map"
 import { BackLink } from "@/components/buddy/page-title"
-import { ModeSwitch, useReadAloud } from "@/components/buddy/report-screen"
+import { InputBar, ModeSwitch, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -855,7 +855,6 @@ const REPLY: Record<WorkspaceTool, string> = {
 function WorkspaceClue(p: ToolProps) {
   const { d, groups } = p
   const chat = d.search?.chat ?? []
-  const [v, setV] = useState("")
   const { speaking, toggle } = useReadAloud()
   const endRef = useRef<HTMLDivElement>(null)
   const lastTool = [...chat].reverse().find((m) => m.tool)?.id
@@ -889,10 +888,10 @@ function WorkspaceClue(p: ToolProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
-      <Bubble id="opening" text={opening(d, groups)} speaking={speaking} onRead={toggle} />
+      <Bubble id="opening" hero text={opening(d, groups)} speaking={speaking} onRead={toggle} />
       {chat.map((m) =>
         m.from === "me" ? (
-          <p key={m.id} className="max-w-[80%] self-end rounded-[22px] rounded-br-md bg-navy px-4 py-2.5 text-[15px] leading-[21px] text-white">
+          <p key={m.id} className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
             {m.text}
           </p>
         ) : (
@@ -913,31 +912,24 @@ function WorkspaceClue(p: ToolProps) {
         })}
       </div>
       <div ref={endRef} />
-      <form
-        className="sticky bottom-3 z-20 flex items-center gap-1.5 rounded-[26px] bg-white p-2 pl-4 shadow-lift"
-        onSubmit={(e) => {
-          e.preventDefault()
-          send(v)
-          setV("")
-        }}
-      >
-        <input value={v} onChange={(e) => setV(e.target.value)} placeholder="Ask Clue — type or speak…" aria-label="Message to Clue" className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]" />
-        <MicButton value={v} onText={setV} />
-        <Button type="submit" size="sm" className="h-10 px-4">
-          Send
-        </Button>
-      </form>
+      <InputBar onSend={send} photos={false} placeholder="Ask Clue — type or speak…" />
     </div>
   )
 }
 
-function Bubble({ id, text, speaking, onRead }: { id: string; text: string; speaking: string | null; onRead: (id: string, text: string) => void }) {
+/** Clue's message, as in the report's dialog: the big Clue only next to the first one, a round speaker to read it aloud. */
+function Bubble({ id, text, hero, speaking, onRead }: { id: string; text: string; hero?: boolean; speaking: string | null; onRead: (id: string, text: string) => void }) {
+  const bubble = (
+    <div className="relative max-w-[min(100%,520px)] rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
+      <p className="whitespace-pre-line">{text}</p>
+      <ReadButton speaking={speaking === id} onRead={() => onRead(id, text)} />
+    </div>
+  )
+  if (!hero) return bubble
   return (
-    <div className="flex flex-col gap-1">
-      <ClueSays state="hello">{text}</ClueSays>
-      <button type="button" className="ml-[72px] cursor-pointer self-start text-[12px] font-bold text-muted-foreground hover:text-navy" onClick={() => onRead(id, text)}>
-        {speaking === id ? "■ Stop reading" : "🔊 Read aloud"}
-      </button>
+    <div className="flex items-end gap-2">
+      <Clue state="hello" width={140} alt="Clue" priority className="shrink-0" />
+      <div className="mb-3 max-w-[min(100%,420px)]">{bubble}</div>
     </div>
   )
 }
@@ -983,7 +975,7 @@ function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () 
   if (!open) return null
   return (
     <div className="fixed inset-0 z-[900] grid place-items-end bg-navy/30 md:place-items-center md:p-5" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
-      <div className="flex max-h-[92svh] w-full max-w-[520px] flex-col gap-3 overflow-y-auto rounded-t-[24px] bg-[#f6f7fc] p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)] md:rounded-[24px]" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[92svh] w-full max-w-[520px] flex-col gap-3 overflow-y-auto *:shrink-0 rounded-t-[24px] bg-[#f6f7fc] p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)] md:rounded-[24px]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-[19px] font-extrabold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="cursor-pointer text-xl leading-none text-muted-foreground hover:text-navy">
@@ -1008,10 +1000,35 @@ function SharePostBody({ onClose }: { onClose: () => void }) {
   const [method, setMethod] = useState<"phone" | "email">(x?.postContact ?? (field(d, "contact").v ? "phone" : "email"))
   const [phone, setPhone] = useState(field(d, "contact").v)
   const [email, setEmail] = useState(field(d, "email").v || s.profile?.email || "")
+  const [format, setFormat] = useState<PostFormat>("story")
+  const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null)
   const [edited, setEdited] = useState<string | null>(null)
   const value = method === "phone" ? phone.trim() : email.trim()
   const valid = !!name.trim() && (method === "phone" ? /^\+?[\d\s()-]{7,}$/.test(value) : EMAIL.test(value))
-  const text = edited ?? postText(d, { name: name.trim() || "[your name]", value: value || `[your ${method}]` })
+  const contact = { name: name.trim() || "[your name]", value: value || `[your ${method}]` }
+  const caption = edited ?? postText(d, contact)
+  const card = JSON.stringify(postCard(d, { ...contact, method }))
+
+  // redraw the picture when the report, the contact or the format changes
+  const lastUrl = useRef<string | null>(null)
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(async () => {
+      try {
+        const blob = await drawMissingPost(JSON.parse(card), format)
+        if (!live) return
+        const url = URL.createObjectURL(blob)
+        if (lastUrl.current) URL.revokeObjectURL(lastUrl.current)
+        lastUrl.current = url
+        setImage({ blob, url })
+      } catch {}
+    }, 200)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [card, format])
+
   const keep = () =>
     update((st) => {
       if (!st.draft.search) return
@@ -1019,45 +1036,74 @@ function SharePostBody({ onClose }: { onClose: () => void }) {
       st.draft.search.postContact = method
       if (method === "phone" && phone.trim()) Object.assign(field(st.draft, "contact"), { v: phone.trim(), s: "ok" })
     })
-  const copy = async () => {
+  const fileName = `missing-${(d.pet?.trim() || "pet").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${format}.png`
+  const save = () => {
+    if (!image) return
+    const a = document.createElement("a")
+    a.href = image.url
+    a.download = fileName
+    a.click()
+  }
+  const share = async () => {
+    if (!valid) return toast("Add your name and a way to contact you first")
+    if (!image) return
+    keep()
+    const file = new File([image.blob], fileName, { type: "image/png" })
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text: caption })
+      } catch {}
+      return
+    }
+    save()
+    toast("This browser can’t share pictures — the image is saved. Post it from your photos.")
+  }
+  const download = () => {
     if (!valid) return toast("Add your name and a way to contact you first")
     keep()
+    save()
+    toast("Image saved — add it to your story or feed from your photos")
+  }
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text)
-      toast("Text copied — paste it where you want to post it")
+      await navigator.clipboard.writeText(caption)
+      toast("Caption copied")
     } catch {
       toast("Couldn’t copy — select the text and copy it")
     }
   }
-  const share = async () => {
-    if (!valid) return toast("Add your name and a way to contact you first")
-    keep()
-    if (!navigator.share) return copy()
-    try {
-      const file = d.lostPhoto ? await photoFile(d.lostPhoto) : null
-      const data: ShareData = { text, ...(file && navigator.canShare?.({ files: [file] }) ? { files: [file] } : {}) }
-      await navigator.share(data)
-    } catch {}
-  }
+  const pill = (on: boolean) => cn("cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold", on ? "bg-navy text-white" : "text-navy hover:bg-white/60")
   const ask = !x?.contactName || (method === "phone" ? !field(d, "contact").v : !field(d, "email").v)
   return (
     <Sheet open onClose={onClose} title="Share a missing pet post">
-      <p className="text-[13.5px] leading-[19px] text-muted-foreground">Made from your report. Check it, edit it, then share or copy it — nothing is posted automatically.</p>
+      <p className="text-[13.5px] leading-[19px] text-muted-foreground">A picture made from your report, ready for a story or a feed post. Nothing is posted automatically.</p>
+      <div role="radiogroup" aria-label="Picture size" className="flex gap-1">
+        {(Object.keys(POST_SIZE) as PostFormat[]).map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={format === k} onClick={() => setFormat(k)} className={pill(format === k)}>
+            {POST_SIZE[k].label}
+          </button>
+        ))}
+      </div>
+      <div className="grid min-h-[200px] shrink-0 place-items-center">
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a picture drawn on this device (blob: URL)
+          <img
+            src={image.url}
+            alt={`Missing pet picture for a ${POST_SIZE[format].label.toLowerCase()}`}
+            className={cn("rounded-[18px] shadow-soft", format === "story" ? "h-[400px] w-auto" : "w-[280px]")}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">Drawing your picture…</p>
+        )}
+      </div>
       {ask && <b className="text-[14px]">Who should people contact?</b>}
       <label className="flex flex-col gap-1 text-[13px] font-bold">
         Contact name
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="First name is enough" autoComplete="given-name" className={inputCls} />
       </label>
-      <div role="radiogroup" aria-label="Contact shown in the post" className="flex gap-1.5">
+      <div role="radiogroup" aria-label="Contact shown in the post" className="flex gap-1">
         {(["phone", "email"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={method === k}
-            onClick={() => (setMethod(k), setEdited(null))}
-            className={cn("cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold", method === k ? "bg-navy text-white" : "bg-white text-navy shadow-soft")}
-          >
+          <button key={k} type="button" role="radio" aria-checked={method === k} onClick={() => (setMethod(k), setEdited(null))} className={pill(method === k)}>
             {k === "phone" ? "Phone number" : "Email"}
           </button>
         ))}
@@ -1068,35 +1114,23 @@ function SharePostBody({ onClose }: { onClose: () => void }) {
         <input type="email" value={email} onChange={(e) => (setEmail(e.target.value), setEdited(null))} placeholder="you@example.com" aria-label="Email" className={inputCls} />
       )}
       <p className="text-xs font-semibold text-magenta">This {method === "phone" ? "phone number" : "email"} will be visible to everyone who sees your post.</p>
-      <label className="flex flex-col gap-1 text-[13px] font-bold">
-        Post preview
-        <textarea value={text} onChange={(e) => setEdited(e.target.value)} rows={10} className={cn(inputCls, "resize-y text-[14px] leading-[20px] font-normal")} />
-      </label>
-      {d.lostPhoto && (
-        <div className="flex items-center gap-3">
-          <PetPhoto src={d.lostPhoto} size={56} />
-          <a href={d.lostPhoto} download="missing-pet-photo.jpg" className={textBtn}>
-            Save photo
-          </a>
-        </div>
-      )}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={share}>Share</Button>
-        <Button variant="outline" onClick={copy}>
-          Copy text
+        <Button onClick={share} disabled={!image}>
+          Share picture
+        </Button>
+        <Button variant="outline" onClick={download} disabled={!image}>
+          Save picture
         </Button>
       </div>
+      <details className="text-[13px]">
+        <summary className="cursor-pointer font-bold text-navy">Caption for a feed post (optional)</summary>
+        <textarea value={caption} onChange={(e) => setEdited(e.target.value)} rows={8} aria-label="Caption" className={cn(inputCls, "mt-2 w-full resize-y text-[14px] leading-[20px] font-normal")} />
+        <button type="button" onClick={copy} className={cn(textBtn, "mt-1")}>
+          Copy caption
+        </button>
+      </details>
     </Sheet>
   )
-}
-
-async function photoFile(src: string) {
-  try {
-    const blob = await (await fetch(src)).blob()
-    return new File([blob], "missing-pet.jpg", { type: blob.type || "image/jpeg" })
-  } catch {
-    return null
-  }
 }
 
 /* ---------- Print poster: needs a contact name and a phone — asked only here, only if missing ---------- */

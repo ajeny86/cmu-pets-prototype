@@ -523,6 +523,25 @@ function Conversation({
   )
 }
 
+/** Read one of Clue's messages aloud: a round speaker in the bubble's corner (the bubble needs `relative pr-14`). */
+export function ReadButton({ speaking, onRead }: { speaking: boolean; onRead: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRead}
+      aria-pressed={speaking}
+      aria-label={speaking ? "Stop reading this message" : "Read this message aloud"}
+      title={speaking ? "Stop reading" : "Read aloud"}
+      className="absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+        {speaking ? <path d="M16 9v6M20 9v6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
+      </svg>
+    </button>
+  )
+}
+
 function ClueMessage({
   m,
   d,
@@ -547,37 +566,7 @@ function ClueMessage({
       ].join(" ")
     : m.text
   // big enough to see and tap: this is for people who don't see well (spec §13)
-  const read = readText && (
-    <button
-      type="button"
-      onClick={() => onRead(readText)}
-      aria-pressed={speaking}
-      aria-label={
-        speaking ? "Stop reading this message" : "Read this message aloud"
-      }
-      title={speaking ? "Stop reading" : "Read aloud"}
-      className="absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white"
-    >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-        {speaking ? (
-          <path d="M16 9v6M20 9v6" />
-        ) : (
-          <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
-        )}
-      </svg>
-    </button>
-  )
+  const read = readText && <ReadButton speaking={speaking} onRead={() => onRead(readText)} />
   const bubble = (
     <div className="relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p className="whitespace-pre-line">
@@ -1169,18 +1158,20 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
 
 /* ---------- input: type or dictate into the same box (the words appear as you speak), then send ---------- */
 
-function InputBar({ onSend }: { onSend: (text: string) => void }) {
+export function InputBar({ onSend, photos = true, placeholder = "Type or speak…" }: { onSend: (text: string) => void; photos?: boolean; placeholder?: string }) {
   const [v, setV] = useState("")
   const photo = useRef<HTMLInputElement>(null)
   return (
     <form
-      className="sticky bottom-3 z-20 flex items-center gap-1.5 rounded-[26px] bg-white p-2 pl-2 shadow-lift"
+      className={cn("sticky bottom-3 z-20 flex items-center gap-1.5 rounded-[26px] bg-white p-2 shadow-lift", photos ? "pl-2" : "pl-4")}
       onSubmit={(e) => {
         e.preventDefault()
         if (v.trim()) onSend(v.trim())
         setV("")
       }}
     >
+      {photos && (
+        <>
       <Button
         type="button"
         variant="ghost"
@@ -1204,10 +1195,12 @@ function InputBar({ onSend }: { onSend: (text: string) => void }) {
           say({ type: "photo", to: "added" }, "Photo added")
         }}
       />
+        </>
+      )}
       <input
         value={v}
         onChange={(e) => setV(e.target.value)}
-        placeholder="Type or speak…"
+        placeholder={placeholder}
         aria-label="Message to Clue"
         className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]"
       />
