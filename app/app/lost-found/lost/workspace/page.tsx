@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { SearchWorkspace } from "@/components/buddy/lost-search"
+import { SearchWorkspace } from "@/components/buddy/search-workspace"
 import { Screen } from "@/components/buddy/screen"
 
 export const metadata: Metadata = { title: "Search workspace" }

@@ -90,7 +90,7 @@ function startSearch(router: ReturnType<typeof useRouter>) {
   router.push(SEARCH.searching)
 }
 
-function useReadAloud() {
+export function useReadAloud() {
   const [speaking, setSpeaking] = useState<string | null>(null)
   useEffect(() => () => window.speechSynthesis?.cancel(), [])
   const toggle = (id: string, text: string) => {
@@ -362,21 +362,25 @@ function PhotoButton({
   )
 }
 
-function ModeSwitch({
+export function ModeSwitch({
   mode,
   onClue,
   onManual,
+  manualLabel = "Fill in the form myself",
+  label = "How to fill in the report",
 }: {
   mode: "clue" | "manual"
   onClue: () => void
   onManual: () => void
+  manualLabel?: string
+  label?: string
 }) {
   const tab =
     "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold"
   return (
     <div
       role="tablist"
-      aria-label="How to fill in the report"
+      aria-label={label}
       className="flex gap-1 rounded-full bg-white p-1 shadow-soft"
     >
       <button
@@ -401,7 +405,7 @@ function ModeSwitch({
           mode === "manual" ? "bg-navy text-white" : "text-navy hover:bg-tint"
         )}
       >
-        Fill in the form myself
+        {manualLabel}
       </button>
     </div>
   )

@@ -49,7 +49,7 @@ export type ChatMsg = { from: "me" | "ai"; text: string; links?: { href: string;
 export type Request = { id: string; kind: "booking" | "visit"; title: string; at: number }
 
 /** Anonymous numbers about finished searches: no names, contacts, photos, places, ids or descriptions. */
-export type SearchStat = { animal: string; days: number; outcome: "Reunited"; ai: "Yes" | "No" | "Unknown" }
+export type SearchStat = { animal: string; days: number; outcome: "Reunited" | "Closed — reunion not confirmed"; ai: "Yes" | "No" | "Unknown" }
 
 export type Settings = { matchAlerts: boolean; sightingAlerts: boolean; newsletter: boolean }
 

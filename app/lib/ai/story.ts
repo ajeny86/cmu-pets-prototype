@@ -85,6 +85,8 @@ export type SearchMatch = {
   km: number | null
   card: { kind: "found" | "spotted"; title: string; place: string; at: number; species: string | null }
   contact?: { name: string; email: string; message: string; at: number; outcome?: ContactOutcome }
+  /** Picked by the owner on the map — AI didn't suggest it. */
+  fromMap?: boolean
 }
 
 export type LostSearch = {
@@ -97,9 +99,44 @@ export type LostSearch = {
   /** Matching couldn't run (a technical failure, not "no matches"). */
   error?: string | null
   publishedAt?: number
-  /** The owner's name, kept for the next message to a finder. */
+  /** The owner's name, kept for the next message to a finder, the post and the poster. */
   contactName?: string
+  /* ---- Search Workspace (spec "Search Workspace"): one record, shared by Clue and the form ---- */
+  /** Visits to the workspace: matches added after the previous one are "New". */
+  prevVisit?: number
+  lastVisit?: number
+  /** Emails about new potential matches (published reports). Off = unsubscribed; the search goes on. */
+  alerts?: boolean
+  /** A missing-pet poster was made (the checklist ticks itself; printing it can't be known). */
+  posterAt?: number
+  /** Next steps the owner ticked by hand. */
+  steps?: Record<string, boolean>
+  map?: SearchMapSettings
+  /** Where to look for vets, shelters and pet shops; the pet's home stays private (never on the report). */
+  help?: { from: HelpFrom; ll?: [number, number] | null; name?: string; kinds?: HelpKind[] }
+  /** The pet's home area for Nearby help — private, never published. */
+  home?: { ll: [number, number]; name: string } | null
+  /** What the social post shows to reach the owner: the owner picks it. */
+  postContact?: "phone" | "email"
+  /** Clue's conversation in the workspace. */
+  chat?: WorkspaceMsg[]
 }
+
+export type HelpFrom = "last" | "home" | "me" | "other"
+export type HelpKind = "vet" | "shelter" | "shop"
+export type SearchMapSettings = {
+  animals: "same" | "same+unknown" | "all"
+  found: boolean
+  spotted: boolean
+  lost: boolean
+  help: boolean
+  /** The likely area it moved in — an estimate, off by default. */
+  predicted: boolean
+  radiusKm: number
+}
+/** A tool Clue can open in the workspace — the same component the form uses. */
+export type WorkspaceTool = "matches" | "saved" | "map" | "share" | "poster" | "help" | "steps" | "edit" | "recheck" | "found" | "publish"
+export type WorkspaceMsg = { id: string; from: "clue" | "me"; text: string; tool?: WorkspaceTool; at: number }
 
 export type LostDraft = ReportState & {
   fromProfile?: boolean

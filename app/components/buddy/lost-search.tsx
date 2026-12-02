@@ -11,9 +11,9 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { atBearing, TIPS, type LatLng } from "@/lib/ai/engine"
+import type { LatLng } from "@/lib/ai/engine"
 import { cap, field, petLabel, reportProgress, searchOutdated, type SearchMatch } from "@/lib/ai/story"
-import { fmtKm, nearestPlaces } from "@/lib/demo-data"
+import { fmtKm } from "@/lib/demo-data"
 import { REPORT_PATH } from "@/lib/guide"
 import {
   activeMatches,
@@ -24,11 +24,12 @@ import {
   deleteSearch,
   dismissMatch,
   findPotentialMatches,
+  inWorkspace,
+  matchFor,
   publishSearch,
   removeSaved,
   saveMatch,
   saveSearchResult,
-  savedMatches,
   SEARCH,
   setOutcome,
   undoDismiss,
@@ -37,27 +38,25 @@ import {
   viewMatch,
   welcomeInfo,
 } from "@/lib/lost-search"
-import { searchRadiusFor } from "@/lib/search-radius"
-import { getState, update, useBuddy, useHydrated } from "@/lib/store"
+import { getState, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue, type ClueState } from "@/components/buddy/clue"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
 import { centerFor } from "@/components/buddy/lost-report"
-import { BuddyMap, MapKey, type Pin } from "@/components/buddy/map"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
 /* ---------- shared bits ---------- */
 
-const linkBtn =
+export const linkBtn =
   "inline-flex h-12 items-center justify-center rounded-full px-[22px] text-[15px] font-semibold transition-all"
-const navyBtn = cn(linkBtn, "bg-navy text-white shadow-btn hover:bg-primary-hover")
-const whiteBtn = cn(linkBtn, "bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white")
-const textBtn = "cursor-pointer text-[13.5px] font-bold text-navy underline-offset-2 hover:underline"
-const inputCls =
+export const navyBtn = cn(linkBtn, "bg-navy text-white shadow-btn hover:bg-primary-hover")
+export const whiteBtn = cn(linkBtn, "bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white")
+export const textBtn = "cursor-pointer text-[13.5px] font-bold text-navy underline-offset-2 hover:underline"
+export const inputCls =
   "w-full rounded-[14px] bg-white px-3 py-2.5 text-[14.5px] text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]"
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 /** Clue says something: the small Clue and a speech bubble (the same look as on the report screen). */
 export function ClueSays({ children, state = "hello", className }: { children: React.ReactNode; state?: ClueState; className?: string }) {
@@ -85,16 +84,18 @@ export function fmtWhen(at: number) {
   return `${day}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
 }
 
-const kindLabel = (k: "found" | "spotted") => (k === "found" ? "Found" : "Spotted")
+export const kindLabel = (k: "found" | "spotted") => (k === "found" ? "Found" : "Spotted")
 /** Design system tags: Lost pink · Found navy · Other green (a sighting) · Match teal (the match's state). */
-const kindTag = (k: "found" | "spotted") => (k === "found" ? "found" : "other") as "found" | "other"
-const finderWord = (k: "found" | "spotted") => (k === "found" ? "finder" : "reporter")
+export const kindTag = (k: "found" | "spotted") => (k === "found" ? "found" : "other") as "found" | "other"
+export const finderWord = (k: "found" | "spotted") => (k === "found" ? "finder" : "reporter")
 
 /** Set while "My pet is found" ends the search, so the page it was on doesn't send the owner back to an empty report. */
 let ending = false
+/** Call right before ending or deleting the open search and leaving its page. */
+export const markEnding = () => void (ending = true)
 
 /** The open report, once the saved state is read. Pages after the report send people back to it when there's none. */
-function useOpenSearch(needSearch = true) {
+export function useOpenSearch(needSearch = true) {
   const s = useBuddy()
   const ready = useHydrated()
   const router = useRouter()
@@ -106,7 +107,7 @@ function useOpenSearch(needSearch = true) {
   return { s, d, ready: ready && !missing, router }
 }
 
-function NoPhoto({ size = 96, className }: { size?: number; className?: string }) {
+export function NoPhoto({ size = 96, className }: { size?: number; className?: string }) {
   return (
     <div
       className={cn("flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-[14px] bg-tint text-center text-[10.5px] leading-[13px] font-semibold text-periwinkle-2", className)}
@@ -194,7 +195,7 @@ export function DeleteSearchDialog({ id, onClose, onDeleted }: { id: string | nu
   )
 }
 
-function PetIsFoundButton({ viaMatch, className, children = "My pet is found" }: { viaMatch?: string; className?: string; children?: React.ReactNode }) {
+export function PetIsFoundButton({ viaMatch, className, children = "My pet is found" }: { viaMatch?: string; className?: string; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -223,7 +224,7 @@ export function SearchingMatches() {
         const from: LatLng | null = known ? await centerFor(draft) : null
         const found = await findPotentialMatches(draft, from)
         saveSearchResult(found)
-        router.replace(getState().draft.submitted ? SEARCH.workspace : SEARCH.matches)
+        router.replace(inWorkspace(getState().draft) ? SEARCH.workspace : SEARCH.matches)
       } catch (e) {
         console.error("Matching failed", e)
         saveSearchResult(null, "Matching failed")
@@ -271,25 +272,25 @@ export function SearchingMatches() {
 
 /* ---------- the list ---------- */
 
-function useDismiss() {
-  return (key: string) => {
-    dismissMatch(key)
+export function useDismiss() {
+  return (key: string, from: LatLng | null = null) => {
+    dismissMatch(key, from)
     toast("Match dismissed.", { label: "Undo", run: () => undoDismiss(key) })
   }
 }
 
 /** The matches straight on the page, a thin line between them — no cards or frames around them. */
-function MatchList({ matches }: { matches: SearchMatch[] }) {
+export function MatchList({ matches, fresh }: { matches: SearchMatch[]; /** show the New tag on these (the workspace decides what's new) */ fresh?: boolean }) {
   return (
     <div className="flex flex-col divide-y divide-line border-y border-line">
       {matches.map((m) => (
-        <MatchRow key={m.key} m={m} />
+        <MatchRow key={m.key} m={m} fresh={fresh} />
       ))}
     </div>
   )
 }
 
-function MatchRow({ m }: { m: SearchMatch }) {
+function MatchRow({ m, fresh }: { m: SearchMatch; fresh?: boolean }) {
   const s = useBuddy()
   const dismiss = useDismiss()
   const c = candidateFor(s, m.key)
@@ -310,7 +311,7 @@ function MatchRow({ m }: { m: SearchMatch }) {
                 ✉ Contacted{m.contact?.outcome === "unsure" ? " · unsure" : " · waiting for a reply"}
               </Badge>
             )}
-            {m.status === "new" && !m.viewed && <Badge variant="match" className="text-[11px]">New</Badge>}
+            {m.status === "new" && (fresh ?? !m.viewed) && <Badge variant="match" className="text-[11px]">New</Badge>}
           </span>
           <b className="text-[15px] leading-[19px] font-extrabold">{m.card.title}</b>
           <span className="text-xs leading-4 text-muted-foreground">
@@ -374,6 +375,7 @@ export function PotentialMatches() {
   const dismissed = x.matches.length - list.length
   const n = list.filter((m) => !unavailable(s, m.key)).length
   const published = !!d.submitted
+  const ws = inWorkspace(d)
   const said =
     x.error && !x.ranAt
       ? "I couldn’t check for matches because of a technical problem — it doesn’t mean there are none. Please try again."
@@ -384,7 +386,7 @@ export function PotentialMatches() {
           : "I haven’t found any potential matches yet.\n\nYour report is ready to publish so more people can help. I’ll also keep checking new reports for potential matches once your report is published."
   return (
     <div className="flex flex-col gap-4">
-      <BackLink href={published ? SEARCH.workspace : REPORT_PATH}>{published ? "Search workspace" : "My report"}</BackLink>
+      <BackLink href={ws ? SEARCH.workspace : REPORT_PATH}>{ws ? "Search workspace" : "My report"}</BackLink>
       <PageTitle title="Potential matches" />
       <ClueSays state={n ? "search" : "no-results"}>{said}</ClueSays>
       {x.error && !x.ranAt && (
@@ -396,13 +398,10 @@ export function PotentialMatches() {
       {list.length > 0 && (
         <MatchList matches={list} />
       )}
-      {published ? (
-        <Link href={SEARCH.workspace} className={navyBtn}>
-          Back to search workspace
-        </Link>
-      ) : (
-        <PublishPrompt title={n ? "Still haven’t found your pet?" : "Publish your report"} />
-      )}
+      {!published && <PublishPrompt title={n ? "Still haven’t found your pet?" : "Publish your report"} />}
+      <Link href={SEARCH.workspace} className={published ? navyBtn : whiteBtn}>
+        {ws ? "Back to search workspace" : "Continue to search workspace"}
+      </Link>
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-1">
         <Link href={REPORT_PATH} className={textBtn}>
           View & edit report
@@ -415,7 +414,7 @@ export function PotentialMatches() {
 }
 
 /** The report changed after the last search: offer to check again (it never re-runs by itself). */
-function Outdated() {
+export function Outdated() {
   const router = useRouter()
   return (
     <div className="flex flex-col gap-2">
@@ -504,20 +503,22 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
   const { s, d, ready, router } = useOpenSearch()
   const dismiss = useDismiss()
   const [contact, setContact] = useState(false)
-  const m = d.search?.matches.find((x) => x.key === matchKey)
+  // a stored match, or a report opened from the map that AI didn't suggest (compared on the spot)
+  const m = matchFor(s, d, matchKey, d.lostPin)
+  const stored = !!d.search?.matches.some((x) => x.key === matchKey)
   const seen = !!m?.viewed
   useEffect(() => {
-    if (ready && m && !seen) viewMatch(matchKey)
-  }, [ready, m, seen, matchKey])
+    if (ready && stored && !seen) viewMatch(matchKey)
+  }, [ready, stored, seen, matchKey])
   if (!ready) return null
-  const back = d.submitted ? SEARCH.workspace : SEARCH.matches
+  const back = inWorkspace(d) ? SEARCH.workspace : SEARCH.matches
   if (!m || m.status === "dismissed")
     return (
       <div className="flex flex-col gap-4">
         <BackLink href={back}>Back</BackLink>
         <ClueSays state="no-results">This match isn’t in your list any more.</ClueSays>
-        <Link href={SEARCH.matches} className={navyBtn}>
-          Potential matches
+        <Link href={back} className={navyBtn}>
+          {inWorkspace(d) ? "Back to search workspace" : "Potential matches"}
         </Link>
       </div>
     )
@@ -541,9 +542,10 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-8">
       <div className="flex flex-col gap-4">
-        <BackLink href={back}>{d.submitted ? "Search workspace" : "Potential matches"}</BackLink>
+        <BackLink href={back}>{inWorkspace(d) ? "Search workspace" : "Potential matches"}</BackLink>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant={kindTag(m.card.kind)}>{kindLabel(m.card.kind)}</Badge>
+          {!m.fromMap && <Badge variant="ai">✧ AI match</Badge>}
           {m.status === "saved" && <Badge variant="match">★ Saved</Badge>}
           {m.status === "contacted" && <Badge variant="match">✉ Contacted</Badge>}
         </div>
@@ -588,9 +590,10 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
           </div>
         )}
         <section className="flex flex-col gap-2.5">
-          <h2 className="text-section">Why this could be your pet</h2>
+          <h2 className="text-section">{m.fromMap ? "What looks the same" : "Why this could be your pet"}</h2>
+          {m.fromMap && <p className="-mt-1 text-[13px] leading-[18px] text-muted-foreground">You opened this report on the map — AI didn’t suggest it as a potential match.</p>}
           <ul className="flex flex-col gap-2 text-[14px] leading-[19px]">
-            {(m.reasons.length ? m.reasons : ["Same kind of animal, reported around the right place and time"]).map((r) => (
+            {(m.reasons.length ? m.reasons : [m.fromMap ? "Nothing we could compare matches yet" : "Same kind of animal, reported around the right place and time"]).map((r) => (
               <Point key={r} kind="yes">
                 {r}
               </Point>
@@ -626,7 +629,7 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
               <Button
                 variant="outline"
                 onClick={() => {
-                  saveMatch(m.key)
+                  saveMatch(m.key, d.lostPin)
                   toast("Saved for later")
                 }}
               >
@@ -637,7 +640,7 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
               type="button"
               className={cn(textBtn, "self-center py-2 text-muted-foreground")}
               onClick={() => {
-                dismiss(m.key)
+                dismiss(m.key, d.lostPin)
                 router.push(back)
               }}
             >
@@ -677,7 +680,7 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
           className="h-11"
           onClick={() => {
             dismiss(m.key)
-            router.push(published ? SEARCH.workspace : SEARCH.matches)
+            router.push(inWorkspace(getState().draft) ? SEARCH.workspace : SEARCH.matches)
           }}
         >
           Not my pet
@@ -763,218 +766,10 @@ export function PublishReport() {
         </label>
         {tried && !agree && <span className="-mt-1 text-xs font-semibold text-magenta">Tick the box to publish.</span>}
         <Button type="submit">Publish my report</Button>
-        <Link href={d.search ? SEARCH.matches : REPORT_PATH} className={whiteBtn}>
+        <Link href={d.search ? SEARCH.workspace : REPORT_PATH} className={whiteBtn}>
           Continue without publishing
         </Link>
       </form>
-    </div>
-  )
-}
-
-/* ---------- Search Workspace ---------- */
-
-const LAYERS = ["My report", "Vets & shelters"] as const
-
-export function SearchWorkspace() {
-  const { s, d, ready, router } = useOpenSearch(false)
-  const [deleting, setDeleting] = useState<string | null>(null)
-  const [center, setCenter] = useState<LatLng | null>(null)
-  const place = `${d.lostPin}|${field(d, "lost").v}|${field(d, "city").v}`
-  useEffect(() => {
-    if (!ready) return
-    let live = true
-    centerFor(getState().draft).then((ll) => live && setCenter(ll))
-    return () => {
-      live = false
-    }
-  }, [ready, place])
-  const [phone, setPhone] = useState("")
-  if (!ready) return null
-  const x = d.search
-  const n = petLabel(d)
-  const sp = (field(d, "species").v || d.species || "pet").toLowerCase()
-  const saved = savedMatches(x)
-  const fresh = activeMatches(x).filter((m) => m.status === "new" && !unavailable(s, m.key))
-  const unseen = fresh.filter((m) => !m.viewed).length
-  const email = field(d, "email").v
-  const contactPhone = field(d, "contact").v
-  const base = d.lostPin ?? center
-  const radius = searchRadiusFor(d)
-  const vets = base ? nearestPlaces(base, 3) : []
-  const pins: Pin[] = base ? [{ ll: base, kind: "lost", label: `${cap(n)} · last seen`, permanent: true }, ...vets.map((v) => ({ ll: v.ll, kind: v.kind, label: v.name }) as Pin)] : []
-  const tips = [...(typeof TIPS[sp] === "string" ? [TIPS[sp] as string] : []), ...TIPS.common].map((t) => t.replace("{n}’s name", d.pet ? `${d.pet}’s name` : "its name").replace("{n}", n))
-  const share = async () => {
-    const text = `LOST ${sp.toUpperCase()}: ${cap(n)}. ${field(d, "traits").v} Last seen ${[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ")} · ${field(d, "time").v}.${contactPhone ? ` Call ${contactPhone}.` : ""}`
-    try {
-      if (navigator.share) await navigator.share({ title: `Lost ${sp}: ${n}`, text })
-      else {
-        await navigator.clipboard.writeText(text)
-        toast("Post text copied — paste it in your local groups")
-      }
-    } catch {}
-  }
-  return (
-    <div className="flex flex-col gap-5 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-start md:gap-8">
-      <div className="flex flex-col gap-5">
-        <PageTitle title={`Searching for ${n}`}>
-          {d.submitted
-            ? `Your report is published on the search map${email ? `. We’ll notify you at ${email} about new potential matches` : ""}.`
-            : "Your report isn’t published yet — only you can see it."}
-        </PageTitle>
-
-        {searchOutdated(d) && <Outdated />}
-        {x?.error && <ClueSays state="no-results">The last check for matches failed because of a technical problem — it doesn’t mean there are none.</ClueSays>}
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-base font-extrabold">Your lost pet report</h2>
-          <div className="flex items-center gap-3 rounded-card bg-white p-3 shadow-soft">
-            <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={72} />
-            <span className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
-              <Badge variant="lost" className="text-[11px]">{d.submitted ? `Lost ${sp} · published` : `Lost ${sp} · not published`}</Badge>
-              <b className="text-base font-extrabold text-navy">{cap(n)}</b>
-              {field(d, "time").v && <span>📅 {field(d, "time").v}</span>}
-              <span>📍 {[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ") || "Place not set"}</span>
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link href={REPORT_PATH} className={cn(whiteBtn, "h-11 flex-1 px-4 whitespace-nowrap")}>
-              View & edit report
-            </Link>
-            <PetIsFoundButton className="h-11 flex-1 px-4" />
-          </div>
-          {!d.submitted && <PublishPrompt title="Publish your report" />}
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <h2 className="text-base font-extrabold">Potential matches</h2>
-          <Link href={SEARCH.matches} className="flex items-center gap-3 rounded-card bg-white p-3.5 shadow-soft hover:shadow-lift">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint text-lg">✧</span>
-            <span className="min-w-0">
-              <b className="block text-sm font-extrabold">
-                {fresh.length ? `${fresh.length} potential match${fresh.length > 1 ? "es" : ""} to check` : "No new potential matches"}
-                {unseen ? ` · ${unseen} new` : ""}
-              </b>
-              <span className="block text-xs text-muted-foreground">
-                {x?.ranAt ? `Last checked ${fmtWhen(x.ranAt).toLowerCase()}` : "Not checked yet"}
-              </span>
-            </span>
-            <span className="ml-auto">→</span>
-          </Link>
-          {!searchOutdated(d) && (
-            <Button variant="green" className="self-start" onClick={() => router.push(SEARCH.searching)}>
-              {x?.ranAt ? "Check for matches again" : "Check for matches"}
-            </Button>
-          )}
-        </section>
-
-        {saved.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <div>
-              <h2 className="text-base font-extrabold">
-                Saved matches <span className="text-muted-foreground">· {saved.length}</span>
-              </h2>
-              <p className="text-xs text-muted-foreground">Animals you’ve saved to check later.</p>
-            </div>
-            <MatchList matches={saved} />
-          </section>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={share}>
-              Share post
-            </Button>
-            <Link href="/flyer?type=lost" className={cn(navyBtn, "flex-1 px-4")}>
-              Print poster
-            </Link>
-          </div>
-          {!contactPhone && (
-            <form
-              className="flex flex-col gap-2 rounded-[18px] bg-white/80 p-3.5 shadow-soft"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!/^\+?[\d\s()-]{7,}$/.test(phone)) return toast("Add a phone number, e.g. +351 900 000 000")
-                update((st) => {
-                  const f = field(st.draft, "contact")
-                  Object.assign(f, { v: phone, s: "ok" })
-                })
-                toast("Added to your poster")
-              }}
-            >
-              <b className="text-sm">A phone number for the poster?</b>
-              <p className="text-xs text-muted-foreground">People on the street can only call. It’s only printed on your poster.</p>
-              <div className="flex gap-2">
-                <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+351 900 000 000" className="h-10 min-w-0 flex-1 rounded-full bg-white px-3.5 text-sm shadow-soft outline-none" />
-                <Button type="submit" className="h-10">
-                  Add
-                </Button>
-              </div>
-            </form>
-          )}
-        </div>
-
-        <Link href={REPORT_PATH} className="flex items-center gap-2 self-start text-[13.5px] font-bold text-pink-ink underline">
-          ✧ Ask Clue about your search
-        </Link>
-
-        <details className="rounded-card bg-white/70 p-4 shadow-soft">
-          <summary className="cursor-pointer font-extrabold">What to do in the next 24 hours</summary>
-          <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-[13.5px] leading-[19px]">
-            {tips.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-        </details>
-        <button type="button" className={cn(textBtn, "self-start text-magenta")} onClick={() => setDeleting(d.id ?? null)}>
-          Delete this report
-        </button>
-        <DeleteSearchDialog
-          id={deleting}
-          onClose={() => setDeleting(null)}
-          onDeleted={() => {
-            ending = true
-            router.push("/")
-          }}
-        />
-      </div>
-
-      <section className="flex flex-col gap-3 md:sticky md:top-24">
-        {base && (
-          <>
-            <BuddyMap
-              className="h-[260px] md:h-[400px]"
-              center={base}
-              zoom={14}
-              pins={pins}
-              circle={{ center: base, radius: radius.km * 1000 }}
-              fit={[0, 90, 180, 270].map((deg) => atBearing(base, radius.km, deg))}
-            />
-            <MapKey items={[["lost", LAYERS[0]], ["vet", LAYERS[1]]]} />
-            <p className="text-[13px] leading-[18px] text-muted-foreground">
-              <b className="text-navy">Searching within ~{fmtKm(radius.km)}</b> — {radius.why}.
-            </p>
-          </>
-        )}
-        {vets.length > 0 && (
-          <>
-            <h2 className="text-base font-extrabold">Vets & shelters nearby</h2>
-            <p className="-mt-2 text-xs text-muted-foreground">Someone may bring {n} in. Ask them to scan for a microchip.</p>
-            <ul className="flex flex-col gap-2">
-              {vets.map((v) => (
-                <li key={v.id} className="flex items-center gap-3 rounded-[16px] bg-white/85 p-3 shadow-soft">
-                  <span className={cn("grid size-9 place-items-center rounded-full text-base", v.kind === "vet" ? "bg-topic-green" : "bg-teal-soft")}>{v.kind === "vet" ? "🩺" : "🏠"}</span>
-                  <span className="min-w-0 flex-1">
-                    <b className="block truncate text-sm">{v.name}</b>
-                    <span className="block text-xs text-muted-foreground">
-                      {fmtKm(v.km)} · {v.hours}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
     </div>
   )
 }
@@ -984,28 +779,64 @@ export function SearchWorkspace() {
 export function WelcomeHome() {
   const ready = useHydrated()
   const router = useRouter()
+  const member = !!useBuddy().profile
   useEffect(() => void (ending = false), [])
   if (!ready) return null
   const info = welcomeInfo()
   const name = info?.name?.trim()
-  const text = info?.published
-    ? "Your search is complete. Your lost pet report has been removed from the map, and match notifications have been stopped."
-    : name
-      ? "We’re so glad your pet is back home. Your search is complete."
-      : "Your search is complete."
+  const done = () => clearWelcome()
   return (
     <div className="flex flex-col items-center gap-4 pt-6 text-center">
       <Clue state="success" width={160} alt="Clue is happy" />
-      <PageTitle title={name ? `Welcome home, ${name}!` : "We’re so glad your pet is back home!"}>{text}</PageTitle>
-      <Button
-        className="w-full md:w-auto"
-        onClick={() => {
-          clearWelcome()
-          router.push("/")
-        }}
-      >
-        Back to home
-      </Button>
+      <PageTitle title={name ? `Welcome home, ${name}!` : "We’re so glad your pet is back home!"}>
+        Your search is complete.
+        {info?.published ? " Your lost pet report has been removed from the map, and match notifications have been stopped." : ""}
+      </PageTitle>
+      {!member && (
+        <section className="flex w-full max-w-[460px] flex-col gap-3 border-t border-line pt-5 text-left">
+          <h2 className="text-section">There’s more to buddy</h2>
+          <p className="text-[14px] leading-[19px] text-muted-foreground">Create a free account and discover more ways to care for your pet.</p>
+          <ul className="flex flex-col gap-2 text-[14px] leading-[19px] text-navy">
+            {[
+              "Create your pet’s profile",
+              "Discover pet-friendly services nearby",
+              "Be better prepared if your pet goes missing again — your pet’s profile fills in a lost report for you",
+            ].map((t) => (
+              <li key={t} className="flex items-start gap-2.5">
+                <span className="mt-px grid size-[18px] shrink-0 place-items-center rounded-full bg-match-soft text-[11px] font-extrabold text-teal" aria-hidden>
+                  ✓
+                </span>
+                {t}
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-col gap-2 pt-1 md:flex-row">
+            <Link href="/signup" onClick={done} className={navyBtn}>
+              Create free account
+            </Link>
+            <Button
+              variant="outline"
+              onClick={() => {
+                done()
+                router.push("/")
+              }}
+            >
+              Back to home
+            </Button>
+          </div>
+        </section>
+      )}
+      {member && (
+        <Button
+          className="w-full md:w-auto"
+          onClick={() => {
+            done()
+            router.push("/")
+          }}
+        >
+          Back to home
+        </Button>
+      )}
     </div>
   )
 }

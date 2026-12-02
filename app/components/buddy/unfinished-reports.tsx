@@ -75,17 +75,29 @@ export function UnfinishedReports() {
                 <span className="text-xs font-semibold">
                   {searched ? (k ? `${k} potential match${k > 1 ? "es" : ""}` : "No potential matches yet") : `${p.done} of ${p.total} required fields completed`}
                 </span>
-                <span className="mt-1 flex gap-3 text-[13.5px] font-bold">
+                <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13.5px] font-bold">
                   <button
                     type="button"
                     className="cursor-pointer text-navy underline-offset-2 hover:underline"
                     onClick={() => {
                       openDraft(d.id!)
-                      router.push(searched ? SEARCH.matches : REPORT_PATH)
+                      router.push(searched ? SEARCH.workspace : REPORT_PATH)
                     }}
                   >
-                    {searched ? "Return to matches" : "Continue"}
+                    {searched ? "Continue search" : "Continue"}
                   </button>
+                  {searched && (
+                    <button
+                      type="button"
+                      className="cursor-pointer text-navy underline-offset-2 hover:underline"
+                      onClick={() => {
+                        openDraft(d.id!)
+                        router.push(REPORT_PATH)
+                      }}
+                    >
+                      View & edit report
+                    </button>
+                  )}
                   <button type="button" className="cursor-pointer text-magenta underline-offset-2 hover:underline" onClick={() => setAsk(d)}>
                     Delete
                   </button>

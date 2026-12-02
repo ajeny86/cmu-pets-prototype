@@ -10,7 +10,7 @@
 
 import { LOOKALIKE, type LatLng } from "@/lib/ai/engine"
 import { photoSimilarity } from "@/lib/ai/photo"
-import { cap, field, freshDraft, petLabel, searchBasis, sizeMatters, type LostDraft, type LostSearch, type SearchMatch } from "@/lib/ai/story"
+import { cap, field, freshDraft, petLabel, searchBasis, searchOutdated, sizeMatters, type LostDraft, type LostSearch, type SearchMapSettings, type SearchMatch } from "@/lib/ai/story"
 import { fmtKm, kmBetween } from "@/lib/demo-data"
 import { AREAS, REPORTS, type PetReport } from "@/lib/lost-pets/db"
 import { reportDate, toColour, toSize, toSpecies } from "@/lib/lost-pets/query"
@@ -103,6 +103,15 @@ export function candidates(s: BuddyState): Candidate[] {
   return [...REPORTS.filter((r) => r.status !== "lost").map(fromDb), ...s.foundReports.map(fromLocal)]
 }
 
+/** Other people's lost pets, for the map's "Other lost pets" layer (the database's; this device's other searches). */
+export function otherLost(s: BuddyState, ownId?: string) {
+  const db = REPORTS.filter((r) => r.status === "lost").map((r) => ({ key: `db:${r.id}`, species: r.species as string | null, title: titleOf({ size: r.size, colourText: r.coat, colour: r.colour, breed: r.breed, species: r.species }), place: `${r.place}, ${AREAS[r.area].name}`, ll: AREAS[r.area].ll as LatLng }))
+  const mine = s.reports
+    .filter((r) => r.id !== ownId && r.draft.lostPin)
+    .map((r) => ({ key: `lost:${r.id}`, species: toSpecies(field(r.draft, "species").v || r.draft.species), title: cap(petLabel(r.draft)), place: field(r.draft, "lost").v || field(r.draft, "city").v, ll: r.draft.lostPin as LatLng }))
+  return [...db, ...mine]
+}
+
 export const candidateFor = (s: BuddyState, key: string) => candidates(s).find((c) => c.key === key) ?? null
 
 /** Saved or contacted match whose report is gone: closed because the animal went home, or removed. */
@@ -135,9 +144,7 @@ function lostOf(d: LostDraft): Lost {
   since.setHours(0, 0, 0, 0)
   const colourText = v("colour") || d.photoColour
   const breed = v("breed") || d.photoBreed
-  // marks that only repeat the breed or colour ("Dachshund, brown" from a photo) aren't marks
-  const marks = v("traits")
-  const own = marks && words(marks).some((w) => !words(breed).includes(w) && !toColour(w)) ? marks : null
+  const own = ownMarks(d)
   return {
     species: toSpecies(v("species") || d.species),
     breed,
@@ -154,6 +161,13 @@ function lostOf(d: LostDraft): Lost {
   }
 }
 
+/** Special marks, unless they only repeat the breed or colour ("Dachshund, brown" from a photo). */
+export function ownMarks(d: LostDraft) {
+  const marks = field(d, "traits").v.trim()
+  const breed = field(d, "breed").v.trim() || d.photoBreed
+  return marks && words(marks).some((w) => !words(breed).includes(w) && !toColour(w)) ? marks : null
+}
+
 const STOP = new Set(["with", "white", "black", "brown", "grey", "gray", "small", "large", "very", "little", "some", "that", "this", "have", "near", "left", "right", "on", "the"])
 const words = (s: string | null) => (s || "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3 && !STOP.has(w))
 const SIZES = ["small", "medium", "large"] as const
@@ -161,10 +175,10 @@ const SIZES = ["small", "medium", "large"] as const
 export type Evaluated = Omit<SearchMatch, "status" | "prev" | "viewed" | "addedAt" | "contact">
 
 /** Compares one report with the lost pet. null: it can't be this pet, or nothing about it looks like this pet. */
-export function evaluate(lost: Lost, c: Candidate, from: LatLng | null, radiusKm: number, sim: number | null): Evaluated | null {
+export function evaluate(lost: Lost, c: Candidate, from: LatLng | null, radiusKm: number, sim: number | null, force = false): Evaluated | null {
   if (c.reunited) return null
-  if (lost.species && c.species && lost.species !== c.species) return null
-  if (c.at < lost.since) return null // reported before the pet went missing
+  if (!force && lost.species && c.species && lost.species !== c.species) return null
+  if (!force && c.at < lost.since) return null // reported before the pet went missing
   const reasons: string[] = []
   const differences: string[] = []
   const unknown: string[] = []
@@ -269,12 +283,14 @@ export function evaluate(lost: Lost, c: Candidate, from: LatLng | null, radiusKm
   if (days <= 7) reasons.push(days <= 0 ? `${seen} the day ${lost.pet} went missing` : `${seen} ${days} day${days > 1 ? "s" : ""} after ${lost.pet} went missing`)
   else if (days > 30) differences.push(`${seen} ${days} days after ${lost.pet} went missing`)
 
+  if (lost.species && c.species && lost.species !== c.species) differences.unshift(`Kind of animal: yours is a ${lost.species}, this one is a ${c.species}`)
+  if (c.at < lost.since) differences.unshift(`${seen} before ${lost.pet} went missing`)
   const photoTwin = sim != null && sim >= 0.8
-  if (clash && !photoTwin) return null
+  if (clash && !photoTwin && !force) return null
   // looks alike, or nothing about its looks could be checked and it was seen around the right place
   const lookAlike = visual >= 2
   const unchecked = compared === 0 && km != null && km <= radiusKm * 2
-  if (!lookAlike && !unchecked) return null
+  if (!lookAlike && !unchecked && !force) return null
 
   const relevance = lookAlike
     ? top
@@ -282,7 +298,9 @@ export function evaluate(lost: Lost, c: Candidate, from: LatLng | null, radiusKm
         .slice(0, 2)
         .map(([, t]) => t)
         .join(" · ")
-    : `Same kind of animal ${c.kind === "found" ? "found" : "seen"} nearby — we couldn’t check how it looks`
+    : unchecked
+      ? `Same kind of animal ${c.kind === "found" ? "found" : "seen"} nearby — we couldn’t check how it looks`
+      : "You picked this one on the map — AI didn’t suggest it"
   return {
     key: c.key,
     rank: visual * 10 + near * 3 + (days <= 7 ? 1 : 0),
@@ -320,7 +338,7 @@ export function mergeMatches(old: SearchMatch[], fresh: Evaluated[], now = Date.
   for (const m of old) {
     const f = fresh.find((x) => x.key === m.key)
     if (m.status === "dismissed") out.push(m)
-    else if (m.status === "saved" || m.status === "contacted") out.push(f ? { ...m, ...strip(f) } : m)
+    else if (m.status === "saved" || m.status === "contacted") out.push(f ? { ...m, ...strip(f), fromMap: false } : m)
     else if (f) out.push({ ...m, ...strip(f) })
   }
   for (const f of fresh) if (!old.some((m) => m.key === f.key)) out.push({ ...strip(f), status: "new", addedAt: now })
@@ -329,7 +347,8 @@ export function mergeMatches(old: SearchMatch[], fresh: Evaluated[], now = Date.
 
 /* ---------- what the owner does (always on the open report) ---------- */
 
-function onSearch(fn: (x: LostSearch, s: BuddyState) => void) {
+/** Changes the open search (no-op when there is none). */
+export function onSearch(fn: (x: LostSearch, s: BuddyState) => void) {
   update((s) => {
     if (s.draft.search) fn(s.draft.search, s)
   })
@@ -363,6 +382,19 @@ export function saveSearchResult(fresh: Evaluated[] | null, error?: string) {
   })
 }
 
+/** A report the owner opened on the map that AI didn't suggest: compared on the spot, not stored until saved or dismissed. */
+export function explore(s: BuddyState, d: LostDraft, key: string, from: LatLng | null): SearchMatch | null {
+  const c = candidateFor(s, key)
+  if (!c) return null
+  const e = evaluate(lostOf(d), c, from, searchRadiusFor(d).km, null, true)
+  return e ? { ...e, status: "new", addedAt: Date.now(), fromMap: true } : null
+}
+
+/** The stored match, or the report compared on the spot (opened from the map). */
+export function matchFor(s: BuddyState, d: LostDraft, key: string, from: LatLng | null) {
+  return d.search?.matches.find((m) => m.key === key) ?? explore(s, d, key, from)
+}
+
 /** Matches still in play: not dismissed. */
 export const activeMatches = (x?: LostSearch) => (x?.matches ?? []).filter((m) => m.status !== "dismissed")
 export const savedMatches = (x?: LostSearch) => (x?.matches ?? []).filter((m) => m.status === "saved" || m.status === "contacted")
@@ -371,32 +403,52 @@ export function viewMatch(key: string) {
   onMatch(key, (m) => void (m.viewed = true))
 }
 
-export function saveMatch(key: string) {
-  onMatch(key, (m) => {
-    if (m.status === "new") m.status = "saved"
+/** Adds a report picked on the map to this search (saved or dismissed), once. */
+function ensure(x: LostSearch, s: BuddyState, key: string, from: LatLng | null) {
+  let m = x.matches.find((y) => y.key === key)
+  if (!m) {
+    const e = explore(s, s.draft, key, from)
+    if (!e) return null
+    m = e
+    x.matches.push(m)
+  }
+  return m
+}
+
+export function saveMatch(key: string, from: LatLng | null = null) {
+  onSearch((x, s) => {
+    const m = ensure(x, s, key, from)
+    if (m?.status === "new") m.status = "saved"
   })
 }
 
 export function unsaveMatch(key: string) {
-  onMatch(key, (m) => {
-    if (m.status === "saved") m.status = "new"
+  onSearch((x) => {
+    const m = x.matches.find((y) => y.key === key)
+    if (m?.status !== "saved") return
+    // picked on the map, not suggested by AI: unsaving just lets it go
+    if (m.fromMap) x.matches = x.matches.filter((y) => y !== m)
+    else m.status = "new"
   })
 }
 
 /** "Not my pet": out of the list at once, never deleted at the source, never suggested again. */
-export function dismissMatch(key: string) {
-  onMatch(key, (m) => {
-    if (m.status === "dismissed") return
+export function dismissMatch(key: string, from: LatLng | null = null) {
+  onSearch((x, s) => {
+    const m = ensure(x, s, key, from)
+    if (!m || m.status === "dismissed") return
     m.prev = m.status
     m.status = "dismissed"
   })
 }
 
 export function undoDismiss(key: string) {
-  onMatch(key, (m) => {
-    if (m.status !== "dismissed") return
+  onSearch((x) => {
+    const m = x.matches.find((y) => y.key === key)
+    if (m?.status !== "dismissed") return
     m.status = m.prev ?? "new"
     delete m.prev
+    if (m.fromMap && m.status === "new") x.matches = x.matches.filter((y) => y !== m)
   })
 }
 
@@ -407,7 +459,7 @@ export const removeSaved = dismissMatch
 export function contactFinder(key: string, msg: { name: string; email: string; message: string }) {
   update((s) => {
     const x = s.draft.search
-    const m = x?.matches.find((y) => y.key === key)
+    const m = x ? ensure(x, s, key, s.draft.lostPin) : null
     if (!x || !m) return
     const at = Date.now()
     m.status = "contacted"
@@ -439,6 +491,7 @@ export function publishSearch(email: string) {
     s.draft.search = { startedAt: now, ranAt: 0, basis: "", matches: [], ...s.draft.search, publishedAt: now }
     submitDraft(s)
     s.settings.matchAlerts = true
+    s.draft.search.alerts = true
   })
 }
 
@@ -446,21 +499,22 @@ export function publishSearch(email: string) {
 
 const WELCOME = "buddy:welcome-home"
 
-/** Ends the search: keeps only anonymous numbers, then deletes the report, its matches, drafts and messages. */
-export function completeSearch(viaMatch?: string) {
+/** Ends the search — "My pet is found" (reunited) or "Close report" (stopped without a confirmed reunion).
+    Keeps only anonymous numbers, then deletes the report, its matches, drafts and messages. No archive. */
+function endSearch(outcome: SearchStat["outcome"], viaMatch?: string) {
   let info = { name: "", published: false }
   update((s) => {
     const d = s.draft
     const id = d.id
     const x = d.search
     const contacted = (x?.matches ?? []).some((m) => m.status === "contacted")
-    const stat: SearchStat = {
+    s.stats.push({
       animal: toSpecies(field(d, "species").v || d.species) ?? "other",
       days: Math.max(0, Math.round((Date.now() - (x?.startedAt ?? d.updatedAt ?? Date.now())) / DAY)),
-      outcome: "Reunited",
-      ai: viaMatch ? "Yes" : contacted ? "Unknown" : "No",
-    }
-    s.stats.push(stat)
+      outcome,
+      // a suggestion alone isn't success: "Yes" only when the owner says the match was their pet
+      ai: outcome !== "Reunited" ? "Unknown" : viaMatch ? "Yes" : contacted ? "Unknown" : "No",
+    })
     info = { name: d.pet, published: !!d.submitted }
     s.drafts = s.drafts.filter((y) => y.id !== id)
     s.reports = s.reports.filter((r) => r.id !== id)
@@ -468,9 +522,19 @@ export function completeSearch(viaMatch?: string) {
     if (s.currentReport === id) s.currentReport = null
     s.draft = freshDraft()
   })
+  return info
+}
+
+export function completeSearch(viaMatch?: string) {
+  const info = endSearch("Reunited", viaMatch)
   try {
     sessionStorage.setItem(WELCOME, JSON.stringify(info))
   } catch {}
+}
+
+/** "Close report": the owner stops searching; not counted as a reunion. */
+export function closeSearch() {
+  endSearch("Closed — reunion not confirmed")
 }
 
 export function welcomeInfo(): { name: string; published: boolean } | null {
@@ -533,5 +597,127 @@ export const SEARCH = {
   home: "/lost-found/lost/welcome-home",
 }
 
-/** Where to go back to for a search: the matches until it's published, the workspace after. */
-export const searchHome = (d: LostDraft) => (d.submitted ? SEARCH.workspace : d.search ? SEARCH.matches : null)
+/** The owner has the workspace: published, or opened it after the first matching. */
+export const inWorkspace = (d: LostDraft) => !!(d.submitted || d.search?.lastVisit)
+
+/** Where a search lives once matching ran: the Search Workspace (published or not). */
+export const searchHome = (d: LostDraft) => (d.submitted || d.search ? SEARCH.workspace : null)
+
+/* ---------- Search Workspace ---------- */
+
+const VISIT = "buddy:workspace-visit"
+
+/** Counts a visit to the workspace once per browser session: matches added after the previous visit are "New". */
+export function markVisit() {
+  const id = getState().draft.id ?? ""
+  try {
+    if (sessionStorage.getItem(VISIT) === id) return
+    sessionStorage.setItem(VISIT, id)
+  } catch {}
+  onSearch((x) => {
+    x.prevVisit = x.lastVisit
+    x.lastVisit = Date.now()
+  })
+}
+
+/** The matches in the workspace's order: new since the last visit, then not reviewed yet (best first), then saved. */
+export function matchGroups(x: LostSearch | undefined, gone: (key: string) => boolean) {
+  const open = activeMatches(x).filter((m) => m.status === "new" && !m.fromMap && !gone(m.key))
+  const isNew = (m: SearchMatch) => !m.viewed && m.addedAt > (x?.prevVisit ?? 0)
+  const byRank = (a: SearchMatch, b: SearchMatch) => b.rank - a.rank
+  return {
+    fresh: open.filter(isNew).sort(byRank),
+    unreviewed: open.filter((m) => !isNew(m)).sort(byRank),
+    saved: savedMatches(x),
+  }
+}
+
+export const defaultMap = (): SearchMapSettings => ({ animals: "same", found: true, spotted: true, lost: false, help: false, predicted: false, radiusKm: 2 })
+export const mapSettings = (d: LostDraft): SearchMapSettings => ({ ...defaultMap(), ...d.search?.map })
+
+/** Published reports keep being checked for new matches; a search the owner changed waits for "Check for matches again". */
+export function needsAutoCheck(d: LostDraft, now = Date.now()) {
+  const x = d.search
+  return !!(d.submitted && x?.ranAt && !searchOutdated(d) && now - x.ranAt > 10 * 60e3)
+}
+
+/* ---------- recommended next steps ---------- */
+
+export type Step = { id: string; text: string; auto?: boolean; done: boolean; tool?: "matches" | "share" | "poster" | "help" | "publish" | "map" }
+
+/** Adapts to the animal, how long it's been, and what the owner already did. Only facts the app can know tick
+    themselves (published, poster made); printing, posting or calling is ticked by the owner. */
+export function nextSteps(d: LostDraft, newCount: number): Step[] {
+  const x = d.search
+  const ticked = (id: string) => !!x?.steps?.[id]
+  const sp = toSpecies(field(d, "species").v || d.species)
+  const n = petLabel(d)
+  const days = daysSinceLost(d)
+  const out: Step[] = []
+  const add = (id: string, text: string, tool?: Step["tool"]) => out.push({ id, text, done: ticked(id), tool })
+  out.push({ id: "publish", text: "Publish your report", auto: true, done: !!d.submitted, tool: d.submitted ? undefined : "publish" })
+  if (newCount) out.push({ id: "new-matches", text: `Check ${newCount} new potential match${newCount > 1 ? "es" : ""}`, auto: true, done: false, tool: "matches" })
+  if (sp === "cat") add("look", days < 2 ? "Check hiding places within a few houses: under cars, in sheds, basements and garages" : "Check hiding places again at dawn and dusk — cats often stay close and quiet")
+  else if (sp === "dog") add("look", `Walk nearby streets and parks, calling ${n} calmly`)
+  else add("look", "Check nearby hedges, gardens and low hiding places")
+  if (days < 2 && (sp === "cat" || sp === "dog")) add("smell", "Leave something that smells of home by the door")
+  add("vets", "Contact nearby veterinary clinics and shelters", "help")
+  add("share", "Share your missing pet post", "share")
+  out.push({ id: "poster", text: "Create a missing pet poster", auto: true, done: !!x?.posterAt, tool: "poster" })
+  if (x?.posterAt) add("put-up", `Put up posters near where ${n} went missing and near home`, "help")
+  if (days >= 3) add("shelters-visit", `Visit shelters in person — staff may not recognise ${n} from a description`, "help")
+  return out
+}
+
+export function tickStep(id: string, on: boolean) {
+  onSearch((x) => {
+    x.steps = { ...x.steps, [id]: on }
+  })
+}
+
+/* ---------- the social post (from the saved report; nothing is posted by the app) ---------- */
+
+const MONTH = { day: "numeric", month: "long" } as const
+
+/** "1 December" from the report's missing-since; null when not known. */
+export function missingDate(d: LostDraft) {
+  const t = field(d, "time")
+  if (t.date) return new Date(t.date + "T12:00").toLocaleDateString("en-GB", MONTH)
+  const days = daysSinceLost(d)
+  if (!t.v) return null
+  return new Date(Date.now() - days * DAY).toLocaleDateString("en-GB", MONTH)
+}
+
+/** Clean values only: no prompts, placeholders or "Not sure". */
+export function clean(v: string | null | undefined) {
+  const t = (v || "").trim()
+  // no placeholders, prompts or bare map coordinates ("Pin 38.7223, -9.1393")
+  if (!t || /^(not sure|unknown|n\/a|none|-)$/i.test(t) || /likely|\bor\b.*mixed|placeholder/i.test(t) || /^pin\s+-?\d/i.test(t)) return ""
+  return t
+}
+
+export function postText(d: LostDraft, contact: { name: string; value: string }) {
+  const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
+  const sp = (toSpecies(v("species") || d.species) ?? "pet").toUpperCase()
+  const name = d.pet?.trim()
+  const who = name || `this ${sp.toLowerCase()}`
+  const where = [v("lost"), v("city")].filter(Boolean).join(", ")
+  const when = missingDate(d)
+  const lines = [
+    `MISSING ${sp}${name ? ` — ${name.toUpperCase()}` : ""}`,
+    "",
+    [cap(name || `our ${sp.toLowerCase()}`), "went missing", when ? `on ${when}` : "", where ? `near ${where}` : ""].filter(Boolean).join(" ") + ".",
+    [v("breed") || d.photoBreed, v("size") && v("size").toLowerCase(), v("colour") && `${v("colour").toLowerCase()} coat`, v("collar") && `collar: ${v("collar")}`].filter(Boolean).join(", "),
+    ownMarks(d) ? `Special marks: ${clean(ownMarks(d))}` : "",
+    "",
+    `If you’ve seen ${who} or have any information, please contact ${contact.name}.`,
+    `Contact: ${contact.value}`,
+    "",
+    `Please share this post to help bring ${name || "them"} home.`,
+  ]
+  return lines
+    .filter((l, i, a) => l !== "" || (a[i - 1] !== "" && i > 0))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+}
