@@ -514,7 +514,8 @@ function ClueMessage({
       aria-label={
         speaking ? "Stop reading this message" : "Read this message aloud"
       }
-      className="mt-1 inline-flex min-h-10 cursor-pointer items-center gap-2 self-start rounded-full bg-tint px-3.5 text-[14px] font-bold text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white"
+      title={speaking ? "Stop reading" : "Read aloud"}
+      className="absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white"
     >
       <svg
         width="20"
@@ -534,11 +535,10 @@ function ClueMessage({
           <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
         )}
       </svg>
-      {speaking ? "Stop reading" : "Read aloud"}
     </button>
   )
   const bubble = (
-    <div className="flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft">
+    <div className="relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p>
         {m.data?.signIn && !getState().profile ? (
           <SignInLink text={m.text} />
@@ -589,7 +589,7 @@ function ClueMessage({
   if (m.data?.benefits)
     return (
       <div className="flex flex-col gap-2">
-        <div className="flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white px-4 py-3.5 text-[15px] leading-[21px] text-navy shadow-soft">
+        <div className="relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
           <b className="text-[16.5px] leading-[22px]">
             Here’s what we can do together:
           </b>
