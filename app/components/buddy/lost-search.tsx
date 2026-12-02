@@ -109,10 +109,14 @@ function useOpenSearch(needSearch = true) {
 function NoPhoto({ size = 96, className }: { size?: number; className?: string }) {
   return (
     <div
-      className={cn("grid shrink-0 place-items-center rounded-[14px] bg-tint px-1 text-center text-[11px] leading-[14px] font-semibold text-periwinkle-2", className)}
+      className={cn("flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-[14px] bg-background text-center text-[10.5px] leading-[13px] font-semibold text-periwinkle-2", className)}
       style={{ width: size, height: size }}
+      aria-label="No photo available"
     >
-      No photo available
+      <span className="text-[20px] leading-none opacity-60" aria-hidden>
+        🐾
+      </span>
+      No photo
     </div>
   )
 }
@@ -274,14 +278,25 @@ function useDismiss() {
   }
 }
 
-function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
+/** The matches as one white list with thin lines between them — not a stack of separate cards. */
+function MatchList({ matches }: { matches: SearchMatch[] }) {
+  return (
+    <div className="flex flex-col divide-y divide-line rounded-card bg-white px-4 shadow-soft">
+      {matches.map((m) => (
+        <MatchRow key={m.key} m={m} />
+      ))}
+    </div>
+  )
+}
+
+function MatchRow({ m }: { m: SearchMatch }) {
   const s = useBuddy()
   const dismiss = useDismiss()
   const c = candidateFor(s, m.key)
   const gone = unavailable(s, m.key)
-  const size = compact ? 72 : 96
+  const size = 72
   return (
-    <article className={cn("flex flex-col gap-2.5 rounded-card bg-white p-3 shadow-soft md:p-4", gone && "opacity-90")}>
+    <article className="flex flex-col gap-2 py-4">
       <div className="flex gap-3">
         {c?.photo ? <PetPhoto src={c.photo} size={size} /> : <NoPhoto size={size} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -306,7 +321,7 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
         </div>
       </div>
       {gone ? (
-        <div className="flex flex-col gap-1.5 rounded-[14px] bg-tint p-3">
+        <div className="flex flex-col gap-1 pl-[84px]">
           <b className="text-sm">{gone === "reunited" ? "Pet reunited" : "Report no longer available"}</b>
           <span className="text-xs text-muted-foreground">
             {gone === "reunited" ? "This animal is back with its family." : "This report has been closed or removed."}
@@ -316,7 +331,7 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 pl-[84px]">
           <Link href={SEARCH.match(m.key)} className={textBtn}>
             View details
           </Link>
@@ -326,8 +341,8 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
             </button>
           )}
           {m.status === "saved" && (
-            <button type="button" className={cn(textBtn, "text-muted-foreground")} onClick={() => unsaveMatch(m.key)}>
-              Saved ✓ · Unsave
+            <button type="button" className={textBtn} onClick={() => unsaveMatch(m.key)}>
+              Unsave
             </button>
           )}
           <button type="button" className={cn(textBtn, "text-muted-foreground")} onClick={() => dismiss(m.key)}>
@@ -341,7 +356,7 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
 
 function PublishPrompt({ title = "Still haven’t found your pet?" }: { title?: string }) {
   return (
-    <section className="flex flex-col gap-2 rounded-card bg-white p-4 shadow-soft md:p-5">
+    <section className="flex flex-col gap-2 pt-2">
       <b className="text-[17px] font-extrabold">{title}</b>
       <p className="text-[13.5px] leading-[19px] text-muted-foreground">Publish your report so more people can help you find your pet.</p>
       <Link href={SEARCH.publish} className={cn(navyBtn, "mt-1")}>
@@ -379,11 +394,7 @@ export function PotentialMatches() {
       )}
       {searchOutdated(d) && <Outdated />}
       {list.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {list.map((m) => (
-            <MatchCard key={m.key} m={m} />
-          ))}
-        </div>
+        <MatchList matches={list} />
       )}
       {published ? (
         <Link href={SEARCH.workspace} className={navyBtn}>
@@ -839,9 +850,7 @@ export function SearchWorkspace() {
               </h2>
               <p className="text-xs text-muted-foreground">Animals you’ve saved to check later.</p>
             </div>
-            {saved.map((m) => (
-              <MatchCard key={m.key} m={m} compact />
-            ))}
+            <MatchList matches={saved} />
           </section>
         )}
 
