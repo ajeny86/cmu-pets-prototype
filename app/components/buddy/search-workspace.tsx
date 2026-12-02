@@ -40,7 +40,6 @@ import {
   unsaveMatch,
 } from "@/lib/lost-search"
 import { saysReunited } from "@/lib/report/clue"
-import { searchRadiusFor } from "@/lib/search-radius"
 import { getState, update, useBuddy, type BuddyState } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
@@ -62,7 +61,7 @@ import {
   useDismiss,
   useOpenSearch,
 } from "@/components/buddy/lost-search"
-import { BuddyMap, MapKey, placeLL, type Pin } from "@/components/buddy/map"
+import { BuddyMap, type Pin } from "@/components/buddy/map"
 import { BackLink } from "@/components/buddy/page-title"
 import { InputBar, PhotoRow, ReadButton, useReadAloud } from "@/components/buddy/report-screen"
 import { Badge } from "@/components/ui/badge"
@@ -147,8 +146,7 @@ export function SearchWorkspace() {
       <div className="flex flex-col gap-10">
         <NextSteps {...tools} title="Your steps" />
         <SharingSection onTool={open} />
-        <NearbyHelp {...tools} />
-        <SearchMap {...tools} />
+        <Nearby {...tools} />
         <AskClue {...tools} />
       </div>
 
@@ -411,150 +409,6 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
   )
 }
 
-/* ---------- the map: a search tool of its own, not only the AI's results ---------- */
-
-/** Where the map was left (kept while moving between pages, e.g. to a report's details and back). */
-let mapView: { center: LatLng; zoom: number } | null = null
-
-function SearchMap({ d, s, base }: ToolProps) {
-  const [openKey, setOpenKey] = useState<string | null>(null)
-  const [recenter, setRecenter] = useState(0)
-  const set = mapSettings(d)
-  const change = (patch: Partial<SearchMapSettings>) => onSearch((x) => void (x.map = { ...set, ...patch }))
-  const sp = speciesOf(d)
-  const many = sp ? `${sp}s` : "animals"
-  const predicted = searchRadiusFor(d)
-  const x = d.search
-  const dismissed = new Set((x?.matches ?? []).filter((m) => m.status === "dismissed").map((m) => m.key))
-  const ai = new Set(activeMatches(x).filter((m) => !m.fromMap).map((m) => m.key))
-  const saved = new Set((x?.matches ?? []).filter((m) => m.status === "saved" || m.status === "contacted").map((m) => m.key))
-
-  const shown = useMemo(() => {
-    if (!base) return []
-    return candidates(s)
-      .filter((c) => !c.reunited && c.ll && !dismissed.has(c.key))
-      .filter((c) => (c.kind === "found" ? set.found : set.spotted))
-      .filter((c) => !sp || set.animals === "all" || c.species === sp || (set.animals === "same+unknown" && !c.species))
-      .map((c) => ({ c, km: kmBetween(base, c.ll!) }))
-      .filter(({ km }) => km <= set.radiusKm)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed from the saved state on every change
-  }, [s, base, set.found, set.spotted, set.animals, set.radiusKm, sp, x?.matches])
-
-  if (!base)
-    return (
-      <section className="flex flex-col gap-2">
-        <SectionHead id="ws-map" title="Search map">
-          Add where your pet went missing to your report to see reports nearby.
-        </SectionHead>
-      </section>
-    )
-
-  const pins: Pin[] = [
-    { ll: base, kind: "mine", label: "Last seen" },
-    ...shown.map(({ c }) => ({ ll: c.ll!, kind: c.kind === "found" ? ("found" as const) : ("seen" as const), id: c.key, ai: ai.has(c.key), saved: saved.has(c.key), active: openKey === c.key, label: c.kind === "found" ? "Found" : "Spotted" })),
-    ...(set.lost ? otherLost(s, d.id).filter((l) => kmBetween(base, l.ll) <= set.radiusKm).map((l) => ({ ll: l.ll, kind: "lost" as const, label: `Lost: ${l.title}` })) : []),
-    ...(set.help ? nearbyHelp(base).map((h) => ({ ll: h.ll, kind: h.kind, label: h.name })) : []),
-  ]
-  const fit = [0, 90, 180, 270].map((deg) => atBearing(base, set.radiusKm, deg))
-  const chip = (on: boolean) =>
-    cn("cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors", on ? "bg-navy text-white" : "bg-white/85 text-navy shadow-soft hover:bg-white")
-  const toggle = (k: "found" | "spotted" | "lost" | "help" | "predicted", label: string) => (
-    <button type="button" aria-pressed={set[k]} className={chip(set[k])} onClick={() => change({ [k]: !set[k] })}>
-      {set[k] ? "✓ " : ""}
-      {label}
-    </button>
-  )
-  const openC = openKey ? shown.find((v) => v.c.key === openKey) : null
-
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionHead id="ws-map" title="Search map">
-        Explore found and spotted reports yourself — AI may not have suggested every animal worth a look.
-      </SectionHead>
-      {sp && (
-        <div role="radiogroup" aria-label="Animals on the map" className="flex flex-wrap gap-1.5">
-          {(
-            [
-              ["same", cap(many)],
-              ["same+unknown", `${cap(many)} + unidentified`],
-              ["all", "All animals"],
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={set.animals === k} className={chip(set.animals === k)} onClick={() => change({ animals: k })}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-1.5">
-        {toggle("found", "Found")}
-        {toggle("spotted", "Spotted")}
-        {toggle("lost", "Other lost pets")}
-        {toggle("help", "Nearby help")}
-        {toggle("predicted", "Likely area")}
-      </div>
-      <div className="relative">
-        <BuddyMap
-          className="h-[300px] md:h-[420px]"
-          center={mapView?.center ?? base}
-          zoom={mapView?.zoom ?? 14}
-          fit={mapView ? undefined : fit}
-          recenter={recenter}
-          pins={pins}
-          circles={[
-            { center: base, radius: set.radiusKm * 1000, style: "radius" },
-            ...(set.predicted ? [{ center: base, radius: predicted.km * 1000, style: "predicted" as const }] : []),
-          ]}
-          onPinClick={setOpenKey}
-          onMoveEnd={(c, z) => (mapView = { center: c, zoom: z ?? mapView?.zoom ?? 14 })}
-        />
-        {openC && <MapCard c={openC.c} km={openC.km} ai={ai.has(openC.c.key)} saved={saved.has(openC.c.key)} base={base} onClose={() => setOpenKey(null)} />}
-      </div>
-      <label className="flex items-center gap-3 text-[13px] font-bold">
-        <span className="shrink-0">Radius {fmtKm(set.radiusKm)}</span>
-        <input
-          type="range"
-          min={0.5}
-          max={10}
-          step={0.5}
-          value={set.radiusKm}
-          onChange={(e) => {
-            mapView = null
-            change({ radiusKm: +e.target.value })
-          }}
-          className="min-w-0 flex-1 accent-navy"
-          aria-label="Search radius on the map"
-        />
-        <button
-          type="button"
-          className={cn(textBtn, "shrink-0 text-[12.5px]")}
-          onClick={() => {
-            mapView = null
-            setRecenter(recenter + 1)
-          }}
-        >
-          Back to last seen
-        </button>
-      </label>
-      <MapKey
-        items={[
-          ["mine", `${cap(nameOrKind(d))} · last seen`],
-          ["found", "Found"],
-          ["seen", "Spotted"],
-          ...(set.lost ? ([["lost", "Other lost pets"]] as const) : []),
-          ...(set.help ? ([["vet", "Vets"], ["shelter", "Shelters"], ["shop", "Pet shops"]] as const) : []),
-        ]}
-      />
-      <p className="text-[12.5px] leading-[17px] text-muted-foreground">
-        <span className="font-bold text-pink-ink">✧</span> = AI found a potential match · <span className="font-bold text-teal">★</span> = saved.{" "}
-        {shown.length ? `${plural(shown.length, "report", "reports")} within ${fmtKm(set.radiusKm)}.` : `No found or spotted reports within ${fmtKm(set.radiusKm)} yet — try a wider radius or more animals.`}{" "}
-        The radius is only for exploring the map — potential matches further away stay in your list.
-        {set.predicted && ` Likely area (~${fmtKm(predicted.km)}): ${predicted.why}. It’s an estimate, not a boundary.`}
-      </p>
-    </section>
-  )
-}
-
 /** The compact card over the map when a marker is tapped. */
 function MapCard({ c, km, ai, saved, base, onClose }: { c: NonNullable<ReturnType<typeof candidateFor>>; km: number; ai: boolean; saved: boolean; base: LatLng; onClose: () => void }) {
   const dismiss = useDismiss()
@@ -624,66 +478,100 @@ function MapCard({ c, km, ai, saved, base, onClose }: { c: NonNullable<ReturnTyp
   )
 }
 
-/* ---------- Nearby help: vets, shelters, pet shops — near the last spot, home, me, or another place ---------- */
+/* ---------- Nearby: one map — vets, shelters, pet shops, other lost pets, found / spotted animals of the same kind, AI matches ---------- */
 
 const HELP_KINDS: [HelpKind, string][] = [
   ["vet", "Veterinary clinics"],
-  ["shelter", "Shelters & associations"],
+  ["shelter", "Shelters"],
   ["shop", "Pet shops"],
 ]
 const HELP_ICON: Record<HelpKind, [string, string]> = { vet: ["🩺", "bg-topic-green"], shelter: ["🏠", "bg-teal-soft"], shop: ["🛍️", "bg-tint"] }
 
-function NearbyHelp({ d, base }: ToolProps) {
+function Nearby({ d, s, base }: ToolProps) {
   const h = d.search?.help ?? { from: "last" as HelpFrom }
-  const home = d.search?.home ?? null
+  const fromMe = h.from === "me" && !!h.ll
   const kinds = h.kinds ?? HELP_KINDS.map(([k]) => k)
-  const [q, setQ] = useState("")
-  const [busy, setBusy] = useState(false)
+  const set = mapSettings(d)
   const [note, setNote] = useState("")
   const [allPlaces, setAllPlaces] = useState(false)
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const n = d.pet?.trim() || "your pet"
+  const sp = speciesOf(d)
+  const many = sp ? `${sp}s` : "animals"
   const setHelp = (patch: Partial<typeof h>) => onSearch((x) => void (x.help = { ...h, ...patch }))
-  const origin: LatLng | null = h.from === "last" ? base : h.from === "home" ? (home?.ll ?? null) : (h.ll ?? null)
-  const places = origin ? nearbyHelp(origin).filter((p) => kinds.includes(p.kind)) : []
-  const find = async (asHome: boolean) => {
-    if (!q.trim()) return
-    setBusy(true)
-    const ll = await placeLL(q)
-    setBusy(false)
-    if (!ll) return setNote("We couldn’t find that place. Try a street or neighbourhood name.")
-    setNote("")
-    if (asHome) onSearch((x) => void (x.home = { ll, name: q.trim() }))
-    else setHelp({ ll, name: q.trim() })
-    setQ("")
-  }
-  const from: [HelpFrom, string][] = [
-    ["last", `Where ${n} went missing`],
-    ["home", `${cap(n)}’s home`],
-    ["me", "My current location"],
-    ["other", "Another place"],
+  const change = (patch: Partial<SearchMapSettings>) => onSearch((x) => void (x.map = { ...set, ...patch }))
+  const origin: LatLng | null = fromMe ? (h.ll as LatLng) : base
+  const x = d.search
+  const dismissed = new Set((x?.matches ?? []).filter((m) => m.status === "dismissed").map((m) => m.key))
+  const ai = new Set(activeMatches(x).filter((m) => !m.fromMap).map((m) => m.key))
+  const saved = new Set((x?.matches ?? []).filter((m) => m.status === "saved" || m.status === "contacted").map((m) => m.key))
+  const showFound = set.found || set.spotted
+
+  const animals = useMemo(() => {
+    if (!origin) return []
+    return candidates(s)
+      .filter((c) => !c.reunited && c.ll && !dismissed.has(c.key))
+      .filter((c) => !sp || c.species === sp || ai.has(c.key))
+      .filter((c) => (ai.has(c.key) && set.ai !== false) || showFound)
+      .map((c) => ({ c, km: kmBetween(origin, c.ll!) }))
+      .filter(({ km }) => km <= set.radiusKm)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed from the saved state on every change
+  }, [s, origin?.[0], origin?.[1], showFound, set.ai, set.radiusKm, sp, x?.matches])
+
+  if (!origin)
+    return (
+      <section className="flex flex-col gap-2">
+        <SectionHead id="ws-help" title="Nearby">
+          Add where {n} went missing to your report to see what’s around.
+        </SectionHead>
+      </section>
+    )
+
+  const places = set.help === false ? [] : nearbyHelp(origin).filter((p) => kinds.includes(p.kind))
+  const lost = set.lost ? otherLost(s, d.id).filter((l) => (!sp || !l.species || l.species === sp) && kmBetween(origin, l.ll) <= set.radiusKm) : []
+  const pins: Pin[] = [
+    { ll: origin, kind: "mine", label: fromMe ? "My location" : "Last seen" },
+    ...places.map((p) => ({ ll: p.ll, kind: p.kind, label: p.name })),
+    ...lost.map((l) => ({ ll: l.ll, kind: "lost" as const, label: `Lost: ${l.title}` })),
+    ...animals.map(({ c }) => ({ ll: c.ll!, kind: c.kind === "found" ? ("found" as const) : ("seen" as const), id: c.key, ai: ai.has(c.key), saved: saved.has(c.key), active: openKey === c.key, label: ai.has(c.key) ? "AI match" : c.kind === "found" ? "Found" : "Spotted" })),
   ]
+  const fit = [0, 90, 180, 270].map((deg) => atBearing(origin, set.radiusKm, deg))
+  const openC = openKey ? animals.find((v) => v.c.key === openKey) : null
   const chip = (on: boolean) =>
     cn("cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors", on ? "bg-navy text-white" : "bg-white/85 text-navy shadow-soft hover:bg-white")
+  const toggle = (on: boolean, label: string, flip: () => void) => (
+    <button key={label} type="button" aria-pressed={on} className={chip(on)} onClick={flip}>
+      {on ? "✓ " : ""}
+      {label}
+    </button>
+  )
+  const aiOn = set.ai !== false
   return (
     <section className="flex flex-col gap-3">
-      <SectionHead id="ws-help" title="Nearby help">
-        Vets and shelters can scan for a microchip if someone brings {n} in; pet shops are good places to ask about putting up a poster.
+      <SectionHead id="ws-help" title="Nearby">
+        Vets and shelters can scan for a microchip if someone brings {n} in; pet shops are good places to ask about a poster. On the map you also see lost and found {many} around.
       </SectionHead>
-      <div role="radiogroup" aria-label="Search near" className="flex flex-wrap gap-1.5">
-        {from.map(([k, label]) => (
+      <span id="ws-map" className="scroll-mt-24" />
+      <div role="radiogroup" aria-label="Around" className="flex flex-wrap gap-1.5">
+        {(
+          [
+            ["last", `Where ${n} went missing`],
+            ["me", "My current location"],
+          ] as const
+        ).map(([k, label]) => (
           <button
             key={k}
             type="button"
             role="radio"
-            aria-checked={h.from === k}
-            className={chip(h.from === k)}
+            aria-checked={k === "me" ? fromMe : !fromMe}
+            className={chip(k === "me" ? fromMe : !fromMe)}
             onClick={() => {
               setNote("")
-              if (k !== "me") return setHelp({ from: k, ...(k === "other" ? { ll: null, name: "" } : {}) })
-              if (!navigator.geolocation) return setNote("Location isn’t available in this browser — choose a place instead.")
+              if (k === "last") return setHelp({ from: "last" })
+              if (!navigator.geolocation) return setNote("Location isn’t available in this browser.")
               navigator.geolocation.getCurrentPosition(
                 (pos) => setHelp({ from: "me", ll: [pos.coords.latitude, pos.coords.longitude], name: "My location" }),
-                () => setNote("Location access is off — choose a place instead."),
+                () => setNote("Location access is off — showing where your pet went missing."),
                 { timeout: 8000 }
               )
             }}
@@ -692,62 +580,34 @@ function NearbyHelp({ d, base }: ToolProps) {
           </button>
         ))}
       </div>
-      {((h.from === "home" && !home) || (h.from === "other" && !h.ll)) && (
-        <form
-          className="flex flex-col gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            find(h.from === "home")
-          }}
-        >
-          <span className="text-[13px] font-bold">{h.from === "home" ? `A street or area near ${n}’s home` : "A street, area or landmark"}</span>
-          <div className="flex gap-2">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={h.from === "home" ? "e.g. Campo de Ourique" : "e.g. Jamor Park"} className={cn(inputCls, "h-10 py-0")} />
-            <Button type="submit" className="h-10" disabled={busy}>
-              {busy ? "…" : "Find"}
-            </Button>
-          </div>
-          {h.from === "home" && <span className="text-xs text-muted-foreground">No exact address needed. It stays on this device and is never added to your public report.</span>}
-        </form>
-      )}
-      {h.from === "home" && home && (
-        <span className="text-xs text-muted-foreground">
-          Near home: {home.name} (private) ·{" "}
-          <button type="button" className={cn(textBtn, "text-xs")} onClick={() => onSearch((x) => void (x.home = null))}>
-            Change
-          </button>
-        </span>
-      )}
-      {h.from === "other" && h.ll && (
-        <span className="text-xs text-muted-foreground">
-          Near {h.name} ·{" "}
-          <button type="button" className={cn(textBtn, "text-xs")} onClick={() => setHelp({ ll: null, name: "" })}>
-            Change
-          </button>
-        </span>
-      )}
       {note && <span className="text-xs font-semibold text-magenta">{note}</span>}
       <div className="flex flex-wrap gap-1.5">
         {HELP_KINDS.map(([k, label]) => {
-          const on = kinds.includes(k)
-          return (
-            <button key={k} type="button" aria-pressed={on} className={chip(on)} onClick={() => setHelp({ kinds: on ? kinds.filter((y) => y !== k) : [...kinds, k] })}>
-              {on ? "✓ " : ""}
-              {label}
-            </button>
-          )
+          const on = set.help !== false && kinds.includes(k)
+          return toggle(on, label, () => {
+            if (set.help === false) change({ help: true })
+            setHelp({ kinds: on ? kinds.filter((y) => y !== k) : [...new Set([...kinds, k])] })
+          })
         })}
+        {toggle(set.lost, `Lost ${many}`, () => change({ lost: !set.lost }))}
+        {toggle(showFound, `Found & spotted ${many}`, () => change({ found: !showFound, spotted: !showFound }))}
+        {toggle(aiOn, "✧ AI matches", () => change({ ai: !aiOn }))}
       </div>
-      {origin && (
-        <BuddyMap
-          className="h-[260px] md:h-[340px]"
-          center={origin}
-          zoom={14}
-          fit={places.length ? [origin, ...places.map((p) => p.ll)] : undefined}
-          pins={[{ ll: origin, kind: "mine", label: from.find(([k]) => k === h.from)?.[1] ?? "Here" }, ...places.map((p) => ({ ll: p.ll, kind: p.kind, label: p.name }))]}
-        />
-      )}
-      {origin && places.length > 0 && (
+      <div className="relative">
+        <BuddyMap className="h-[300px] md:h-[400px]" center={origin} zoom={14} fit={fit} pins={pins} circles={[{ center: origin, radius: set.radiusKm * 1000, style: "radius" }]} onPinClick={setOpenKey} />
+        {openC && <MapCard c={openC.c} km={kmBetween(base ?? origin, openC.c.ll!)} ai={ai.has(openC.c.key)} saved={saved.has(openC.c.key)} base={base ?? origin} onClose={() => setOpenKey(null)} />}
+      </div>
+      <label className="flex items-center gap-3 text-[13px] font-bold">
+        <span className="shrink-0">Within {fmtKm(set.radiusKm)}</span>
+        <input type="range" min={0.5} max={10} step={0.5} value={set.radiusKm} onChange={(e) => change({ radiusKm: +e.target.value })} className="min-w-0 flex-1 accent-navy" aria-label="How far around" />
+      </label>
+      <p className="text-[12.5px] leading-[17px] text-muted-foreground">
+        <span className="font-bold text-pink-ink">✧</span> = AI found a potential match · <span className="font-bold text-teal">★</span> = saved. Tap a found or spotted animal to see it.{" "}
+        {animals.length || lost.length
+          ? [animals.length && plural(animals.length, `found or spotted ${sp ?? "animal"}`, `found or spotted ${many}`), lost.length && `${lost.length} lost`].filter(Boolean).join(" and ") + ` within ${fmtKm(set.radiusKm)}.`
+          : `No lost, found or spotted ${many} within ${fmtKm(set.radiusKm)} yet.`}
+      </p>
+      {places.length > 0 && (
         <ul className="flex flex-col divide-y divide-line border-y border-line">
           {(allPlaces ? places : places.slice(0, 3)).map((p) => (
             <li key={p.id} className="flex items-start gap-3 py-3">
@@ -757,25 +617,23 @@ function NearbyHelp({ d, base }: ToolProps) {
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <b className="text-sm leading-[18px]">{p.name}</b>
                 <span className="text-xs text-muted-foreground">
-                  {HELP_KINDS.find(([k]) => k === p.kind)![1].replace(/s( &|$)/, "$1")} · {fmtKm(p.km)} away · {p.hours}
+                  {HELP_KINDS.find(([k]) => k === p.kind)![1].replace(/s$/, "")} · {fmtKm(p.km)} away · {p.hours}
                 </span>
-                <span className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
-                  <a className={cn(textBtn, "text-[12.5px]")} href={`https://www.openstreetmap.org/directions?route=${origin[0]}%2C${origin[1]}%3B${p.ll[0]}%2C${p.ll[1]}`} target="_blank" rel="noreferrer">
-                    Get directions
-                  </a>
-                </span>
+                <a className={cn(textBtn, "self-start pt-0.5 text-[12.5px]")} href={`https://www.openstreetmap.org/directions?route=${origin[0]}%2C${origin[1]}%3B${p.ll[0]}%2C${p.ll[1]}`} target="_blank" rel="noreferrer">
+                  Get directions
+                </a>
               </span>
             </li>
           ))}
         </ul>
       )}
       {/* the 3 nearest; the rest folded */}
-      {origin && places.length > 3 && (
+      {places.length > 3 && (
         <button type="button" aria-expanded={allPlaces} onClick={() => setAllPlaces(!allPlaces)} className={cn(textBtn, "self-start text-[13px]")}>
           {allPlaces ? "Show fewer ▴" : `Show ${places.length - 3} more ▾`}
         </button>
       )}
-      <p className="text-xs text-muted-foreground">These are demo places: buddy doesn’t have a real directory of organisations, phone numbers or opening hours yet.</p>
+      <p className="text-xs text-muted-foreground">Vets, shelters and shops are demo places: buddy doesn’t have a real directory of organisations, phone numbers or opening hours yet.</p>
     </section>
   )
 }
@@ -881,10 +739,10 @@ const INTENTS: [WorkspaceTool, RegExp][] = [
 const REPLY: Record<WorkspaceTool, string> = {
   matches: "Here are your potential matches.",
   saved: "Here are the matches you saved.",
-  map: "The search map is on this page, centred on where your pet was last seen — I’ve scrolled to it. Tap a marker to see the report.",
+  map: "The map is on this page, under Nearby — I’ve scrolled to it. Tap a found or spotted animal to see it.",
   share: "I’ll prepare a post from your report — you check it and choose what contact to show.",
   poster: "I’ll make a poster from your report. A phone number is needed so people on the street can call.",
-  help: "Vets, shelters and pet shops nearby are on this page, with a map — I’ve scrolled to them.",
+  help: "Vets, shelters and pet shops are on this page, under Nearby — I’ve scrolled to them.",
   steps: "Your steps are at the top of this page — start with the one marked “Do this first” and tick what you’ve done.",
   edit: "You can change anything in your report — it updates the same report, not a new one.",
   recheck: "Your report changed — I can check for matches using the updated information.",

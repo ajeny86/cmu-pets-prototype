@@ -632,7 +632,7 @@ export function matchGroups(x: LostSearch | undefined, gone: (key: string) => bo
   }
 }
 
-export const defaultMap = (): SearchMapSettings => ({ animals: "same", found: true, spotted: true, lost: false, help: false, predicted: false, radiusKm: 2 })
+export const defaultMap = (): SearchMapSettings => ({ animals: "same", found: true, spotted: true, lost: true, help: true, predicted: false, ai: true, radiusKm: 3 })
 export const mapSettings = (d: LostDraft): SearchMapSettings => ({ ...defaultMap(), ...d.search?.map })
 
 /** Published reports keep being checked for new matches; a search the owner changed waits for "Check for matches again". */

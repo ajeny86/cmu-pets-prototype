@@ -132,6 +132,8 @@ export type SearchMapSettings = {
   help: boolean
   /** The likely area it moved in — an estimate, off by default. */
   predicted: boolean
+  /** AI's potential matches around, marked ✧. */
+  ai?: boolean
   radiusKm: number
 }
 /** A tool Clue can open in the workspace — the same component the form uses. */
