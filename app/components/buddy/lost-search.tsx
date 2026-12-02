@@ -86,6 +86,8 @@ export function fmtWhen(at: number) {
 }
 
 const kindLabel = (k: "found" | "spotted") => (k === "found" ? "Found" : "Spotted")
+/** Design system tags: Lost pink · Found navy · Other green (a sighting) · Match teal (the match's state). */
+const kindTag = (k: "found" | "spotted") => (k === "found" ? "found" : "other") as "found" | "other"
 const finderWord = (k: "found" | "spotted") => (k === "found" ? "finder" : "reporter")
 
 /** Set while "My pet is found" ends the search, so the page it was on doesn't send the owner back to an empty report. */
@@ -284,16 +286,16 @@ function MatchCard({ m, compact }: { m: SearchMatch; compact?: boolean }) {
         {c?.photo ? <PetPhoto src={c.photo} size={size} /> : <NoPhoto size={size} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="text-[11px]">
+            <Badge variant={kindTag(m.card.kind)} className="text-[11px]">
               {kindLabel(m.card.kind)}
             </Badge>
-            {m.status === "saved" && <Badge variant="secondary" className="text-[11px]">★ Saved</Badge>}
+            {m.status === "saved" && <Badge variant="match" className="text-[11px]">★ Saved</Badge>}
             {m.status === "contacted" && (
-              <Badge variant="secondary" className="text-[11px]">
+              <Badge variant="match" className="text-[11px]">
                 ✉ Contacted{m.contact?.outcome === "unsure" ? " · unsure" : " · waiting for a reply"}
               </Badge>
             )}
-            {m.status === "new" && !m.viewed && <Badge variant="secondary" className="text-[11px]">New</Badge>}
+            {m.status === "new" && !m.viewed && <Badge variant="match" className="text-[11px]">New</Badge>}
           </span>
           <b className="text-[15px] leading-[19px] font-extrabold">{m.card.title}</b>
           <span className="text-xs leading-4 text-muted-foreground">
@@ -512,9 +514,9 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
       <div className="flex flex-col gap-4">
         <BackLink href={back}>{d.submitted ? "Search workspace" : "Potential matches"}</BackLink>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline">{kindLabel(m.card.kind)}</Badge>
-          {m.status === "saved" && <Badge variant="secondary">★ Saved</Badge>}
-          {m.status === "contacted" && <Badge variant="secondary">✉ Contacted</Badge>}
+          <Badge variant={kindTag(m.card.kind)}>{kindLabel(m.card.kind)}</Badge>
+          {m.status === "saved" && <Badge variant="match">★ Saved</Badge>}
+          {m.status === "contacted" && <Badge variant="match">✉ Contacted</Badge>}
         </div>
         <PageTitle title={m.card.title} />
         <div className="grid grid-cols-2 gap-3">
