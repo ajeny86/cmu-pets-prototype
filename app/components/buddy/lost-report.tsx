@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { CITIES, CITY_LL, cap, parseWhen, PLACES, TIME_CHIPS, DAY_PARTS, isoDay, type LatLng } from "@/lib/ai/engine"
@@ -13,6 +13,7 @@ import {
   parseInto,
   petLabel,
   question,
+  isAnimal,
   requiredKeys,
   setField,
   setTimeChip,
@@ -124,6 +125,7 @@ function isReq(d: LostDraft, k: FieldKey) {
 
 function Status({ f, d }: { f: Field; d: LostDraft }) {
   if (f.s === "check") return <span title="Filled by AI — check it" className="text-xs font-bold text-pink-ink">✧</span>
+  if (f.k === "species" && f.v.trim() && !isAnimal(f.v)) return <span title="Not a kind of animal" className="text-xs font-bold text-magenta">•</span>
   if (f.s === "ok") return <span title="Confirmed" className="text-xs font-bold text-green">✓</span>
   const pinned = (f.k === "lost" || f.k === "city") && !!d.lostPin
   if (isReq(d, f.k) && !f.v && !pinned) return <span title="Needed" className="text-xs font-bold text-magenta">•</span>
@@ -280,6 +282,55 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
   )
 }
 
+/** Animal: pick one, or type it. Only a real kind of animal counts ("SD" doesn't) — "Other" asks to type which. */
+function SpeciesField({ f, d }: { f: Field; d: LostDraft }) {
+  const [other, setOther] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const main = OPTIONS.species!.filter((o) => o !== "Other")
+  const typedOther = !!f.v && !main.some((o) => o.toLowerCase() === f.v.trim().toLowerCase())
+  const wrong = !!f.v.trim() && !isAnimal(f.v)
+  return (
+    <Row f={f} d={d}>
+      <input
+        ref={input}
+        value={f.v}
+        placeholder={other ? "Which animal? e.g. turtle, hamster" : PLACEHOLDER.species}
+        onChange={(e) => setDraft((x) => setField(x, "species", e.target.value))}
+        aria-invalid={wrong}
+        className={cn(
+          "w-full rounded-[14px] bg-white px-3 py-2 text-[14.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:font-normal placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]",
+          wrong && "shadow-[inset_0_0_0_1.5px_var(--magenta)]"
+        )}
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {main.map((o) => (
+          <Pill
+            key={o}
+            on={f.v.trim().toLowerCase() === o.toLowerCase()}
+            onClick={() => {
+              setOther(false)
+              setDraft((x) => setField(x, "species", o))
+            }}
+          >
+            {o}
+          </Pill>
+        ))}
+        <Pill
+          on={other || (typedOther && !wrong)}
+          onClick={() => {
+            setOther(true)
+            if (!typedOther || wrong) setDraft((x) => setField(x, "species", ""))
+            input.current?.focus()
+          }}
+        >
+          Other
+        </Pill>
+      </div>
+      {wrong && <span className="text-xs font-semibold text-magenta">“{f.v.trim()}” isn’t a kind of animal we know. Choose one above, or type it — e.g. turtle, hamster, parrot.</span>}
+    </Row>
+  )
+}
+
 export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
   const show = keys ? d.fields.filter((f) => keys.includes(f.k)) : d.fields
   return (
@@ -289,12 +340,14 @@ export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
       {show.map((f) =>
         f.k === "time" ? (
           <TimeField key={f.k} f={f} d={d} />
+        ) : f.k === "species" ? (
+          <SpeciesField key={f.k} f={f} d={d} />
         ) : f.k === "lost" ? (
           <PlaceField key={f.k} f={f} d={d} />
         ) : (
           <Row key={f.k} f={f} d={d}>
             <TextField f={f} d={d} list={f.k === "city" ? "buddy-cities" : undefined} area={f.k === "traits"} />
-            {OPTIONS[f.k] && f.k !== "species" && (
+            {OPTIONS[f.k] && (
               <div className="flex flex-wrap gap-1.5">
                 {OPTIONS[f.k]!.map((o) => (
                   <Pill key={o} on={f.v === o} onClick={() => setDraft((x) => setField(x, f.k, o))}>

@@ -262,7 +262,15 @@ export function requiredKeys(d?: LostDraft): ReqKey[] {
   return sizeMatters(d) ? ["species", "location", "time", "size", "colour"] : ["species", "location", "time", "colour"]
 }
 
+/** A kind of animal people may lose — in English, Russian or Portuguese. "SD" or "asdf" isn't one. */
+const ANIMAL =
+  /\b(dogs?|pupp(y|ies)|pup|hound|cats?|kittens?|kitty|birds?|parrot|budgie|cockatiel|canary|lovebird|pigeon|rabbits?|bunny|hares?|turtle|tortoise|lizard|gecko|iguana|snake|python|hamster|guinea ?pig|ferret|rat|mouse|mice|chinchilla|hedgehog|gerbil|degu|horse|pony|donkey|goat|sheep|pig|chicken|hen|duck|goose|frog|tarantula|spider)\b|собак|пёс|пес(?![а-яё])|щен|кош|кот|птиц|попуга|канар|голуб|кролик|заяц|черепах|ящер|игуан|змея|змей|хомя|морск\S* свин|хорёк|хорек|крыс|мыш|шиншилл|(?<![а-яё])[её]ж(?![а-яё])|[её]жик|песчанк|дегу|лошад|пони|осёл|осел|коз|овц|свинь|кур|утк|гус|лягуш|паук|\b(cão|cao|cachorr|cadela|gat[oa]|pássaro|passaro|papagaio|periquito|canário|coelh|tartaruga|lagart|iguana|cobra|hamster|porquinho|furão|furao|rat[oa]|chinchila|ouriço|cavalo|pónei|burro|cabra|ovelha|porco|galinha|pato|ganso|sapo|aranha)/i
+
+/** The Animal field holds a real kind of animal (or the "Other" choice is still waiting for one). */
+export const isAnimal = (v: string) => ANIMAL.test(v.trim())
+
 export function isDone(d: LostDraft, k: ReqKey) {
+  if (k === "species") return isAnimal(field(d, "species").v)
   if (k === "location") return !!(field(d, "city").v || field(d, "lost").v || d.lostPin)
   if (k === "photo") return !!d.lostPhoto
   return !!field(d, k).v

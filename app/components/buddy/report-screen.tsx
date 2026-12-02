@@ -120,6 +120,21 @@ export function ReportScreen() {
   const [spot, setSpot] = useState(false)
   const [down, setDown] = useState(false)
   const started = useRef(false)
+  // where the sticky report card ends, so the form's "Search for my pet" can stick right under it
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [cardBottom, setCardBottom] = useState(0)
+  useEffect(() => {
+    const el = cardRef.current
+    if (!el) return
+    const measure = () => setCardBottom(parseFloat(getComputedStyle(el).top) + el.offsetHeight)
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    window.addEventListener("resize", measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener("resize", measure)
+    }
+  }, [ready])
 
   useEffect(() => {
     onClueDown = () => setDown(true)
@@ -158,7 +173,7 @@ export function ReportScreen() {
     )
 
   return (
-    <div className="flex w-full flex-col gap-3 pt-2 pb-4">
+    <div className="flex w-full flex-col gap-3 pt-2 pb-4" style={{ "--card-bottom": `${cardBottom}px` } as React.CSSProperties}>
       <BackLink href="/lost-found">Lost & Found</BackLink>
       <div>
         <h1 className="text-h1">Report a lost pet</h1>
@@ -166,7 +181,7 @@ export function ReportScreen() {
           Create a report and get help to find your pet faster.
         </p>
       </div>
-      <div className="sticky top-2 z-30 md:top-20">
+      <div ref={cardRef} className="sticky top-2 z-30 md:top-20">
         <ReportCard d={d} open={cardOpen} setOpen={setCardOpen} />
       </div>
       <ModeSwitch
@@ -430,7 +445,6 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
         d={d}
         keys={d.fields.map((f) => f.k).filter((k) => !NEEDED.includes(k))}
       />
-      {reportProgress(d).ready && <NextStep d={d} quiet />}
       <Button variant="outline" className="self-center" onClick={onClue}>
         ✧ Continue with Clue
       </Button>
@@ -438,8 +452,9 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
   )
 }
 
-/** What happens next: "all set — search", or what's still needed. `quiet`: just the button (end of the form). */
-function NextStep({ d, quiet }: { d: LostDraft; quiet?: boolean }) {
+/** What happens next: "all set — search", or what's still needed. Once ready it sticks under the report card,
+    so the one "Search for my pet" stays in reach while the optional fields scroll up beneath it. */
+function NextStep({ d }: { d: LostDraft }) {
   const router = useRouter()
   const p = reportProgress(d)
   if (!p.ready)
@@ -451,15 +466,13 @@ function NextStep({ d, quiet }: { d: LostDraft; quiet?: boolean }) {
     )
   const outdated = searchOutdated(d)
   return (
-    <div className="flex flex-col gap-2">
-      {!quiet && (
-        <p className="flex items-center gap-2 text-[14px] font-bold text-teal">
-          <span className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold" aria-hidden>
-            ✓
-          </span>
-          {outdated ? "Your report has been updated." : "All required fields are filled."}
-        </p>
-      )}
+    <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl">
+      <p className="flex items-center gap-2 text-[14px] font-bold text-teal">
+        <span className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold" aria-hidden>
+          ✓
+        </span>
+        {outdated ? "Your report has been updated." : "All required fields are filled."}
+      </p>
       {d.search?.ranAt && !outdated ? (
         <Button onClick={() => router.push(searchHome(d)!)}>Back to my search</Button>
       ) : (
