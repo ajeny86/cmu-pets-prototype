@@ -321,7 +321,7 @@ function MatchRow({ m }: { m: SearchMatch }) {
         </div>
       </div>
       {gone ? (
-        <div className="flex flex-col gap-1 pl-[84px]">
+        <div className="flex flex-col gap-1">
           <b className="text-sm">{gone === "reunited" ? "Pet reunited" : "Report no longer available"}</b>
           <span className="text-xs text-muted-foreground">
             {gone === "reunited" ? "This animal is back with its family." : "This report has been closed or removed."}
@@ -331,7 +331,7 @@ function MatchRow({ m }: { m: SearchMatch }) {
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5 pl-[84px]">
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
           <Link href={SEARCH.match(m.key)} className={textBtn}>
             View details
           </Link>
