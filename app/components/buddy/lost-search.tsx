@@ -726,8 +726,8 @@ export function PublishReport() {
     <div className="flex flex-col gap-4">
       <BackLink href={d.search ? SEARCH.matches : REPORT_PATH}>{d.search ? "Potential matches" : "My report"}</BackLink>
       <PageTitle title="Publish your report">Your report goes on the buddy search map, so people who find or see {n} can recognise it.</PageTitle>
-      <article className="flex items-center gap-3 rounded-card bg-white p-3 shadow-soft">
-        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={72} />
+      <article className="flex items-center gap-3 rounded-[22px] bg-lost-soft p-3.5">
+        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={72} className={d.lostPhoto ? undefined : "bg-transparent"} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-xs text-muted-foreground">
           <Badge variant="lost" className="text-[11px]">Lost {sp}</Badge>
           <b className="text-base font-extrabold text-navy">{cap(n)}</b>

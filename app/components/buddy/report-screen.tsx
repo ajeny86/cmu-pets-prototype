@@ -252,9 +252,9 @@ function ReportCard({
 }) {
   const f = facts(d)
   return (
-    <section className="border-b border-line bg-tint/90 backdrop-blur-xl">
+    <section className="rounded-[22px] bg-lost-soft px-3.5">
       <div className="flex items-center gap-3 py-3">
-        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={60} />
+        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={60} className={d.lostPhoto ? undefined : "bg-transparent"} />
         <span className="flex min-w-0 flex-1 flex-col">
           <b className="truncate text-[16px]">
             Your report{d.pet ? `: ${d.pet}` : ""}
@@ -282,7 +282,7 @@ function ReportCard({
         </button>
       </div>
       {open && (
-        <div className="flex max-h-[62svh] flex-col gap-3 overflow-y-auto border-t border-line py-3 md:max-h-[calc(100svh-180px)]">
+        <div className="flex max-h-[62svh] flex-col gap-3 overflow-y-auto pb-3 md:max-h-[calc(100svh-180px)]">
           <PhotoRow d={d} />
           <ReportFields d={d} />
           <div className="flex items-center justify-between">

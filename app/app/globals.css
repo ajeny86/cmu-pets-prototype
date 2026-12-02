@@ -28,6 +28,7 @@
     --color-teal-soft: var(--teal-soft);
     --color-topic-navy: var(--topic-navy);
     --color-topic-pink: var(--topic-pink);
+    --color-lost-soft: var(--lost-soft);
     --color-topic-green: var(--topic-green);
     --color-topic-lilac: var(--topic-lilac);
     --color-primary-hover: var(--primary-hover);
@@ -109,6 +110,8 @@
     --white: #ffffff;
     --topic-navy: #d6def8;
     --topic-pink: #f5d8fa;
+    /* the owner's own lost report: a light tint of the Lost tag's pink, opaque so it can stay pinned */
+    --lost-soft: #fbeafd;
     --topic-green: #cdeadb;
     --topic-lilac: #dfd9fc;
     --frost: rgb(255 255 255 / 0.72);

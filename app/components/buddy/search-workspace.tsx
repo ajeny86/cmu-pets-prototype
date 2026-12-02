@@ -125,16 +125,17 @@ export function SearchWorkspace() {
 
   return (
     <div className="flex flex-col gap-5">
-      <BackLink href="/">Home</BackLink>
-      <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
-        <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="text-h1">Search for {nameOrKind(d)}</h1>
-          <Publication d={d} />
-          <SearchStatus d={d} groups={groups} checking={checking} />
-        </div>
-        <Button variant="outline" className="shrink-0 md:mt-1" onClick={() => setDialog("found")}>
+      {/* "My pet is found" stays at the top, always in reach — small, so it doesn't push the search down */}
+      <div className="flex items-center justify-between gap-3">
+        <BackLink href="/">Home</BackLink>
+        <Button variant="outline" size="sm" className="h-9 px-4" onClick={() => setDialog("found")}>
           My pet is found
         </Button>
+      </div>
+      <header className="flex min-w-0 flex-col gap-2">
+        <h1 className="text-h1">Search for {nameOrKind(d)}</h1>
+        <Publication d={d} />
+        <SearchStatus d={d} groups={groups} checking={checking} />
       </header>
 
       <ReportSummary d={d} onShare={() => setDialog("share")} onPoster={() => setDialog("poster")} onClose={() => setDialog("close")} />
@@ -242,9 +243,9 @@ function ReportSummary({ d, onShare, onPoster, onClose }: { d: LostDraft; onShar
   const when = missingDate(d) || v("time")
   const rows = d.fields.filter((f) => f.k !== "home" && clean(f.v))
   return (
-    <section className="flex flex-col gap-3 border-y border-line py-4" aria-label="Your lost pet report">
+    <section className="flex flex-col gap-3 rounded-[22px] bg-lost-soft p-3.5" aria-label="Your lost pet report">
       <div className="flex items-start gap-3">
-        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={64} />
+        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={64} className={d.lostPhoto ? undefined : "bg-transparent"} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-1.5">
             <Badge variant="lost" className="text-[11px]">
