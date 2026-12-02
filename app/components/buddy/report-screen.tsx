@@ -294,9 +294,20 @@ function Conversation({ d, onEdit, onSpot }: { d: LostDraft; onEdit: () => void;
 }
 
 function ClueMessage({ m, d, first, speaking, onRead, onEdit, onSpot }: { m: ConvoMsg; d: LostDraft; first: boolean; speaking: boolean; onRead: () => void; onEdit: () => void; onSpot: () => void }) {
+  // big enough to see and tap: this is for people who don't see well (spec §13)
   const read = m.text && (
-    <button type="button" onClick={onRead} className="cursor-pointer self-start text-[11.5px] text-muted-foreground hover:text-navy">
-      {speaking ? "■ Stop reading" : "🔊 Read aloud"}
+    <button
+      type="button"
+      onClick={onRead}
+      aria-pressed={speaking}
+      aria-label={speaking ? "Stop reading this message" : "Read this message aloud"}
+      className="mt-1 inline-flex min-h-10 cursor-pointer items-center gap-2 self-start rounded-full bg-tint px-3.5 text-[14px] font-bold text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+        {speaking ? <path d="M16 9v6M20 9v6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
+      </svg>
+      {speaking ? "Stop reading" : "Read aloud"}
     </button>
   )
   const bubble = (
