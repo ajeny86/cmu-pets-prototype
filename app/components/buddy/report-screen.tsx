@@ -469,7 +469,7 @@ function Conversation({
             d={d}
             first={msgs[i - 1]?.from !== "clue"}
             speaking={speaking === m.id}
-            onRead={() => toggle(m.id, m.text)}
+            onRead={(text) => toggle(m.id, text)}
             onEdit={onEdit}
             onSpot={onSpot}
           />
@@ -493,15 +493,23 @@ function ClueMessage({
   d: LostDraft
   first: boolean
   speaking: boolean
-  onRead: () => void
+  onRead: (text: string) => void
   onEdit: () => void
   onSpot: () => void
 }) {
+  const points = m.data?.benefits ? BENEFITS(d.pet || "your pet") : []
+  const readText = points.length
+    ? [
+        "Here’s what we can do together.",
+        ...points.map((b) => `${b.title}. ${b.sub}`),
+        m.text,
+      ].join(" ")
+    : m.text
   // big enough to see and tap: this is for people who don't see well (spec §13)
-  const read = m.text && (
+  const read = readText && (
     <button
       type="button"
-      onClick={onRead}
+      onClick={() => onRead(readText)}
       aria-pressed={speaking}
       aria-label={
         speaking ? "Stop reading this message" : "Read this message aloud"
@@ -577,27 +585,27 @@ function ClueMessage({
         <div className="mb-3 max-w-[min(100%,420px)]">{bubble}</div>
       </div>
     )
-  // what Clue can do, then the photo question — one panel
+  // what Clue can do, then the photo question — a message in the dialog like the others
   if (m.data?.benefits)
     return (
-      <div className="flex flex-col gap-3">
-        <section className="flex flex-col gap-3.5 rounded-[24px] bg-white p-4 shadow-soft md:p-5">
-          <h2 className="text-[18px] leading-[23px] font-extrabold">
+      <div className="flex flex-col gap-2">
+        <div className="flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white px-4 py-3.5 text-[15px] leading-[21px] text-navy shadow-soft">
+          <b className="text-[16.5px] leading-[22px]">
             Here’s what we can do together:
-          </h2>
-          <ul className="flex flex-col gap-3">
-            {BENEFITS(d.pet || "your pet").map((b) => (
-              <li key={b.icon} className="flex items-center gap-3.5">
+          </b>
+          <ul className="flex flex-col gap-2.5">
+            {points.map((b) => (
+              <li key={b.icon} className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
                 <img
                   src={`/assets/icons/${b.icon}.svg`}
                   alt=""
-                  width={48}
-                  height={48}
+                  width={44}
+                  height={44}
                   className="shrink-0"
                 />
                 <span>
-                  <b className="block text-[15.5px]">{b.title}</b>
+                  <b className="block text-[15px]">{b.title}</b>
                   <span className="text-[13.5px] text-muted-foreground">
                     {b.sub}
                   </span>
@@ -605,12 +613,15 @@ function ClueMessage({
               </li>
             ))}
           </ul>
-          {m.text && (
-            <p className="text-[15px] leading-[21px] font-bold">{m.text}</p>
-          )}
-          {!m.done && m.kind === "photo" && <PhotoChoice m={m} d={d} />}
-        </section>
-        <p className="flex items-start justify-center gap-2 text-center text-[13px] text-muted-foreground">
+          {m.text && <p className="font-bold">{m.text}</p>}
+          {read}
+        </div>
+        {!m.done && m.kind === "photo" && (
+          <div className="max-w-[min(90%,520px)]">
+            <PhotoChoice m={m} d={d} />
+          </div>
+        )}
+        <p className="flex max-w-[min(90%,520px)] items-start gap-2 text-[13px] text-muted-foreground">
           {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
           <img
             src="/assets/icons/lock.svg"
