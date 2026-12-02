@@ -34,7 +34,13 @@ export type FoundDraft = {
   now: FoundNow | null
   /** "I only saw it": the way it went, last point = last seen. */
   route: LatLng[]
+  /** draft_id, made once; the report it becomes keeps it. */
+  id?: string
+  submitted?: boolean
+  updatedAt?: number
 }
+
+export const foundHasContent = (f: FoundDraft) => !!(f.photo || f.animal || f.notes || f.spot)
 export type FoundReport = FoundDraft & { id: string; createdAt: number; code: string }
 
 export type ChatMsg = { from: "me" | "ai"; text: string; links?: { href: string; label: string }[] }
@@ -67,6 +73,7 @@ export type BuddyState = {
 }
 
 export const freshFound = (): FoundDraft => ({
+  id: newDraftId(),
   photo: null,
   reading: null,
   animal: "",
@@ -176,8 +183,11 @@ function syncDraft(s: BuddyState) {
 /** Change the saved state. The callback gets a copy it may change in place. */
 export function update(fn: (s: BuddyState) => void) {
   const next = structuredClone(load())
+  const foundBefore = JSON.stringify(next.found)
   fn(next)
   syncDraft(next)
+  if (!next.found.id) next.found.id = newDraftId()
+  if (JSON.stringify(next.found) !== foundBefore && !next.found.submitted) next.found.updatedAt = Date.now()
   state = next
   save()
   listeners.forEach((l) => l())
@@ -193,6 +203,19 @@ export function submitDraft(st: BuddyState) {
   if (i >= 0) st.reports[i] = { ...st.reports[i], draft: report.draft }
   else st.reports.unshift(report)
   st.currentReport = id
+  return id
+}
+
+/** Saves the found / spotted draft as a report: one per draft_id — saving again updates it instead of adding a copy. */
+export function submitFound(st: BuddyState, seen: boolean) {
+  if (!st.found.id) st.found.id = newDraftId()
+  const id = st.found.id
+  const report: FoundReport = { ...structuredClone(st.found), ...(seen ? { now: "seen" as const } : {}), id, createdAt: Date.now(), code: id.slice(-4) }
+  const i = st.foundReports.findIndex((r) => r.id === id)
+  if (i >= 0) st.foundReports[i] = { ...report, createdAt: st.foundReports[i].createdAt }
+  else st.foundReports.unshift(report)
+  st.found.submitted = true
+  st.currentFound = id
   return id
 }
 

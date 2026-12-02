@@ -5,7 +5,7 @@
 import { applyProfile, freshDraft, understand, type Intent } from "@/lib/ai/story"
 import { similarDraft } from "@/lib/drafts"
 import { understandMessage } from "@/lib/report/understand"
-import { getState, signUp, update } from "@/lib/store"
+import { freshFound, getState, signUp, update } from "@/lib/store"
 import { toast } from "@/lib/toast"
 
 /** The lost-pet form. A message about a lost pet always lands here, filled in from what was said. */
@@ -111,6 +111,7 @@ export function planMessage(typed: string): Plan {
 export function goFound(text: string, seenOnly: boolean) {
   update((s) => {
     s.pending = null
+    if (s.found.submitted) s.found = freshFound() // a new report, its own draft_id
     if (!s.found.notes) s.found.notes = text
   })
   return seenOnly ? "/lost-found/found/sighting" : INTENT_PATH.found

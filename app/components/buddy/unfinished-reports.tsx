@@ -6,7 +6,7 @@ import { useState } from "react"
 import { reportProgress, type LostDraft } from "@/lib/ai/story"
 import { deleteDraft, openDraft, unfinished } from "@/lib/drafts"
 import { REPORT_PATH } from "@/lib/guide"
-import { useBuddy, useHydrated } from "@/lib/store"
+import { foundHasContent, freshFound, update, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { Button } from "@/components/ui/button"
@@ -26,13 +26,41 @@ export function UnfinishedReports() {
   const s = useBuddy()
   const ready = useHydrated()
   const router = useRouter()
-  const [ask, setAsk] = useState<LostDraft | null>(null)
+  const [ask, setAsk] = useState<LostDraft | "found" | null>(null)
   const list = ready ? unfinished(s.drafts) : []
-  if (!list.length) return null
+  const f = s.found
+  const found = ready && foundHasContent(f) && !f.submitted
+  const spotted = f.now === "seen" || f.route.length > 0
+  const foundDone = [f.photo, f.animal || f.reading?.kind, f.spot || f.spotLL, f.time].filter(Boolean).length
+  if (!list.length && !found) return null
   return (
     <section className="mt-8">
       <SectionTitle>Unfinished reports</SectionTitle>
       <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-3">
+        {found && (
+          <article className="flex items-center gap-3 rounded-card bg-white p-3 shadow-soft">
+            <PetPhoto src={f.photo} emoji={speciesEmoji(f.reading?.kind)} size={56} />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="truncate text-[15px]">
+                {spotted ? "Spotted" : "Found"} animal{f.animal ? ` · ${f.animal}` : ""}
+              </b>
+              <span className="text-xs text-muted-foreground">{updated(f.updatedAt)}</span>
+              <span className="text-xs font-semibold">{foundDone} of 4 required fields completed</span>
+              <span className="mt-1 flex gap-3 text-[13.5px] font-bold">
+                <button
+                  type="button"
+                  className="cursor-pointer text-navy underline-offset-2 hover:underline"
+                  onClick={() => router.push(spotted ? "/lost-found/found/sighting" : f.photo ? "/lost-found/found/check" : "/lost-found/found")}
+                >
+                  Edit
+                </button>
+                <button type="button" className="cursor-pointer text-magenta underline-offset-2 hover:underline" onClick={() => setAsk("found")}>
+                  Delete
+                </button>
+              </span>
+            </div>
+          </article>
+        )}
         {list.map((d) => {
           const p = reportProgress(d)
           return (
@@ -78,7 +106,8 @@ export function UnfinishedReports() {
               <Button
                 className="bg-magenta hover:bg-magenta/90"
                 onClick={() => {
-                  deleteDraft(ask.id!)
+                  if (ask === "found") update((st) => void (st.found = freshFound()))
+                  else deleteDraft(ask.id!)
                   setAsk(null)
                   toast("Draft deleted")
                 }}
