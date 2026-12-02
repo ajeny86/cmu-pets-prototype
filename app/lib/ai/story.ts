@@ -74,6 +74,8 @@ export type LostDraft = ReportState & {
   approxLocation?: boolean
   published?: boolean
   updatedAt?: number
+  /** Version of the conversation's layout; an older one is restarted in the new look (the report's fields stay). */
+  convoV?: number
 }
 
 export function freshDraft(): LostDraft {

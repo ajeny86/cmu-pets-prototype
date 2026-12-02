@@ -134,10 +134,14 @@ function proceed(d: LostDraft, ctx: Ctx, again = false) {
 
 /* ---------- the first messages ---------- */
 
+export const CONVO_V = 2
+
 export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   const d = structuredClone(draft)
-  if (d.convo?.length) return d
+  if (d.convo?.length && d.convoV === CONVO_V) return d
   d.convo = []
+  d.steps = []
+  d.convoV = CONVO_V
   const said = d.transcript.trim()
   // what they said is already in the report card above — no need to repeat it here
   // a guest may already have an account: remind them first, so they don't type everything twice
@@ -285,6 +289,8 @@ export function resume(draft: LostDraft, ctx: Ctx): LostDraft {
 /** §16: coming back to an unfinished report. */
 export function welcomeBack(draft: LostDraft): LostDraft {
   const d = structuredClone(draft)
+  closeCards(d)
+  d.convo = (d.convo ?? []).filter((m) => m.kind !== "welcome") // never pile up
   push(d, say(`Welcome back! Let’s continue with ${possessive(d)} report.`, "welcome"))
   return d
 }

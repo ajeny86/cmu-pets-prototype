@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Report a lost pet" }
 /* Lost Pet Report — AI-assisted report creation (spec: one report, two interaction modes: Clue or the form). */
 export default function ReportPage() {
   return (
-    <Screen tabBar={false}>
+    <Screen tabBar={false} width="wide">
       <ReportScreen />
     </Screen>
   )
