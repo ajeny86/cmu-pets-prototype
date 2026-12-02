@@ -779,13 +779,29 @@ function NextSteps({ d, groups, onTool, title = "Recommended next steps" }: Tool
   const steps = nextSteps(d, groups.fresh.length)
   const done = steps.filter((x) => x.done).length
   const first = steps.find((x) => !x.done)?.id
+  // folded by default: only the next step shows; Clue's "what should I do first?" opens it
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener("buddy:open-steps", show)
+    return () => window.removeEventListener("buddy:open-steps", show)
+  }, [])
+  const shown = open ? steps : steps.filter((x) => x.id === first)
   return (
     <section className="flex flex-col gap-3">
-      <SectionHead id="ws-steps" title={title}>
-        {done} of {steps.length} done · tick what you’ve done — nothing here is required.
-      </SectionHead>
+      <div id="ws-steps" className="flex scroll-mt-24 items-end justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-section">{title}</h2>
+          <p className="text-[13.5px] leading-[19px] text-muted-foreground">
+            {done} of {steps.length} done{open ? " · tick what you’ve done — nothing here is required." : ""}
+          </p>
+        </div>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(textBtn, "shrink-0 text-[13px]")}>
+          {open ? "Hide ▴" : `All steps ▾`}
+        </button>
+      </div>
       <ul className="flex flex-col gap-1">
-        {steps.map((st) => (
+        {shown.map((st) => (
           <li key={st.id} className="flex items-start gap-3 py-1.5">
             <input
               type="checkbox"
@@ -900,6 +916,7 @@ function AskClue(p: ToolProps) {
         scrolled.current = true
         push({ from: "me", text: said ?? "" }, { from: "clue", text: REPLY[tool] })
       }
+      if (tool === "steps") window.dispatchEvent(new Event("buddy:open-steps"))
       setTimeout(() => document.getElementById(`ws-${tool}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
       return
     }
