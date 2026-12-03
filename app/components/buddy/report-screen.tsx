@@ -202,8 +202,7 @@ function ReportEntry() {
           if (id) {
             openDraft(id)
             takeReportChosen() // chosen here: not a choice for the next visit
-          }
-          else update((st) => void (st.draft = freshDraft()))
+          } else update((st) => void (st.draft = freshDraft()))
           setChosen(true)
           setOffer([])
         }}
@@ -1145,7 +1144,8 @@ function Replies({
     case "location":
       return (
         <LocationReplies
-          precision={m.data?.mode === "precision"}
+          mode={(m.data?.mode as "ask" | "precision" | "area") ?? "ask"}
+          place={(m.data?.place as string) || ""}
           onSpot={onSpot}
           onHere={(ll, name) => {
             setDraft((x) => ({
@@ -1295,19 +1295,38 @@ function Replies({
 }
 
 function LocationReplies({
-  precision,
+  mode,
+  place,
   onSpot,
   onHere,
 }: {
-  precision: boolean
+  mode: "ask" | "precision" | "area"
+  place: string
   onSpot: () => void
   onHere: (ll: LatLng, name: string | null) => void
 }) {
   const here = useCurrentLocation(onHere)
   const chip = "px-3.5 py-2 text-[13px]"
+  // a big area ("Jamor"): its map to mark the spot, or keep the area
+  if (mode === "area")
+    return (
+      <div className="flex flex-wrap gap-1.5 pl-1">
+        <Pill className={chip} onClick={onSpot}>
+          🗺 Show the map of {place || "the area"}
+        </Pill>
+        <Pill
+          className={chip}
+          onClick={() =>
+            say({ type: "location", to: "approx" }, "Keep it as it is")
+          }
+        >
+          Keep it as it is
+        </Pill>
+      </div>
+    )
   return (
     <div className="flex flex-wrap gap-1.5 pl-1">
-      {precision ? (
+      {mode === "precision" ? (
         <>
           <Pill className={chip} onClick={onSpot}>
             📍 Mark the exact spot
@@ -1323,11 +1342,11 @@ function LocationReplies({
         </>
       ) : (
         <>
-          <Pill className={chip} onClick={here}>
-            📍 Use my current location
-          </Pill>
           <Pill className={chip} onClick={onSpot}>
             🗺 Mark on the map
+          </Pill>
+          <Pill className={chip} onClick={here}>
+            📍 Use my current location
           </Pill>
         </>
       )}
