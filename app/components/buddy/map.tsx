@@ -5,8 +5,10 @@ import dynamic from "next/dynamic"
 import { cn } from "@/lib/utils"
 import type { LatLng } from "@/lib/ai/engine"
 
-/** "spotted": seen but not taken, on the search map — a navy ring, next to the filled navy "found". */
-export type PinKind = "lost" | "found" | "spotted" | "seen" | "last" | "mine" | "vet" | "shelter" | "shop" | "me"
+/** "found": someone has the animal (navy); "spotted": only seen there, nobody took it (periwinkle, with a dotted
+    "somewhere around here" circle on the search map). "you": where the person is now (a dot with a halo, as in map
+    apps); "drop": a spot tapped on the map. */
+export type PinKind = "lost" | "found" | "spotted" | "seen" | "last" | "mine" | "vet" | "shelter" | "shop" | "me" | "you" | "drop"
 export type Pin = {
   ll: LatLng
   kind: PinKind
@@ -29,8 +31,9 @@ export type MapProps = {
   zoom?: number
   pins?: Pin[]
   circle?: { center: LatLng; radius: number }
-  /** More circles: "radius" = the area the owner explores, "predicted" = an estimate, dashed. */
-  circles?: { center: LatLng; radius: number; style: "radius" | "predicted" }[]
+  /** More circles: "radius" = the area the owner explores, "predicted" = an estimate, dashed;
+      "around" = a spotted animal is somewhere about here, dotted. */
+  circles?: { center: LatLng; radius: number; style: "radius" | "predicted" | "around" }[]
   onPinClick?: (id: string) => void
   /** Change it to fly back to `center` / `fit` even when they didn't change. */
   recenter?: number
@@ -68,7 +71,7 @@ export function BuddyMap({ className, hint, ...props }: MapProps & { className?:
 }
 
 export function MapKey({ items }: { items: readonly (readonly [PinKind, string])[] }) {
-  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", spotted: "bg-white ring-navy!", seen: "bg-magenta", last: "bg-magenta", mine: "bg-pink", vet: "bg-green", shelter: "bg-teal", shop: "bg-periwinkle", me: "bg-navy" }
+  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", spotted: "bg-periwinkle-2", seen: "bg-magenta", last: "bg-magenta", mine: "bg-pink", vet: "bg-green", shelter: "bg-teal", shop: "bg-periwinkle", me: "bg-navy", you: "bg-navy", drop: "bg-white ring-navy!" }
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
       {items.map(([k, label]) => (
