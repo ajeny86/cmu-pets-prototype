@@ -9,7 +9,7 @@ export function GET(request: Request) {
   const report = {
     type: "object",
     properties: {
-      id: str("Report id, e.g. F-2101"),
+      id: str("Report id, e.g. lx-01"),
       status: str("found, sighted, lost or reunited"),
       title: str("One-line summary"),
       species: str("dog, cat, bird, rabbit, other"),
@@ -29,6 +29,7 @@ export function GET(request: Request) {
       now: { type: ["string", "null"], description: "Where the animal is now" },
       description: str("What the reporter wrote"),
       url: str("Link to the report on buddy"),
+      photo_url: { type: ["string", "null"], description: "The reporter's photo, public (compare it with the lost pet's photo)" },
     },
   }
   const spec = {
@@ -37,7 +38,7 @@ export function GET(request: Request) {
       title: "buddy · Lost & Found pets",
       version: "1.0.0",
       description:
-        "Search buddy's lost & found pet reports (demo data, Lisbon and Porto). When someone lost a pet, call findMatches and tell them how many comparable animals there are, the strongest first, with the reasons and links. Contact always goes through the buddy app.",
+        "Search buddy's lost & found pet reports (demo data, Lisbon). When someone lost a pet, call findMatches and tell them how many comparable animals there are, the strongest first, with the reasons and links. Contact always goes through the buddy app.",
     },
     servers: [{ url: origin }],
     paths: {
@@ -96,16 +97,38 @@ export function GET(request: Request) {
       "/api/lost-pets/search": {
         get: {
           operationId: "searchReports",
-          summary: "Search all reports",
+          summary: "Search published reports",
+          description:
+            "Read-only. Every filter is optional and they combine; unknown values come back in ignored_filters. For someone who lost a pet: status=found,sighted plus the species, colour, area and since.",
           parameters: [
-            { name: "q", in: "query", required: true, schema: str("Free text: animal, colour, breed, area, landmark or id") },
-            { name: "status", in: "query", schema: { type: "string", enum: ["found", "sighted", "lost", "reunited"] } },
+            { name: "q", in: "query", schema: str("Free text: animal, colour, breed, area, landmark or id") },
+            { name: "status", in: "query", schema: str("One or more, comma-separated: found, sighted (= spotted), lost, reunited. All by default") },
+            { name: "species", in: "query", schema: str("dog, cat, bird, rabbit or other") },
+            { name: "breed", in: "query", schema: str("e.g. dachshund, siamese") },
+            { name: "colour", in: "query", schema: str("Main colour: brown, black, white, cream, grey, ginger…") },
+            { name: "size", in: "query", schema: { type: "string", enum: ["small", "medium", "large"] } },
+            { name: "area", in: "query", schema: str("Neighbourhood or landmark, e.g. Estrela, Belém, Arroios") },
+            { name: "city", in: "query", schema: str("e.g. Lisbon") },
+            { name: "since", in: "query", schema: str("From: 7d (days ago), yesterday, or YYYY-MM-DD") },
+            { name: "until", in: "query", schema: str("Up to: the same forms") },
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 50, default: 10 } },
           ],
           responses: {
             "200": {
               description: "Matching reports",
-              content: { "application/json": { schema: { type: "object", properties: { count: { type: "integer" }, results: { type: "array", items: report } } } } },
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      count: { type: "integer" },
+                      total: { type: "integer", description: "All matching reports, before limit" },
+                      ignored_filters: { type: "array", items: { type: "string" } },
+                      results: { type: "array", items: report },
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -114,7 +137,7 @@ export function GET(request: Request) {
         get: {
           operationId: "getReport",
           summary: "One report in full",
-          parameters: [{ name: "id", in: "path", required: true, schema: str("e.g. F-2101") }],
+          parameters: [{ name: "id", in: "path", required: true, schema: str("e.g. lx-01") }],
           responses: {
             "200": { description: "The report", content: { "application/json": { schema: { allOf: [report, { type: "object", properties: { text: str("Full text") } }] } } } },
             "404": { description: "No such report" },
