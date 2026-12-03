@@ -283,6 +283,10 @@ export function AskBar({
 }
 
 /** Square pet photo, or an emoji on sage when there's no photo. */
+/** Where a wide photo is cropped for a round or square frame, when the middle would cut the animal off: Pip's head
+    is at the left of his 2:1 photo, so the frame keeps the left side (head and body) rather than the middle. */
+const PHOTO_FOCUS: Record<string, string> = { "/assets/demo-lisbon/pip.jpg": "8% 50%" }
+
 export function PetPhoto({ src, emoji = "🐾", size = 88, className }: { src?: string | null; emoji?: string; size?: number; className?: string }) {
   return (
     <div
@@ -291,7 +295,7 @@ export function PetPhoto({ src, emoji = "🐾", size = 88, className }: { src?: 
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- local data: URLs from the camera
-        <img src={src} alt="" className="size-full object-cover" />
+        <img src={src} alt="" className="size-full object-cover" style={PHOTO_FOCUS[src] ? { objectPosition: PHOTO_FOCUS[src] } : undefined} />
       ) : (
         emoji
       )}

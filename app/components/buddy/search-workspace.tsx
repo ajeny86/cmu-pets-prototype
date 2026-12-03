@@ -2555,8 +2555,9 @@ function AskClue(p: ToolProps) {
       onSearch((x) => void (x.help = { ...x.help, from: "home" }))
     ask(hit, t, true)
   }
+  // suggestions are tinted, not white: white is Clue's side of the conversation
   const chip =
-    "cursor-pointer rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-tint"
+    "cursor-pointer rounded-full bg-periwinkle/25 px-3 py-1.5 text-[13px] font-bold text-navy hover:bg-periwinkle/40"
 
   return (
     <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6">

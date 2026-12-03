@@ -77,6 +77,8 @@ export type BuddyState = {
   favourites: string[]
   settings: Settings
   stats: SearchStat[]
+  /** The test account's starting set this device was last reset to (see signInTestAccount). */
+  seeded?: string
 }
 
 export const freshFound = (): FoundDraft => ({
