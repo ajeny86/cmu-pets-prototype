@@ -390,6 +390,8 @@ function lastSeenText(d: LostDraft) {
     .join(" · ")
 }
 
+const OPEN_REPORT = "buddy:open-report"
+
 function ReportSummary({
   d,
   onShare,
@@ -401,6 +403,20 @@ function ReportSummary({
 }) {
   const [view, setView] = useState<null | "full" | "edit">(null)
   const open = view === "full"
+  // Clue's link "your report for Max": the full report opens here, in view
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const show = () => {
+      setView("full")
+      setTimeout(
+        () =>
+          box.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        60
+      )
+    }
+    window.addEventListener(OPEN_REPORT, show)
+    return () => window.removeEventListener(OPEN_REPORT, show)
+  }, [])
   const editing = view === "edit"
   const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
   const sp = speciesOf(d) ?? "pet"
@@ -413,7 +429,8 @@ function ReportSummary({
   const rows = d.fields.filter((f) => f.k !== "home" && clean(f.v))
   return (
     <section
-      className="flex flex-col gap-3 rounded-[22px] bg-lost-soft p-3.5"
+      ref={box}
+      className="flex scroll-mt-24 flex-col gap-3 rounded-[22px] bg-lost-soft p-3.5"
       aria-label="Your lost pet report"
     >
       <div className="flex items-start gap-3">
@@ -2379,25 +2396,16 @@ function AskClue(p: ToolProps) {
   const act = async (a: WsAsk, t: string, afterCheck = false) => {
     // "check my report": the report itself, in the answer — not a check for matches
     if (MY_REPORT_RE.test(t) && !/\bmatch/i.test(t)) {
-      const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
-      const looks = [
-        v("breed") || clean(d.photoBreed),
-        v("size").toLowerCase(),
-        v("colour").toLowerCase(),
-      ]
-        .filter(Boolean)
-        .join(", ")
-      const seen = lastSeenText(d)
+      const words = d.pet?.trim() ? `your report for ${name}` : "your report"
       return say(
-        `Here’s your report for ${name}: ${[looks, seen].filter(Boolean).join(". ")}.` +
+        `Here’s ${words} — open it to check what it says.` +
           (d.submitted
-            ? " It’s published — it’s on the search map and I keep checking for animals that look like " +
-              name +
-              "."
-            : " It isn’t published yet — publish it to put it on the search map, so people who find or see " +
-              name +
-              " can reach you."),
-        { tool: d.submitted ? "edit" : "publish" }
+            ? " It’s published and on the search map."
+            : " It isn’t published yet: publish it to put it on the search map."),
+        {
+          onReport: words,
+          ...(d.submitted ? {} : { tool: "publish" as const }),
+        }
       )
     }
     // "what should I do?": the steps themselves, in the answer — never "look at the top of the page"
@@ -2605,7 +2613,16 @@ function AskClue(p: ToolProps) {
                               scrollToMap()
                             },
                           }
-                        : undefined
+                        : m.onReport
+                          ? {
+                              words: m.onReport,
+                              label: "Open my report",
+                              go: () => {
+                                setOpen(false)
+                                window.dispatchEvent(new Event(OPEN_REPORT))
+                              },
+                            }
+                          : undefined
                     }
                   />
                   {!!m.animals?.length && (
