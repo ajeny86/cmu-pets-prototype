@@ -819,7 +819,11 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   // "Places to ask" and "Search" start folded: their headings say what's chosen
-  const [folds, setFolds] = useState({ places: false, search: false })
+  const [folds, setFolds] = useState({
+    when: false,
+    places: false,
+    search: false,
+  })
   // placing the search centre on the big map: the pet's home, or any point
   const [picking, setPicking] = useState<null | "home" | "other">(null)
   // "My location" only moves the big map there; the search stays where it is
@@ -1170,9 +1174,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   const DATES = [
     ["any", "Any time"],
     ["1d", "Today"],
-    ["3d", "3 days"],
-    ["7d", "A week"],
-    ["30d", "A month"],
+    ["3d", "Last 3 days"],
+    ["7d", "Last week"],
+    ["30d", "Last month"],
   ] as const
   /** A filter group; a foldable one shows what's chosen next to its title while folded. */
   const group = (
@@ -1215,7 +1219,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       </div>
     )
   }
-  /** The map's filters in three groups — reports about animals, places to ask, and the search itself —
+  /** The map's filters in four groups — reports about animals, when they were found or seen, places to ask, and the search itself —
       under the section title, and the same (smaller) above the full-screen map. */
   const filters = (onMap: boolean) => {
     const row = onMap
@@ -1272,23 +1276,36 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                     "plain"
                   )}
                 </div>
-                <div role="radiogroup" aria-label="Seen" className={row}>
-                  {DATES.map(([k, label]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      role="radio"
-                      aria-checked={(set.since ?? "any") === k}
-                      className={chip((set.since ?? "any") === k)}
-                      onClick={() => change({ since: k })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
               </>
             )}
           </>
+        )}
+        {/* its own folded group: when the animal was found or seen — not mixed with which animals */}
+        {group(
+          `When they were found or seen`,
+          <div
+            role="radiogroup"
+            aria-label="When they were found or seen"
+            className={row}
+          >
+            {DATES.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={(set.since ?? "any") === k}
+                className={chip((set.since ?? "any") === k)}
+                onClick={() => change({ since: k })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>,
+          undefined,
+          {
+            key: "when",
+            summary: DATES.find(([k]) => k === (set.since ?? "any"))![1],
+          }
         )}
         {group(
           "Places to ask",
@@ -1530,7 +1547,8 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       <p className="text-[12.5px] leading-[17px] text-muted-foreground">
         <span className="font-bold text-magenta">✧</span> = AI found a potential
         match · <span className="font-bold text-teal">★</span> = saved. Tap a
-        found or spotted animal to see it.{" "}
+        found or spotted animal to see it. Drag the map to move it — on a phone,
+        hold a finger on it first.{" "}
         {animals.length
           ? `${plural(animals.length, `found or spotted ${sp ?? "animal"}`, `found or spotted ${many}`)} ${area}.`
           : `No found or spotted ${many} ${area} yet.`}

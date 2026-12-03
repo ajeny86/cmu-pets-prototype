@@ -4,7 +4,16 @@ import "leaflet/dist/leaflet.css"
 
 import L from "leaflet"
 import { useEffect } from "react"
-import { Circle, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet"
+import {
+  Circle,
+  MapContainer,
+  Marker,
+  Polyline,
+  TileLayer,
+  Tooltip,
+  useMap,
+  useMapEvents,
+} from "react-leaflet"
 
 import type { MapProps, Pin, PinKind } from "@/components/buddy/map"
 
@@ -48,7 +57,9 @@ const icon = (p: Pin) => {
   if (p.kind === "mine") return lastSeenIcon(p)
   const edge = p.ai ? "#b02fc0" : p.kind === "spotted" ? "#10288b" : "#fff"
   const size = p.kind === "last" ? 22 : p.active ? 24 : 18
-  const ring = p.active ? "box-shadow:0 0 0 4px rgb(16 40 139/.25),0 2px 6px rgb(16 40 139/.35)" : "box-shadow:0 2px 6px rgb(16 40 139/.35)"
+  const ring = p.active
+    ? "box-shadow:0 0 0 4px rgb(16 40 139/.25),0 2px 6px rgb(16 40 139/.35)"
+    : "box-shadow:0 2px 6px rgb(16 40 139/.35)"
   const badge = (txt: string, bg: string, right: number) =>
     `<span style="position:absolute;top:-9px;right:${right}px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:${bg};color:#fff;font-size:9px;font-weight:800;border:1.5px solid #fff;line-height:1">${txt}</span>`
   return L.divIcon({
@@ -59,7 +70,13 @@ const icon = (p: Pin) => {
   })
 }
 
-function Clicks({ onPick, onMoveEnd }: { onPick?: MapProps["onPick"]; onMoveEnd?: MapProps["onMoveEnd"] }) {
+function Clicks({
+  onPick,
+  onMoveEnd,
+}: {
+  onPick?: MapProps["onPick"]
+  onMoveEnd?: MapProps["onMoveEnd"]
+}) {
   const map = useMapEvents({
     click: (e) => onPick?.([e.latlng.lat, e.latlng.lng]),
     moveend: () => {
@@ -70,19 +87,166 @@ function Clicks({ onPick, onMoveEnd }: { onPick?: MapProps["onPick"]; onMoveEnd?
   return null
 }
 
-function Recenter({ center, zoom, fit, recenter }: Pick<MapProps, "center" | "zoom" | "fit" | "recenter">) {
+/** The still map (on the page, not full screen) still moves by hand, without stealing the page's scroll:
+    a mouse grabs and drags it (the wheel keeps scrolling the page); a finger swiped quickly scrolls the page,
+    a finger held still for a moment grabs the map and then drags it. Leaflet's own dragging stays off, because
+    it would take every touch for the map. */
+const HOLD_MS = 350
+
+function StillDrag() {
+  const map = useMap()
+  useEffect(() => {
+    const el = map.getContainer()
+    el.classList.add("buddy-still")
+    let last: { x: number; y: number } | null = null
+    let moved = 0
+    const pan = (x: number, y: number) => {
+      if (!last) return
+      moved += Math.abs(x - last.x) + Math.abs(y - last.y)
+      map.panBy([last.x - x, last.y - y], { animate: false })
+      last = { x, y }
+    }
+    // a drag that ends on a pin isn't a tap on it
+    const swallowClick = (e: MouseEvent) => {
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    const done = () => {
+      if (moved > 4) {
+        el.addEventListener("click", swallowClick, {
+          capture: true,
+          once: true,
+        })
+        setTimeout(
+          () =>
+            el.removeEventListener("click", swallowClick, { capture: true }),
+          0
+        )
+      }
+      last = null
+      el.classList.remove("buddy-grabbing")
+    }
+
+    // mouse
+    const onMouseMove = (e: MouseEvent) => pan(e.clientX, e.clientY)
+    const onMouseUp = () => {
+      done()
+      window.removeEventListener("mousemove", onMouseMove)
+      window.removeEventListener("mouseup", onMouseUp)
+    }
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        e.button !== 0 ||
+        (e.target as HTMLElement).closest(".leaflet-control")
+      )
+        return
+      e.preventDefault() // no text selection while dragging
+      last = { x: e.clientX, y: e.clientY }
+      moved = 0
+      el.classList.add("buddy-grabbing")
+      window.addEventListener("mousemove", onMouseMove)
+      window.addEventListener("mouseup", onMouseUp)
+    }
+
+    // touch: hold, then drag
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let start: { x: number; y: number } | null = null
+    const onTouchStart = (e: TouchEvent) => {
+      clearTimeout(timer)
+      if (
+        e.touches.length !== 1 ||
+        (e.target as HTMLElement).closest(".leaflet-control")
+      )
+        return
+      const t = e.touches[0]
+      start = { x: t.clientX, y: t.clientY }
+      timer = setTimeout(() => {
+        if (!start) return
+        last = start
+        moved = 0
+        el.classList.add("buddy-grabbing")
+        navigator.vibrate?.(10)
+      }, HOLD_MS)
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (!t) return
+      if (last && e.touches.length === 1) {
+        e.preventDefault() // held: the map moves, the page stays
+        pan(t.clientX, t.clientY)
+      } else if (
+        start &&
+        Math.abs(t.clientX - start.x) + Math.abs(t.clientY - start.y) > 8
+      ) {
+        clearTimeout(timer) // a quick swipe: the page scrolls
+        start = null
+      }
+    }
+    const onTouchEnd = () => {
+      clearTimeout(timer)
+      start = null
+      if (last) done()
+    }
+    const noMenu = (e: Event) => e.preventDefault() // a long press opens no "save image" menu
+
+    el.addEventListener("mousedown", onMouseDown)
+    el.addEventListener("touchstart", onTouchStart, { passive: true })
+    el.addEventListener("touchmove", onTouchMove, { passive: false })
+    el.addEventListener("touchend", onTouchEnd)
+    el.addEventListener("touchcancel", onTouchEnd)
+    el.addEventListener("contextmenu", noMenu)
+    return () => {
+      clearTimeout(timer)
+      onMouseUp()
+      el.classList.remove("buddy-still", "buddy-grabbing")
+      el.removeEventListener("mousedown", onMouseDown)
+      el.removeEventListener("touchstart", onTouchStart)
+      el.removeEventListener("touchmove", onTouchMove)
+      el.removeEventListener("touchend", onTouchEnd)
+      el.removeEventListener("touchcancel", onTouchEnd)
+      el.removeEventListener("contextmenu", noMenu)
+    }
+  }, [map])
+  return null
+}
+
+function Recenter({
+  center,
+  zoom,
+  fit,
+  recenter,
+}: Pick<MapProps, "center" | "zoom" | "fit" | "recenter">) {
   const map = useMap()
   // re-centre only when the values change, not on every render (keeps the user's pan)
   const key = JSON.stringify([center, zoom, fit, recenter])
   useEffect(() => {
-    const [c, z, f] = JSON.parse(key) as [MapProps["center"], number | undefined, MapProps["fit"]]
-    if (f && f.length > 1) map.fitBounds(L.latLngBounds(f), { padding: [28, 28], maxZoom: 16 })
+    const [c, z, f] = JSON.parse(key) as [
+      MapProps["center"],
+      number | undefined,
+      MapProps["fit"],
+    ]
+    if (f && f.length > 1)
+      map.fitBounds(L.latLngBounds(f), { padding: [28, 28], maxZoom: 16 })
     else map.setView(c, z ?? map.getZoom())
   }, [map, key])
   return null
 }
 
-export default function MapInner({ center, zoom = 14, pins = [], circle, circles = [], path, onPick, fit, onMoveEnd, onPinClick, recenter, wheelZoom = false, still = false }: MapProps) {
+export default function MapInner({
+  center,
+  zoom = 14,
+  pins = [],
+  circle,
+  circles = [],
+  path,
+  onPick,
+  fit,
+  onMoveEnd,
+  onPinClick,
+  recenter,
+  wheelZoom = false,
+  still = false,
+}: MapProps) {
   return (
     <MapContainer
       center={center}
@@ -97,11 +261,25 @@ export default function MapInner({ center, zoom = 14, pins = [], circle, circles
       className="size-full"
       attributionControl
     >
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} attribution="© OpenStreetMap" />
+      <TileLayer
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        maxZoom={19}
+        attribution="© OpenStreetMap"
+      />
       <Recenter center={center} zoom={zoom} fit={fit} recenter={recenter} />
       <Clicks onPick={onPick} onMoveEnd={onMoveEnd} />
+      {still && <StillDrag />}
       {circle && (
-        <Circle center={circle.center} radius={circle.radius} pathOptions={{ color: "#b02fc0", weight: 1.5, fillColor: "#f37cff", fillOpacity: 0.14 }} />
+        <Circle
+          center={circle.center}
+          radius={circle.radius}
+          pathOptions={{
+            color: "#b02fc0",
+            weight: 1.5,
+            fillColor: "#f37cff",
+            fillOpacity: 0.14,
+          }}
+        />
       )}
       {circles.map((c, i) => (
         <Circle
@@ -110,23 +288,48 @@ export default function MapInner({ center, zoom = 14, pins = [], circle, circles
           radius={c.radius}
           pathOptions={
             c.style === "predicted"
-              ? { color: "#b02fc0", weight: 1.5, dashArray: "5 6", fillColor: "#f37cff", fillOpacity: 0.1 }
-              : { color: "#10288b", weight: 1.5, fillColor: "#9ea8cc", fillOpacity: 0.08 }
+              ? {
+                  color: "#b02fc0",
+                  weight: 1.5,
+                  dashArray: "5 6",
+                  fillColor: "#f37cff",
+                  fillOpacity: 0.1,
+                }
+              : {
+                  color: "#10288b",
+                  weight: 1.5,
+                  fillColor: "#9ea8cc",
+                  fillOpacity: 0.08,
+                }
           }
         />
       ))}
-      {path && path.length > 1 && <Polyline positions={path} pathOptions={{ color: "#b02fc0", weight: 3, dashArray: "6 6" }} />}
+      {path && path.length > 1 && (
+        <Polyline
+          positions={path}
+          pathOptions={{ color: "#b02fc0", weight: 3, dashArray: "6 6" }}
+        />
+      )}
       {pins.map((p, i) => (
         <Marker
           key={`${p.id ?? p.kind}-${i}-${p.ll[0]}`}
           position={p.ll}
           icon={icon(p)}
-          zIndexOffset={p.kind === "mine" ? 2000 : p.active ? 1000 : p.ai ? 500 : 0}
-          eventHandlers={p.id && onPinClick ? { click: () => onPinClick(p.id!) } : undefined}
+          zIndexOffset={
+            p.kind === "mine" ? 2000 : p.active ? 1000 : p.ai ? 500 : 0
+          }
+          eventHandlers={
+            p.id && onPinClick ? { click: () => onPinClick(p.id!) } : undefined
+          }
           keyboard={!!p.id}
         >
           {p.label && (
-            <Tooltip direction="top" offset={p.kind === "mine" ? [0, 0] : [0, -10]} permanent={p.permanent} className={p.kind === "mine" ? "buddy-last-seen" : undefined}>
+            <Tooltip
+              direction="top"
+              offset={p.kind === "mine" ? [0, 0] : [0, -10]}
+              permanent={p.permanent}
+              className={p.kind === "mine" ? "buddy-last-seen" : undefined}
+            >
               {p.label}
             </Tooltip>
           )}

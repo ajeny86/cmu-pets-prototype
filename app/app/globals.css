@@ -216,3 +216,16 @@
 .leaflet-tooltip-top.buddy-last-seen::before {
   border-top-color: var(--pink);
 }
+
+/* the still map on a page (map-inner StillDrag): grab it with the mouse, or hold a finger on it */
+.leaflet-container.buddy-still {
+  cursor: grab;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.leaflet-container.buddy-still.buddy-grabbing {
+  cursor: grabbing;
+  outline: 3px solid rgb(16 40 139 / 0.35);
+  outline-offset: -3px;
+}
