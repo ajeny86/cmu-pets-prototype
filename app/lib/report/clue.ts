@@ -705,13 +705,25 @@ export function offerPets(draft: LostDraft, ctx: Ctx): LostDraft {
   return touch(d)
 }
 
-export function welcomeBack(draft: LostDraft): LostDraft {
+/** Back to an unfinished report: what's still needed, then the next question again, with its buttons — so the report
+    never just hangs there. */
+export function welcomeBack(draft: LostDraft, ctx: Ctx): LostDraft {
   const d = structuredClone(draft)
   closeCards(d)
   d.convo = (d.convo ?? []).filter((m) => m.kind !== "welcome") // never pile up
+  const stage = stageOf(d)
+  const left = missingText(d)
   push(
     d,
-    say(`Welcome back! Let’s continue with ${possessive(d)} report.`, "welcome")
+    say(
+      stage === "complete"
+        ? `Welcome back! ${possessive(d).replace(/^./, (c) => c.toUpperCase())} report has everything I need.`
+        : left
+          ? `Welcome back! Let’s finish ${possessive(d)} report — I still need ${left}.`
+          : `Welcome back! Let’s finish ${possessive(d)} report.`,
+      "welcome"
+    )
   )
-  return d
+  proceed(d, ctx)
+  return touch(d)
 }
