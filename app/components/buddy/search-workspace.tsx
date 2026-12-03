@@ -2555,8 +2555,9 @@ function AskClue(p: ToolProps) {
       onSearch((x) => void (x.help = { ...x.help, from: "home" }))
     ask(hit, t, true)
   }
+  // suggestions are tinted, not white: white is Clue's side of the conversation
   const chip =
-    "cursor-pointer rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-tint"
+    "cursor-pointer rounded-full bg-periwinkle/25 px-3 py-1.5 text-[13px] font-bold text-navy hover:bg-periwinkle/40"
 
   return (
     <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6">
@@ -2764,8 +2765,7 @@ function Bubble({
     </button>
   )
   const bubble = (
-    // Clue speaks: plain text, no frame — a white box looks like a field to type in
-    <div className="relative min-h-[52px] max-w-[min(100%,520px)] py-3 pr-14 pl-1 text-[15px] leading-[21px] text-navy">
+    <div className="relative max-w-[min(100%,520px)] rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p className="whitespace-pre-line">
         {!a ? (
           text
