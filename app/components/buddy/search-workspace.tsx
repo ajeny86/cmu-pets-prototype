@@ -2128,7 +2128,7 @@ function Lookalikes({
               {c.place}
               {c.kind === "found" && c.now ? ` · ${c.now}` : ""}
             </span>
-            <span className="flex flex-wrap gap-x-4">
+            <span className="flex flex-wrap gap-x-4 [&>*]:underline">
               <button
                 type="button"
                 className={textBtn}
@@ -2277,13 +2277,13 @@ function AskClue(p: ToolProps) {
     if (mode) {
       say(
         `Here’s the ${MODE_WORD[mode]} route from where you are to ${where} — I’ve drawn it on the map.`,
-        { onMap: "Show the route on the map" }
+        { onMap: where }
       )
       return askRoute({ ll, label: where, mode, pin: true, quiet: true })
     }
     say(
       `I’ve put ${where} on the map. How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
-      { route: { ll, name: where }, onMap: "Show it on the map" }
+      { route: { ll, name: where }, onMap: where }
     )
     askRoute({ ll, label: where, pin: true, quiet: true })
   }
@@ -2353,7 +2353,7 @@ function AskClue(p: ToolProps) {
     if (a.action === "show") {
       say(`${about} I’ve marked it on the map.`, {
         animals: [x.key],
-        onMap: "Show it on the map",
+        onMap: place,
       })
       return askShow(x.key, true)
     }
@@ -2368,7 +2368,7 @@ function AskClue(p: ToolProps) {
         {
           animals: [x.key],
           contact: x.kind === "found",
-          onMap: "Show the route on the map",
+          onMap: place,
         }
       )
       return askRoute({
@@ -2383,7 +2383,7 @@ function AskClue(p: ToolProps) {
       {
         animals: [x.key],
         route: { ll: x.ll, name: `the ${it}` },
-        onMap: "Show it on the map",
+        onMap: place,
       }
     )
     askShow(x.key, true)
@@ -2464,6 +2464,18 @@ function AskClue(p: ToolProps) {
                     text={m.text}
                     speaking={speaking}
                     onRead={toggle}
+                    link={
+                      m.onMap
+                        ? {
+                            words: m.onMap,
+                            label: "Show on the map",
+                            go: () => {
+                              setOpen(false)
+                              scrollToMap()
+                            },
+                          }
+                        : undefined
+                    }
                   />
                   {!!m.animals?.length && (
                     <Lookalikes
@@ -2473,18 +2485,6 @@ function AskClue(p: ToolProps) {
                       contact={m.contact}
                       after={() => setOpen(false)}
                     />
-                  )}
-                  {m.onMap && (
-                    <button
-                      type="button"
-                      className={cn(textBtn, "self-start pl-1")}
-                      onClick={() => {
-                        setOpen(false)
-                        scrollToMap()
-                      }}
-                    >
-                      {m.onMap}
-                    </button>
                   )}
                   {m.route && (
                     <Route
@@ -2591,16 +2591,44 @@ function Bubble({
   hero,
   speaking,
   onRead,
+  link,
 }: {
   id: string
   text: string
   hero?: boolean
   speaking: string | null
   onRead: (id: string, text: string) => void
+  /** Words of the answer shown as a link (the place → the map); added after the text if they aren't in it. */
+  link?: { words: string; label: string; go: () => void }
 }) {
+  const at = link ? text.indexOf(link.words) : -1
+  const a = link && (
+    <button
+      type="button"
+      onClick={link.go}
+      aria-label={`${link.words}: ${link.label}`}
+      className="cursor-pointer font-bold underline decoration-2 underline-offset-[3px] hover:decoration-periwinkle-2"
+    >
+      {at >= 0 ? link.words : link.label}
+    </button>
+  )
   const bubble = (
     <div className="relative max-w-[min(100%,520px)] rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
-      <p className="whitespace-pre-line">{text}</p>
+      <p className="whitespace-pre-line">
+        {!a ? (
+          text
+        ) : at >= 0 ? (
+          <>
+            {text.slice(0, at)}
+            {a}
+            {text.slice(at + link.words.length)}
+          </>
+        ) : (
+          <>
+            {text} {a}
+          </>
+        )}
+      </p>
       <ReadButton speaking={speaking === id} onRead={() => onRead(id, text)} />
     </div>
   )
