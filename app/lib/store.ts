@@ -8,7 +8,8 @@ import { useSyncExternalStore } from "react"
 import type { LatLng } from "@/lib/ai/engine"
 import { DEMO_PROFILE_PET, draftHasContent, freshDraft, newDraftId, type LostDraft, type ProfilePet } from "@/lib/ai/story"
 
-export type Profile = { name: string; email: string; phone: string; city: string }
+/** `photo`: the owner's picture, when they have one (otherwise their initials are shown). */
+export type Profile = { name: string; email: string; phone: string; city: string; photo?: string }
 export type MyPet = ProfilePet & { id: string }
 
 export type LostReport = {

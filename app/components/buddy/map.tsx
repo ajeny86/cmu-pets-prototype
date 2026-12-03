@@ -5,7 +5,8 @@ import dynamic from "next/dynamic"
 import { cn } from "@/lib/utils"
 import type { LatLng } from "@/lib/ai/engine"
 
-export type PinKind = "lost" | "found" | "seen" | "last" | "mine" | "vet" | "shelter" | "shop" | "me"
+/** "spotted": seen but not taken, on the search map — a navy ring, next to the filled navy "found". */
+export type PinKind = "lost" | "found" | "spotted" | "seen" | "last" | "mine" | "vet" | "shelter" | "shop" | "me"
 export type Pin = {
   ll: LatLng
   kind: PinKind
@@ -19,6 +20,9 @@ export type Pin = {
   saved?: boolean
   /** The one whose card is open. */
   active?: boolean
+  /** "mine" (where the owner's pet was last seen): the pet's photo, or its animal emoji, inside a big pin. */
+  photo?: string | null
+  emoji?: string
 }
 export type MapProps = {
   center: LatLng
@@ -37,6 +41,10 @@ export type MapProps = {
   fit?: LatLng[]
   /** The map was dragged or zoomed → its new centre (a fixed pin in the middle, like a taxi app). */
   onMoveEnd?: (center: LatLng, zoom: number) => void
+  /** Mouse-wheel zoom: on for a full-screen map; off for maps inside a page, so scrolling the page isn't caught. */
+  wheelZoom?: boolean
+  /** A still preview (tap opens the big map): no dragging, zoom or +/−, so swiping and the wheel scroll the page. */
+  still?: boolean
 }
 
 const Inner = dynamic(() => import("@/components/buddy/map-inner"), {
@@ -59,7 +67,7 @@ export function BuddyMap({ className, hint, ...props }: MapProps & { className?:
 }
 
 export function MapKey({ items }: { items: readonly (readonly [PinKind, string])[] }) {
-  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", seen: "bg-magenta", last: "bg-magenta", mine: "bg-pink", vet: "bg-green", shelter: "bg-teal", shop: "bg-periwinkle", me: "bg-navy" }
+  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", spotted: "bg-white ring-navy!", seen: "bg-magenta", last: "bg-magenta", mine: "bg-pink", vet: "bg-green", shelter: "bg-teal", shop: "bg-periwinkle", me: "bg-navy" }
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
       {items.map(([k, label]) => (

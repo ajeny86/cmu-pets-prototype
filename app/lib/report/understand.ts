@@ -74,12 +74,35 @@ const clauses = (t: string) =>
     .map((s) => s.trim())
     .filter(Boolean)
 
+/** Words that only say how big or what colour the animal is (or what breed) — fields of their own, not marks. */
+const LOOK_WORD =
+  /^(he|she|it|he's|she's|it's|is|was|has|a|an|the|very|quite|really|pretty|rather|and|or|with|of|my|our|dog|cat|puppy|kitten|pup|pet|size|sized|coat|fur|hair|colou?r|colou?red|small|tiny|little|medium|mid|large|big|huge|black|white|brown|grey|gray|golden|ginger|red|reddish|cream|tan|beige|orange|dark|light|он|она|оно|был|была|очень|довольно|и|собака|пёс|пес|кот|кошка|щенок|котёнок|котенок|маленьк\S*|небольш\S*|средн\S*|больш\S*|крупн\S*|рыж\S*|ч[её]рн\S*|бел\S*|коричнев\S*|сер\S*|золотист\S*|бежев\S*|ele|ela|é|pequen\S*|médi\S*|medi\S*|grande|castanh\S*|pret\S*|branc\S*)$/i
+const plainLook = (phrase: string) => {
+  const words = phrase.toLowerCase().replace(/[’']/g, "'").split(/[\s-]+/).filter(Boolean)
+  return words.length > 0 && words.every((w) => LOOK_WORD.test(w) || BREEDS.some(([b]) => b.toLowerCase().split(" ").includes(w)))
+}
+
 /** Reads `text` into a copy of the draft. `asked` is the field Clue is asking about, if any. */
 export function understandMessage(before: LostDraft, text: string, asked: FieldKey | null): Understood {
   const raw = text.trim()
   // the old parser treats an unmatched reply as "special marks" when nothing is asked — always pass a question
   const { draft: d } = parseInto(before, raw, { merge: true, asked: asked && ENGINE_KEYS.has(asked) ? asked : "species" })
   const F = (k: FieldKey) => field(d, k)
+  // the old parser files any phrase with a size or colour word as "special marks" ("He is small", "she's brown");
+  // size, colour and breed have their own fields (read below), so keep only real marks there
+  {
+    const was = field(before, "traits")
+    const t = F("traits")
+    if (t.v !== was.v) {
+      const added = was.v && t.v.startsWith(was.v) ? t.v.slice(was.v.length) : t.v
+      const kept = added
+        .split(/[.;!?]+\s*|,\s*/)
+        .map((x) => x.trim())
+        .filter((x) => x && !plainLook(x))
+      if (!kept.length) Object.assign(t, structuredClone(was))
+      else if (kept.join(", ") !== added.trim()) t.v = was.v ? `${was.v}, ${kept.join(", ")}` : cap(kept.join(", "))
+    }
+  }
   const set = (k: FieldKey, v: string | null) => {
     if (v && !F(k).v) Object.assign(F(k), { v, s: "ok" })
     else if (v && F(k).v && F(k).v.toLowerCase() !== v.toLowerCase()) Object.assign(F(k), { v, s: "ok" }) // conflict check below

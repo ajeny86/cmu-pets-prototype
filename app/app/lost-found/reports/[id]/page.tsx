@@ -3,7 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
 
-import { AREAS } from "@/lib/lost-pets/db"
+import { AREAS, whereText } from "@/lib/lost-pets/db"
 import { STATUS_LABEL, getReport, reportDate, reportTitle, whenText } from "@/lib/lost-pets/query"
 import { BackLink } from "@/components/buddy/page-title"
 import { StatusBadge } from "@/components/buddy/pet-reports"
@@ -31,7 +31,7 @@ export default async function ReportPage({ params }: PageProps<"/lost-found/repo
     ["Marks", r.marks],
     ["Collar", r.collar],
     ["Microchip", r.chip],
-    ["Where", `${r.place}, ${AREAS[r.area].name}, ${AREAS[r.area].city}`],
+    ["Where", `${whereText(r)}, ${AREAS[r.area].city}`],
     ["When", `${whenText(r)} · ${reportDate(r).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`],
     ["Now", r.now],
   ]
@@ -39,6 +39,10 @@ export default async function ReportPage({ params }: PageProps<"/lost-found/repo
     <Screen>
       <div className="flex flex-col gap-4 pt-2">
         <BackLink href="/lost-found/reports">All reports</BackLink>
+        {r.photo && (
+          // eslint-disable-next-line @next/next/no-img-element -- static photo from public/
+          <img src={r.photo} alt={`Photo from the ${r.status} report`} className="max-h-[360px] w-full rounded-card object-contain md:w-auto md:self-start" />
+        )}
         <div className="flex flex-col gap-2">
           <span className="flex items-center gap-2">
             <StatusBadge status={r.status} />

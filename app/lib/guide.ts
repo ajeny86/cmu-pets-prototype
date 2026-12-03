@@ -3,7 +3,8 @@
 /* Clue's routing: a free-text message → the right part of the app (prototype `#askGuide`). */
 
 import { applyProfile, field, freshDraft, understand, type Intent } from "@/lib/ai/story"
-import { similarDraft } from "@/lib/drafts"
+import { markReportChosen, similarDraft } from "@/lib/drafts"
+import { lostPathFor, petForMessage } from "@/lib/pet-status"
 import { understandMessage } from "@/lib/report/understand"
 import { freshFound, getState, signUp, update } from "@/lib/store"
 import { toast } from "@/lib/toast"
@@ -27,6 +28,15 @@ export function signInDemo() {
     if (s.pets[0]) s.draft = applyProfile(s.draft, s.pets[0], s.profile?.phone || "", s.profile?.email || "").draft
     s.draft.memberAsked = true
   })
+}
+
+/** The sign-in page, coming back to `back` (this page) afterwards. */
+export const signInPath = (back: string) => `/signin?next=${encodeURIComponent(back)}`
+
+/** Where to go after signing in or creating an account: the page that sent them (only a path on this site), else `fallback`. */
+export function backPath(fallback: string) {
+  const next = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("next")
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : fallback
 }
 
 /** Signs out; the contact and home the profile put into the open report go too. */
@@ -61,6 +71,7 @@ export const INTENT_PATH: Record<NonNullable<Intent>, string> = {
 /** Starts a new lost report (a new draft_id) from a message — everything the person said goes into its fields
     (animal, name, breed, colour, size, when, where…); nothing is made up. */
 export function startLostReport(message: string) {
+  markReportChosen()
   update((s) => {
     const d = understandMessage(freshDraft(), message, null).draft
     d.transcript = message.trim()
@@ -80,12 +91,18 @@ export type Plan =
   | { kind: "duplicate"; draftId: string; pet: string; text: string }
   /** Saw an animal: did they take it with them, or only see it? */
   | { kind: "found-or-seen"; text: string }
+  /** A signed-in owner with several pets: which one is missing? */
+  | { kind: "which-pet"; text: string; pets: { id: string; name: string }[] }
 
 /** Reads a message from Home and decides what Clue does next. Unclear messages go to "Where to?". */
 export function planMessage(typed: string): Plan {
   const { text, fixes, intent } = understand(typed)
   if (fixes.length) toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
   if (intent === "lost") {
+    // a signed-in owner: the report fills in from the pet's profile, so only when and where are left
+    const mine = petForMessage(getState(), text)
+    if (mine.kind === "pet") return { kind: "go", path: lostPathFor(mine.pet, text) }
+    if (mine.kind === "ask") return { kind: "which-pet", text, pets: mine.pets.map((p) => ({ id: p.id, name: p.name })) }
     const candidate = understandMessage(freshDraft(), text, null).draft
     const dup = similarDraft(candidate)
     if (dup?.id) return { kind: "duplicate", draftId: dup.id, pet: dup.pet || (dup.species ? `your ${dup.species}` : "your pet"), text }

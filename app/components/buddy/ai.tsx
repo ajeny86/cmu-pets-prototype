@@ -11,6 +11,8 @@ import { ArrowRightIcon } from "@/components/buddy/icons"
 import { MicButton } from "@/components/buddy/kit"
 import { goFound, planMessage, REPORT_PATH, startLostReport, type Plan } from "@/lib/guide"
 import { openDraft } from "@/lib/drafts"
+import { lostPathFor } from "@/lib/pet-status"
+import { getState } from "@/lib/store"
 import { toast } from "@/lib/toast"
 
 /* AI components. Pink is reserved for Clue, the AI guide (Figma sheet: "a pink for AI"). */
@@ -132,14 +134,30 @@ function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDon
   const question =
     plan.kind === "duplicate"
       ? `You already have an unfinished report for ${plan.pet}. Would you like to continue it or create a new report?`
-      : "Did you take the animal with you, or did you only see it?"
+      : plan.kind === "which-pet"
+        ? "I’m sorry. Which of your pets is missing? I’ll fill in the report from their profile."
+        : "Did you take the animal with you, or did you only see it?"
   return (
     <div className="flex items-start gap-2" role="status">
       <Clue state="thinking" width={40} alt="Clue" />
       <div className="flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy shadow-soft">
         <p>{question}</p>
         <div className="flex flex-wrap gap-2">
-          {plan.kind === "duplicate" ? (
+          {plan.kind === "which-pet" ? (
+            <>
+              {plan.pets.map((p) => (
+                <Button key={p.id} size="sm" onClick={() => {
+                  const pet = getState().pets.find((x) => x.id === p.id)
+                  if (pet) go(lostPathFor(pet, plan.text))
+                }}>
+                  {p.name}
+                </Button>
+              ))}
+              <Button size="sm" variant="outline" onClick={() => (startLostReport(plan.text), go(REPORT_PATH))}>
+                Another animal
+              </Button>
+            </>
+          ) : plan.kind === "duplicate" ? (
             <>
               <Button size="sm" onClick={() => (openDraft(plan.draftId), go(REPORT_PATH))}>
                 Continue existing report

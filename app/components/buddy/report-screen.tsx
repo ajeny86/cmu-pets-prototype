@@ -4,12 +4,14 @@
    Both read and write the same draft, so switching keeps everything. Clue's side runs on the app's own rules
    (lib/report/clue.ts) — no AI service needed, and the form always works without it. */
 
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { DAY_PARTS, TIME_CHIPS, isoDay, type LatLng } from "@/lib/ai/engine"
 import {
+  applyProfile,
   cap,
   field,
   freshDraft,
@@ -33,25 +35,41 @@ import {
   resume,
   tidyConversation,
   startConversation,
+  offerPets,
   userSays,
   welcomeBack,
   whenShort,
   type Action,
   type Ctx,
 } from "@/lib/report/clue"
-import { signInDemo } from "@/lib/guide"
-import { SEARCH, searchHome } from "@/lib/lost-search"
+import {
+  clearOpenDraft,
+  openDraft,
+  reportChosen,
+  takeReportChosen,
+  unfinished,
+} from "@/lib/drafts"
+import { REPORT_PATH, signInPath } from "@/lib/guide"
+import { SEARCH, publishSearch, searchHome } from "@/lib/lost-search"
 import { CompleteDialog } from "@/components/buddy/lost-search"
 import {
   getState,
   update,
   useBuddy,
   useHydrated,
+  type MyPet,
 } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { ArrowRightIcon } from "@/components/buddy/icons"
-import { MicButton, PetPhoto, speciesEmoji } from "@/components/buddy/kit"
+import {
+  MicButton,
+  PetPhoto,
+  PhotoLoading,
+  Spinner,
+  speciesEmoji,
+} from "@/components/buddy/kit"
+import { usePhotoBusy } from "@/lib/photo-busy"
 import {
   addLostPhoto,
   centerFor,
@@ -76,19 +94,56 @@ function act(fn: (d: LostDraft) => LostDraft) {
     onClueDown?.()
   }
 }
+/** The member's pets this report could be about: not one that contradicts what was already said (another name or animal). */
+const petsFor = (d: LostDraft) => {
+  const s = getState()
+  return s.profile
+    ? s.pets.filter((p) => !applyProfile(d, p, "", "").otherPet)
+    : []
+}
 const ctxNow = (): Ctx => {
   const s = getState()
   return {
     signedIn: !!s.profile,
     profilePet: s.pets[0]?.name ?? null,
     profileSpecies: s.pets[0]?.species ?? null,
+    pets: petsFor(s.draft).map((p) => ({ id: p.id, name: p.name })),
   }
+}
+
+/** "Use Max's profile": the report fills in from that pet's profile — only the fields still empty. */
+function fillFromPet(p: MyPet) {
+  act((x) => {
+    const s = getState()
+    const n = applyProfile(
+      x,
+      p,
+      s.profile?.phone || s.profile?.email || "",
+      s.profile?.email || ""
+    ).draft
+    n.fromPet = p.id
+    n.memberAsked = true
+    return n
+  })
+  say({ type: "profile", to: "used" }, `Use ${p.name}’s profile`)
 }
 const say = (a: Action, text: string) =>
   act((x) => answer(x, ctxNow(), a, text))
 
-/** "Search for my pet": the draft is already saved (same draft_id) — nothing is published, no email needed. */
+/** A signed-in owner's own pet ("Mark as lost", or "I lost my pet" with a pet in the profile): the report goes
+    straight on the search map. Anyone else searches first, and publishes later if they want to. */
+const publishesNow = (d: LostDraft) =>
+  !!(d.fromPet && !d.published && getState().profile?.email)
+
+/** "Search for my pet": the draft is already saved (same draft_id) — nothing is published, no email needed.
+    For the owner's own pet it's "Publish on the map & search". */
 function startSearch(router: ReturnType<typeof useRouter>) {
+  const d = getState().draft
+  const email = getState().profile?.email
+  if (publishesNow(d) && email) {
+    publishSearch(email)
+    toast(`${petLabel(d)} is marked as lost — the report is on the map`)
+  }
   router.push(SEARCH.searching)
 }
 
@@ -111,7 +166,142 @@ export function useReadAloud() {
 
 /* ---------- the screen ---------- */
 
+const ON_REPORT = "buddy:on-report"
+
+/** "You already have a draft — continue it or start a new one?" — asked when the report opens and unfinished
+    reports exist, so starting again doesn't leave yet another draft behind. Not asked after a reload of this page,
+    nor when the report was just picked (a draft from Home, Mark as lost, back from sign-in). */
 export function ReportScreen() {
+  const ready = useHydrated()
+  if (!ready)
+    return (
+      <p className="py-10 text-center text-sm text-muted-foreground">
+        Loading your report…
+      </p>
+    )
+  return <ReportEntry />
+}
+
+function ReportEntry() {
+  const [offer, setOffer] = useState(() =>
+    reportChosen() || sessionStorage.getItem(ON_REPORT)
+      ? []
+      : unfinished(getState().drafts).slice(0, 4)
+  )
+  const [chosen, setChosen] = useState(false)
+  useEffect(() => {
+    takeReportChosen()
+    sessionStorage.setItem(ON_REPORT, "1")
+    return () => sessionStorage.removeItem(ON_REPORT)
+  }, [])
+  if (offer.length)
+    return (
+      <DraftChooser
+        drafts={offer}
+        onPick={(id) => {
+          if (id) {
+            openDraft(id)
+            takeReportChosen() // chosen here: not a choice for the next visit
+          }
+          else update((st) => void (st.draft = freshDraft()))
+          setChosen(true)
+          setOffer([])
+        }}
+      />
+    )
+  return <ReportFlow chosen={chosen} />
+}
+
+const draftTitle = (x: LostDraft) => {
+  const name = x.pet || field(x, "name").v
+  const sp = cap(field(x, "species").v || x.species || "")
+  return name
+    ? `${name}${sp ? ` · ${sp}` : ""}`
+    : sp
+      ? `${sp} report`
+      : "Lost pet report"
+}
+const draftUpdated = (t?: number) => {
+  if (!t) return "Draft"
+  const d = new Date(t)
+  const days = Math.round(
+    (new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5
+  )
+  return `Updated ${days === 0 ? "today" : days === 1 ? "yesterday" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+}
+
+function DraftChooser({
+  drafts,
+  onPick,
+}: {
+  drafts: LostDraft[]
+  onPick: (id: string | null) => void
+}) {
+  const text =
+    drafts.length === 1
+      ? `You already have a report you started — ${draftTitle(drafts[0])}. Continue editing it, or start a new one?`
+      : `You already have ${drafts.length} reports you started. Continue one of them, or start a new one?`
+  return (
+    <div className="flex w-full flex-col gap-3 pt-2 pb-4">
+      <BackLink href="/lost-found">Lost & Found</BackLink>
+      <h1 className="text-h1">Report a lost pet</h1>
+      <div className="flex items-end gap-2">
+        <Clue
+          state="hello"
+          width={120}
+          alt="Clue"
+          priority
+          className="shrink-0"
+        />
+        <p className="mb-3 max-w-[420px] rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft">
+          {text}
+        </p>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {drafts.map((x, i) => (
+          <li key={x.id}>
+            <button
+              type="button"
+              onClick={() => onPick(x.id!)}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-[22px] bg-white p-3 text-left shadow-soft transition-colors hover:bg-tint"
+            >
+              <PetPhoto
+                src={x.lostPhoto}
+                emoji={speciesEmoji(field(x, "species").v || x.species)}
+                size={52}
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <b className="truncate text-[15px] text-navy">
+                  {draftTitle(x)}
+                </b>
+                <span className="text-[12.5px] text-muted-foreground">
+                  Draft · {draftUpdated(x.updatedAt)}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 rounded-full px-4 py-2 text-[13px] font-bold",
+                  i === 0 ? "bg-navy text-white" : "bg-tint text-navy"
+                )}
+              >
+                Continue
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Button
+        variant="outline"
+        className="self-start"
+        onClick={() => onPick(null)}
+      >
+        Start a new report
+      </Button>
+    </div>
+  )
+}
+
+function ReportFlow({ chosen }: { chosen: boolean }) {
   const s = useBuddy()
   const ready = useHydrated()
   const d = s.draft
@@ -126,7 +316,8 @@ export function ReportScreen() {
   useEffect(() => {
     const el = cardRef.current
     if (!el) return
-    const measure = () => setCardBottom(parseFloat(getComputedStyle(el).top) + el.offsetHeight)
+    const measure = () =>
+      setCardBottom(parseFloat(getComputedStyle(el).top) + el.offsetHeight)
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     window.addEventListener("resize", measure)
@@ -150,16 +341,26 @@ export function ReportScreen() {
     if (!cur.convo?.length || cur.convoV !== CONVO_V)
       act((x) => startConversation(x, ctxNow()))
     else act(tidyConversation)
+    // back from the sign-in page: offer the member's pets (once)
+    act((x) => offerPets(x, ctxNow()))
     // "welcome back" only after a real break, once — not on every visit or reload
-    if (cur.convo?.length && cur.convoV === CONVO_V &&
+    if (
+      !chosen &&
+      cur.convo?.length &&
+      cur.convoV === CONVO_V &&
       sessionStorage.getItem(KEY) !== cur.convo[0].id &&
       Date.now() - (cur.updatedAt ?? 0) > 30 * 60e3
     )
       act(welcomeBack)
     sessionStorage.setItem(KEY, getState().draft.convo?.[0]?.id ?? "")
-  }, [ready])
+  }, [ready, chosen])
 
-  const toManual = () => act((x) => (x.mode === "manual" ? x : { ...x, mode: "manual", formSnap: formSnapshot(x) }))
+  const toManual = () =>
+    act((x) =>
+      x.mode === "manual"
+        ? x
+        : { ...x, mode: "manual", formSnap: formSnapshot(x) }
+    )
   const toClue = () => {
     setDown(false)
     if (mode !== "clue") act((x) => resume(x, ctxNow()))
@@ -173,7 +374,10 @@ export function ReportScreen() {
     )
 
   return (
-    <div className="flex w-full flex-col gap-3 pt-2 pb-4" style={{ "--card-bottom": `${cardBottom}px` } as React.CSSProperties}>
+    <div
+      className="flex w-full flex-col gap-3 pt-2 pb-4"
+      style={{ "--card-bottom": `${cardBottom}px` } as React.CSSProperties}
+    >
       <BackLink href="/lost-found">Lost & Found</BackLink>
       <div>
         <h1 className="text-h1">Report a lost pet</h1>
@@ -254,7 +458,12 @@ function ReportCard({
   return (
     <section className="rounded-[22px] bg-lost-soft px-3.5">
       <div className="flex items-center gap-3 py-3">
-        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={60} className={d.lostPhoto ? undefined : "bg-transparent"} />
+        <PetPhoto
+          src={d.lostPhoto}
+          emoji={speciesEmoji(d.species)}
+          size={60}
+          className={d.lostPhoto ? undefined : "bg-transparent"}
+        />
         <span className="flex min-w-0 flex-1 flex-col">
           <b className="truncate text-[16px]">
             Your report{d.pet ? `: ${d.pet}` : ""}
@@ -296,7 +505,7 @@ function ReportCard({
                   )
                 )
                   return
-                update((st) => void (st.draft = freshDraft()))
+                clearOpenDraft()
                 act((x) => startConversation(x, ctxNow()))
                 sessionStorage.setItem(
                   "buddy:report-visit",
@@ -318,17 +527,30 @@ function ReportCard({
 }
 
 /** `thumb={false}` where the photo is already shown just above, so it isn't there twice. */
-export function PhotoRow({ d, thumb = true }: { d: LostDraft; thumb?: boolean }) {
+export function PhotoRow({
+  d,
+  thumb = true,
+}: {
+  d: LostDraft
+  thumb?: boolean
+}) {
+  const busy = usePhotoBusy()
   return (
     <div className="flex items-center gap-3">
-      {thumb && <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={56} />}
+      {thumb && (
+        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={56} />
+      )}
       <div className="flex flex-col gap-1">
-        <span className="text-[12.5px] text-muted-foreground">
-          {d.photoNote ??
-            (d.submitted
-              ? "A photo helps people recognise your pet. It’s shown on your published report."
-              : "A photo helps people recognise your pet. It stays private until you publish.")}
-        </span>
+        {busy ? (
+          <PhotoLoading />
+        ) : (
+          <span className="text-[12.5px] text-muted-foreground">
+            {d.photoNote ??
+              (d.submitted
+                ? "A photo helps people recognise your pet. It’s shown on your published report."
+                : "A photo helps people recognise your pet. It stays private until you publish.")}
+          </span>
+        )}
         <PhotoButton
           label={d.lostPhoto ? "Change photo" : "Add photo"}
           onDone={() => setDraft((x) => ({ ...x, photoChoice: "photo" }))}
@@ -348,23 +570,35 @@ function PhotoButton({
   primary?: boolean
 }) {
   const ref = useRef<HTMLInputElement>(null)
+  const busy = usePhotoBusy()
   return (
     <>
       <Button
         size={primary ? "default" : "sm"}
         variant={primary ? "default" : "outline"}
         className={primary ? "w-full" : "w-fit"}
+        disabled={busy}
+        aria-busy={busy}
         onClick={() => ref.current?.click()}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-        <img
-          src="/assets/icons/camera.svg"
-          alt=""
-          width={20}
-          height={20}
-          className={primary ? "brightness-0 invert" : ""}
-        />
-        {label}
+        {busy ? (
+          <>
+            <Spinner />
+            Loading photo…
+          </>
+        ) : (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            <img
+              src="/assets/icons/camera.svg"
+              alt=""
+              width={20}
+              height={20}
+              className={primary ? "brightness-0 invert" : ""}
+            />
+            {label}
+          </>
+        )}
       </Button>
       <input
         ref={ref}
@@ -421,7 +655,9 @@ export function ModeSwitch({
         onClick={onManual}
         className={cn(
           tab,
-          mode === "manual" ? "bg-navy text-white" : "text-navy hover:bg-white/60"
+          mode === "manual"
+            ? "bg-navy text-white"
+            : "text-navy hover:bg-white/60"
         )}
       >
         {manualLabel}
@@ -442,7 +678,9 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
       {/* right under the required fields — not after all the optional ones */}
       <NextStep d={d} />
       <h2 className="mt-4 text-section">Photo and more details</h2>
-      <p className="-mt-2 text-[13px] text-muted-foreground">Optional — they help people recognise your pet.</p>
+      <p className="-mt-2 text-[13px] text-muted-foreground">
+        Optional — they help people recognise your pet.
+      </p>
       <PhotoRow d={d} />
       <ReportFields
         d={d}
@@ -464,23 +702,36 @@ function NextStep({ d }: { d: LostDraft }) {
     return (
       <p className="text-[13.5px] text-muted-foreground">
         Still needed:{" "}
-        <b className="text-magenta">{p.missing.map((k) => REQ_LABEL[k].toLowerCase()).join(", ")}</b>
+        <b className="text-magenta">
+          {p.missing.map((k) => REQ_LABEL[k].toLowerCase()).join(", ")}
+        </b>
       </p>
     )
   const outdated = searchOutdated(d)
   return (
     <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl">
       <p className="flex items-center gap-2 text-[14px] font-bold text-teal">
-        <span className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold" aria-hidden>
+        <span
+          className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold"
+          aria-hidden
+        >
           ✓
         </span>
-        {outdated ? "Your report has been updated." : "All required fields are filled."}
+        {outdated
+          ? "Your report has been updated."
+          : "All required fields are filled."}
       </p>
       {d.search?.ranAt && !outdated ? (
-        <Button onClick={() => router.push(searchHome(d)!)}>Back to my search</Button>
+        <Button onClick={() => router.push(searchHome(d)!)}>
+          Back to my search
+        </Button>
       ) : (
         <Button variant="green" onClick={() => startSearch(router)}>
-          {outdated ? "Check for matches again" : "Search for my pet"}
+          {outdated
+            ? "Check for matches again"
+            : publishesNow(d)
+              ? "Publish on the map & search"
+              : "Search for my pet"}
         </Button>
       )}
     </div>
@@ -501,9 +752,20 @@ function Conversation({
   const end = useRef<HTMLDivElement>(null)
   const { speaking, toggle } = useReadAloud()
   const msgs = d.convo ?? []
+  // follow new messages only: opening the report (or Clue's first greeting arriving) keeps the page at the top,
+  // so the title, the report card and Clue's hello are what the owner sees first
+  const seen = useRef<number | null>(null)
+  const busy = usePhotoBusy()
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+    const before = seen.current
+    seen.current = msgs.length
+    if (before && msgs.length > before)
+      end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [msgs.length])
+  // a photo can take half a minute to load and read: Clue says so, so the page doesn't look frozen
+  useEffect(() => {
+    if (busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+  }, [busy])
   return (
     <div className="flex flex-col gap-2 py-1" aria-live="polite">
       {msgs.map((m) =>
@@ -521,25 +783,58 @@ function Conversation({
           />
         )
       )}
-      <div ref={end} />
+      {busy && (
+        <p
+          role="status"
+          className="flex max-w-[min(90%,520px)] items-center gap-2.5 self-start rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft"
+        >
+          <Spinner className="size-5 text-pink-ink" />
+          Loading your photo… Please wait, I’m looking at it — it can take up to
+          half a minute.
+        </p>
+      )}
+      {/* scrolled to stays above the sticky input bar */}
+      <div ref={end} className="scroll-mb-24" />
     </div>
   )
 }
 
 /** Read one of Clue's messages aloud: a round speaker in the bubble's corner (the bubble needs `relative pr-14`). */
-export function ReadButton({ speaking, onRead }: { speaking: boolean; onRead: () => void }) {
+export function ReadButton({
+  speaking,
+  onRead,
+}: {
+  speaking: boolean
+  onRead: () => void
+}) {
   return (
     <button
       type="button"
       onClick={onRead}
       aria-pressed={speaking}
-      aria-label={speaking ? "Stop reading this message" : "Read this message aloud"}
+      aria-label={
+        speaking ? "Stop reading this message" : "Read this message aloud"
+      }
       title={speaking ? "Stop reading" : "Read aloud"}
       className="absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white"
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
         <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-        {speaking ? <path d="M16 9v6M20 9v6" /> : <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />}
+        {speaking ? (
+          <path d="M16 9v6M20 9v6" />
+        ) : (
+          <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+        )}
       </svg>
     </button>
   )
@@ -569,7 +864,9 @@ function ClueMessage({
       ].join(" ")
     : m.text
   // big enough to see and tap: this is for people who don't see well (spec §13)
-  const read = readText && <ReadButton speaking={speaking} onRead={() => onRead(readText)} />
+  const read = readText && (
+    <ReadButton speaking={speaking} onRead={() => onRead(readText)} />
+  )
   const bubble = (
     <div className="relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p className="whitespace-pre-line">
@@ -678,7 +975,11 @@ function ReunitedReplies() {
       <Button size="sm" onClick={() => setOpen(true)}>
         Complete search
       </Button>
-      <Button size="sm" variant="outline" onClick={() => act((x) => keepSearching(x, "Not yet"))}>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => act((x) => keepSearching(x, "Not yet"))}
+      >
         Not yet
       </Button>
       <CompleteDialog open={open} onClose={() => setOpen(false)} />
@@ -686,24 +987,20 @@ function ReunitedReplies() {
   )
 }
 
-/** "…sign in…" in Clue's first message is a lilac link (until they sign in): signing in fills the report from the pet's profile. */
+/** "…sign in…" in Clue's first message is a lilac link (until they sign in): it opens the sign-in page (email and
+    password) and comes back to this report, where Clue offers the member's pets — nothing is filled in by itself. */
 function SignInLink({ text }: { text: string }) {
   const i = text.indexOf("sign in")
   if (i < 0) return <>{text}</>
   return (
     <>
       {text.slice(0, i)}
-      <button
-        type="button"
-        className="cursor-pointer rounded-sm font-bold text-pink-ink underline decoration-pink/60 decoration-2 underline-offset-[3px] transition-colors hover:text-magenta hover:decoration-pink-ink focus-visible:ring-2 focus-visible:ring-pink focus-visible:outline-none"
-        onClick={() => {
-          signInDemo()
-          toast("Signed in — the report is filled in from your profile")
-          say({ type: "profile", to: "used" }, "Signed in")
-        }}
+      <Link
+        href={signInPath(REPORT_PATH)}
+        className="rounded-sm font-bold text-pink-ink underline decoration-pink/60 decoration-2 underline-offset-[3px] transition-colors hover:text-magenta hover:decoration-pink-ink focus-visible:ring-2 focus-visible:ring-pink focus-visible:outline-none"
       >
         sign in
-      </button>
+      </Link>
       {text.slice(i + 7)}
     </>
   )
@@ -793,17 +1090,22 @@ function Replies({
     case "profile":
       return (
         <div className={wrap}>
-          <Button
-            size="sm"
-            onClick={() =>
-              say(
-                { type: "profile", to: "used" },
-                `Use ${ctxNow().profilePet}’s profile`
-              )
-            }
-          >
-            Use {ctxNow().profilePet}’s profile
-          </Button>
+          {petsFor(d).map((p) => (
+            <Button
+              key={p.id}
+              size="sm"
+              className="pl-1.5"
+              onClick={() => fillFromPet(p)}
+            >
+              <PetPhoto
+                src={p.photo || null}
+                emoji={speciesEmoji(p.species)}
+                size={26}
+                className="rounded-full"
+              />
+              Use {p.name}’s profile
+            </Button>
+          ))}
           <Button
             size="sm"
             variant="outline"
@@ -884,7 +1186,10 @@ function Replies({
       return (
         <div className="flex max-w-[min(90%,520px)] flex-col gap-1.5">
           {m.data?.back ? (
-            <Button className="w-full" onClick={() => router.push(searchHome(d) ?? SEARCH.matches)}>
+            <Button
+              className="w-full"
+              onClick={() => router.push(searchHome(d) ?? SEARCH.matches)}
+            >
               Back to my search
             </Button>
           ) : (
@@ -899,10 +1204,19 @@ function Replies({
                 startSearch(router)
               }}
             >
-              {m.data?.again ? "Check for matches again" : "Search for my pet"}
+              {m.data?.again
+                ? "Check for matches again"
+                : publishesNow(d)
+                  ? "Publish on the map & search"
+                  : "Search for my pet"}
             </Button>
           )}
-          <Button variant="outline" size="sm" className="w-full" onClick={onEdit}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={onEdit}
+          >
             Review & edit report
           </Button>
           <Button
@@ -918,19 +1232,29 @@ function Replies({
     case "reunited":
       return <ReunitedReplies />
     case "search": {
-      const go = m.data?.go as "matches" | "saved" | "publish" | "again" | "workspace"
+      const go = m.data?.go as
+        "matches" | "saved" | "publish" | "again" | "workspace"
       const [label, path] =
         go === "again"
           ? ["Check for matches again", SEARCH.searching]
           : go === "publish"
             ? ["Publish my report", SEARCH.publish]
             : go === "saved" || go === "workspace"
-              ? [go === "saved" ? "Show saved matches" : "Open search workspace", SEARCH.workspace]
+              ? [
+                  go === "saved"
+                    ? "Show saved matches"
+                    : "Open search workspace",
+                  SEARCH.workspace,
+                ]
               : ["Show potential matches", SEARCH.matches]
       return (
         <div className={wrap}>
           {/* green for search, navy for everything else (design system: Pill button) */}
-          <Button size="sm" variant={go === "again" ? "green" : "default"} onClick={() => router.push(path)}>
+          <Button
+            size="sm"
+            variant={go === "again" ? "green" : "default"}
+            onClick={() => router.push(path)}
+          >
             {label}
           </Button>
         </div>
@@ -953,7 +1277,8 @@ function Replies({
                 !confirm("Start over? The unfinished report will be cleared.")
               )
                 return
-              act(() => startConversation(freshDraft(), ctxNow()))
+              clearOpenDraft()
+              act((x) => startConversation(x, ctxNow()))
               sessionStorage.setItem(
                 "buddy:report-visit",
                 getState().draft.convo?.[0]?.id ?? ""
@@ -1161,12 +1486,24 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
 
 /* ---------- input: type or dictate into the same box (the words appear as you speak), then send ---------- */
 
-export function InputBar({ onSend, photos = true, placeholder = "Type or speak…" }: { onSend: (text: string) => void; photos?: boolean; placeholder?: string }) {
+export function InputBar({
+  onSend,
+  photos = true,
+  placeholder = "Type or speak…",
+}: {
+  onSend: (text: string) => void
+  photos?: boolean
+  placeholder?: string
+}) {
   const [v, setV] = useState("")
   const photo = useRef<HTMLInputElement>(null)
+  const busy = usePhotoBusy()
   return (
     <form
-      className={cn("sticky bottom-3 z-20 flex items-center gap-1.5 rounded-[26px] bg-white p-2 shadow-lift", photos ? "pl-2" : "pl-4")}
+      className={cn(
+        "sticky bottom-3 z-20 flex items-center gap-1.5 rounded-[26px] bg-white p-2 shadow-lift",
+        photos ? "pl-2" : "pl-4"
+      )}
       onSubmit={(e) => {
         e.preventDefault()
         if (v.trim()) onSend(v.trim())
@@ -1175,29 +1512,39 @@ export function InputBar({ onSend, photos = true, placeholder = "Type or speak�
     >
       {photos && (
         <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Add a photo"
-        onClick={() => photo.current?.click()}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-        <img src="/assets/icons/camera.svg" alt="" width={22} height={22} />
-      </Button>
-      <input
-        ref={photo}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={async (e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ""
-          if (!f) return
-          await addLostPhoto(f)
-          say({ type: "photo", to: "added" }, "Photo added")
-        }}
-      />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={busy ? "Loading photo…" : "Add a photo"}
+            disabled={busy}
+            onClick={() => photo.current?.click()}
+          >
+            {busy ? (
+              <Spinner className="size-5 text-navy" />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element -- small static icon
+              <img
+                src="/assets/icons/camera.svg"
+                alt=""
+                width={22}
+                height={22}
+              />
+            )}
+          </Button>
+          <input
+            ref={photo}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ""
+              if (!f) return
+              await addLostPhoto(f)
+              say({ type: "photo", to: "added" }, "Photo added")
+            }}
+          />
         </>
       )}
       <input

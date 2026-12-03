@@ -6,7 +6,7 @@
 import { ruleVerdict } from "@/lib/ai/engine"
 import { kmBetween } from "@/lib/demo-data"
 import { searchRadius } from "@/lib/search-radius"
-import { AREAS, REPORTS, type AreaKey, type PetReport, type Size, type Species, type Status } from "@/lib/lost-pets/db"
+import { AREAS, REPORTS, whereText, type AreaKey, type PetReport, type Size, type Species, type Status } from "@/lib/lost-pets/db"
 
 const DAY = 864e5
 
@@ -60,7 +60,7 @@ export function toArea(v?: string | null): AreaKey | null {
         AREAS[k].aka.split("|").some((a) => t.includes(fold(a)) || t.includes(fold(a).replace(/-/g, " ")))
     ) ??
     // a landmark from a report ("LX Factory", "Torre de Belém")
-    REPORTS.find((r) => t.includes(fold(r.place)))?.area ??
+    REPORTS.find((r) => r.place && t.includes(fold(r.place)))?.area ??
     null
   )
 }
@@ -108,7 +108,7 @@ export function reportText(r: PetReport) {
     r.marks ? `Distinctive marks: ${r.marks}` : null,
     r.collar ? `Collar: ${r.collar}` : null,
     r.chip ? `Microchip: ${r.chip}` : null,
-    `Where: ${r.place}, ${areaName(r)}`,
+    `Where: ${whereText(r)}`,
     r.now ? `Now: ${r.now}` : null,
     `Description: ${r.description}`,
     `Contact: through the buddy app (demo — no personal details are shared).`,
@@ -190,7 +190,7 @@ export function findMatches(q: LostPetQuery) {
       const km = from ? Math.round(kmBetween(from, AREAS[r.area].ll) * 10) / 10 : null
       const v = ruleVerdict(
         { sp: species, colour, size, lostDay: new Date(lostDay), nearKm },
-        { sp: r.species, colour: r.colour, size: r.size, km: km ?? 99, bearing: 0, daysAgo: r.daysAgo, where: r.place, desc: r.description }
+        { sp: r.species, colour: r.colour, size: r.size, km: km ?? 99, bearing: 0, daysAgo: r.daysAgo, where: whereText(r), desc: r.description }
       )
       if (v.verdict === "no") return null
       // "comparable" means it looks like the pet or was near where it went missing — not only the same size and fresh
@@ -218,7 +218,7 @@ export function matchesSummary(res: ReturnType<typeof findMatches>, origin: stri
       : `${matches.length} animal${matches.length > 1 ? "s" : ""} on buddy ${matches.length > 1 ? "are" : "is"} comparable to your ${lostWhat}${u.area ? ` lost around ${u.area}` : ""}: ${strong} strong match${strong === 1 ? "" : "es"}, ${matches.length - strong} possible (out of ${res.candidates} found or sighted ${u.species} reports).`
   const lines = matches.map(
     (m, i) =>
-      `${i + 1}. [${m.verdict === "match" ? "Strong match" : "Possible"} · ${m.score} pts] ${reportTitle(m.report)} — ${STATUS_LABEL[m.report.status].toLowerCase()} ${whenText(m.report)} at ${m.report.place}. ${m.report.description}${m.report.marks ? ` Marks: ${m.report.marks}.` : ""} Why: ${m.reasons.join("; ")}. ${origin}${reportPath(m.report)}`
+      `${i + 1}. [${m.verdict === "match" ? "Strong match" : "Possible"} · ${m.score} pts] ${reportTitle(m.report)} — ${STATUS_LABEL[m.report.status].toLowerCase()} ${whenText(m.report)} at ${whereText(m.report)}. ${m.report.description}${m.report.marks ? ` Marks: ${m.report.marks}.` : ""} Why: ${m.reasons.join("; ")}. ${origin}${reportPath(m.report)}`
   )
   return [head, ...lines].join("\n")
 }

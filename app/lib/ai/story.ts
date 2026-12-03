@@ -135,6 +135,15 @@ export type SearchMapSettings = {
   /** AI's potential matches around, marked ✧. */
   ai?: boolean
   radiusKm: number
+  /** No search area: the map shows reports everywhere, not only within `radiusKm`. */
+  everywhere?: boolean
+  /** More filters: animals of another species, and reports whose species isn't known (off: only the pet's species). */
+  otherSpecies?: boolean
+  unknownSpecies?: boolean
+  /** Only reports seen within this many days; "any" or absent = any time. */
+  since?: "any" | "1d" | "3d" | "7d" | "30d"
+  /** Settings version: 2 = other lost pets are off unless the owner turns them on. */
+  v?: number
 }
 /** A tool Clue can open in the workspace — the same component the form uses. */
 export type WorkspaceTool = "matches" | "saved" | "map" | "share" | "poster" | "help" | "steps" | "edit" | "recheck" | "found" | "publish"
@@ -142,6 +151,8 @@ export type WorkspaceMsg = { id: string; from: "clue" | "me"; text: string; tool
 
 export type LostDraft = ReportState & {
   fromProfile?: boolean
+  /** The saved pet (MyPet id) this report was started from with "Mark as lost" — its profile shows the status. */
+  fromPet?: string
   /** The report screen's conversation (kept with the draft, so it survives switching modes and leaving). */
   convo?: ConvoMsg[]
   mode?: "clue" | "manual"
@@ -363,7 +374,8 @@ export const DEMO_PROFILE_PET = {
   home: "Saved in your profile · private",
 }
 
-export type ProfilePet = typeof DEMO_PROFILE_PET
+/** A saved pet. `size` (Small / Medium / Large) when the owner gave it — then Clue doesn't ask it for a lost report. */
+export type ProfilePet = typeof DEMO_PROFILE_PET & { size?: string }
 
 /** Fills only what the message didn't say; a message about another pet doesn't get the profile pet mixed in. */
 export function applyProfile(d: LostDraft, pet: ProfilePet, contact: string, email = ""): { draft: LostDraft; otherPet: boolean } {
@@ -389,6 +401,7 @@ export function applyProfile(d: LostDraft, pet: ProfilePet, contact: string, ema
     fill("chip", pet.chip)
     fill("breed", pet.breed)
     fill("colour", pet.colour)
+    if (pet.size) fill("size", cap(pet.size))
     if (/smooth/i.test(pet.breed)) fill("coat", "Short, smooth")
     next.pet = F("name").v
     next.species = F("species").v.toLowerCase()

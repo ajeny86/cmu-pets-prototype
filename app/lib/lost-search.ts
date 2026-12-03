@@ -12,7 +12,7 @@ import { LOOKALIKE, type LatLng } from "@/lib/ai/engine"
 import { photoSimilarity } from "@/lib/ai/photo"
 import { cap, field, freshDraft, petLabel, searchBasis, searchOutdated, sizeMatters, type LostDraft, type LostSearch, type SearchMapSettings, type SearchMatch } from "@/lib/ai/story"
 import { fmtKm, kmBetween } from "@/lib/demo-data"
-import { AREAS, REPORTS, type PetReport } from "@/lib/lost-pets/db"
+import { AREAS, REPORTS, whereText, type PetReport } from "@/lib/lost-pets/db"
 import { reportDate, toColour, toSize, toSpecies } from "@/lib/lost-pets/query"
 import { daysSinceLost, searchRadiusFor } from "@/lib/search-radius"
 import { getState, submitDraft, update, type BuddyState, type FoundReport, type SearchStat } from "@/lib/store"
@@ -60,8 +60,8 @@ function fromDb(r: PetReport): Candidate {
     marks: r.marks,
     collar: r.collar,
     chip: r.chip,
-    photo: null,
-    place: `${r.place}, ${AREAS[r.area].name}`,
+    photo: r.photo ?? null,
+    place: whereText(r),
     ll: AREAS[r.area].ll as LatLng,
     at: reportDate(r).getTime(),
     description: r.description,
@@ -105,7 +105,7 @@ export function candidates(s: BuddyState): Candidate[] {
 
 /** Other people's lost pets, for the map's "Other lost pets" layer (the database's; this device's other searches). */
 export function otherLost(s: BuddyState, ownId?: string) {
-  const db = REPORTS.filter((r) => r.status === "lost").map((r) => ({ key: `db:${r.id}`, species: r.species as string | null, title: titleOf({ size: r.size, colourText: r.coat, colour: r.colour, breed: r.breed, species: r.species }), place: `${r.place}, ${AREAS[r.area].name}`, ll: AREAS[r.area].ll as LatLng }))
+  const db = REPORTS.filter((r) => r.status === "lost").map((r) => ({ key: `db:${r.id}`, species: r.species as string | null, title: titleOf({ size: r.size, colourText: r.coat, colour: r.colour, breed: r.breed, species: r.species }), place: whereText(r), ll: AREAS[r.area].ll as LatLng }))
   const mine = s.reports
     .filter((r) => r.id !== ownId && r.draft.lostPin)
     .map((r) => ({ key: `lost:${r.id}`, species: toSpecies(field(r.draft, "species").v || r.draft.species), title: cap(petLabel(r.draft)), place: field(r.draft, "lost").v || field(r.draft, "city").v, ll: r.draft.lostPin as LatLng }))
@@ -632,8 +632,13 @@ export function matchGroups(x: LostSearch | undefined, gone: (key: string) => bo
   }
 }
 
-export const defaultMap = (): SearchMapSettings => ({ animals: "same", found: true, spotted: true, lost: true, help: true, predicted: false, ai: true, radiusKm: 3 })
-export const mapSettings = (d: LostDraft): SearchMapSettings => ({ ...defaultMap(), ...d.search?.map })
+/** The search map: found and spotted on, other lost pets off, the pet's species only, AI matches highlighted. */
+export const defaultMap = (): SearchMapSettings => ({ animals: "same", found: true, spotted: true, lost: false, help: true, predicted: false, ai: true, radiusKm: 3, v: 2 })
+export const mapSettings = (d: LostDraft): SearchMapSettings => {
+  const m = d.search?.map
+  // settings saved before v2 (the filters changed then) start again from the defaults for what animals are shown
+  return { ...defaultMap(), ...m, ...(m && m.v !== 2 ? { found: true, spotted: true, lost: false, v: 2 } : {}) }
+}
 
 /** Published reports keep being checked for new matches; a search the owner changed waits for "Check for matches again". */
 export function needsAutoCheck(d: LostDraft, now = Date.now()) {

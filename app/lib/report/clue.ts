@@ -32,6 +32,8 @@ export type Ctx = {
   /** The signed-in member's saved pet, if any. */
   profilePet: string | null
   profileSpecies?: string | null
+  /** The member's saved pets this report could be about (not contradicted by what was said). */
+  pets?: { id: string; name: string }[]
 }
 
 export type Stage = "profile" | "photo" | ReqKey | "precision" | "complete"
@@ -222,6 +224,12 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
       })
     case "precision": {
       const lost = field(d, "lost").v
+      // the city came from the pet's profile (home), not from the owner: just ask where
+      if (d.fromPet && !lost && !d.lostPin)
+        return say(`Where did ${n} go missing? An address, a landmark or a pin on the map — roughly is fine.`, "location", {
+          mode: "precision",
+          place: field(d, "city").v,
+        })
       const place = [lost, field(d, "city").v]
         .filter(Boolean)
         .join(", ")
@@ -291,6 +299,17 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   d.steps = []
   d.convoV = CONVO_V
   const said = d.transcript.trim()
+  // a signed-in owner's own pet: the report is already filled in from the pet's profile — say what came from it,
+  // then go straight to what's still missing (where, when, a dog's size), with the same "what we can do" as everyone
+  if (ctx.signedIn && d.fromPet) {
+    const n = petName(d)
+    push(d, say(`I’m sorry ${n} is missing. I’ve filled in the report from ${n}’s profile — I only need a few more details.`, undefined, { hero: true }))
+    const stage = stageOf(d)
+    const q = question(d, stage, ctx)
+    q.data = { ...q.data, stage, benefits: true }
+    push(d, q)
+    return touch(d)
+  }
   // what they said is already in the report card above — no need to repeat it here
   // a guest may already have an account: remind them first, so they don't type everything twice
   const hello = said
@@ -663,6 +682,21 @@ export function resume(draft: LostDraft, ctx: Ctx): LostDraft {
 }
 
 /** §16: coming back to an unfinished report. */
+/** Just signed in on a report that isn't from a pet's profile: Clue offers the member's pets — nothing is filled in
+    until they pick one. Asked once. */
+export function offerPets(draft: LostDraft, ctx: Ctx): LostDraft {
+  const pets = ctx.pets ?? []
+  if (!ctx.signedIn || !pets.length || draft.fromPet || (draft.convo ?? []).some((m) => m.kind === "profile")) return draft
+  const d = structuredClone(draft)
+  closeCards(d)
+  const text =
+    pets.length === 1
+      ? `You’re signed in. Is this about ${pets[0].name}? I can fill in the report from ${pets[0].name}’s profile.`
+      : "You’re signed in. Is this about one of your pets? I can fill in the report from their profile."
+  push(d, say(text, "profile", { stage: "profile" }))
+  return touch(d)
+}
+
 export function welcomeBack(draft: LostDraft): LostDraft {
   const d = structuredClone(draft)
   closeCards(d)

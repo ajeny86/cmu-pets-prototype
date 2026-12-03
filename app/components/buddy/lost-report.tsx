@@ -25,12 +25,13 @@ import {
 } from "@/lib/ai/story"
 import { OPTIONS } from "@/lib/report/clue"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
-import { saysNo, saysYes, signInDemo, signOutDemo } from "@/lib/guide"
+import { REPORT_PATH, saysNo, saysYes, signInPath, signOutDemo } from "@/lib/guide"
+import { usePhotoBusy, whilePhotoLoads } from "@/lib/photo-busy"
 import { update, useBuddy } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { DEFAULT_CENTER } from "@/lib/demo-data"
 import { Clue } from "@/components/buddy/clue"
-import { AskBar, PetPhoto, PhotoPicker, speciesEmoji } from "@/components/buddy/kit"
+import { AskBar, PetPhoto, PhotoLoading, PhotoPicker, speciesEmoji } from "@/components/buddy/kit"
 import { BuddyMap, placeLL, placeName } from "@/components/buddy/map"
 import { wholeArea } from "@/lib/report/places"
 import { Button } from "@/components/ui/button"
@@ -41,9 +42,11 @@ export const setDraft = (fn: (d: LostDraft) => LostDraft) =>
   })
 
 /* ---------- photo → what the AI can read from it (prototype analysePhoto) ---------- */
-export async function addLostPhoto(file: File) {
+export const addLostPhoto = (file: File) => whilePhotoLoads(() => readLostPhoto(file))
+
+async function readLostPhoto(file: File) {
   const url = await shrinkPhoto(file)
-  setDraft((d) => ({ ...d, lostPhoto: url, photoKind: null, photoLook: null, photoBreed: null, photoSize: null, photoColour: null, photoNote: "AI is looking at the photo…", fromProfile: false }))
+  setDraft((d) => ({ ...d, lostPhoto: url, photoKind: null, photoLook: null, photoBreed: null, photoSize: null, photoColour: null, photoNote: "Photo added. Clue is looking at it…", fromProfile: false }))
   const r = await readPhoto(url)
   setDraft((cur) => {
     if (cur.lostPhoto !== url) return cur // photo changed meanwhile
@@ -77,13 +80,18 @@ export async function addLostPhoto(file: File) {
 }
 
 export function PhotoBlock({ d }: { d: LostDraft }) {
+  const busy = usePhotoBusy()
   return (
     <div className="flex items-center gap-3.5 rounded-card bg-frost p-3 shadow-soft md:bg-white">
       <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={84} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className={cn("text-[13px] leading-[18px]", d.photoNote ? "font-semibold text-pink-ink" : "text-muted-foreground")}>
-          {d.photoNote ?? `A photo helps people recognise ${petLabel(d)} — I’ll read what I can see.`}
-        </p>
+        {busy ? (
+          <PhotoLoading />
+        ) : (
+          <p className={cn("text-[13px] leading-[18px]", d.photoNote ? "font-semibold text-pink-ink" : "text-muted-foreground")}>
+            {d.photoNote ?? `A photo helps people recognise ${petLabel(d)} — I’ll read what I can see.`}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <PhotoPicker onFile={addLostPhoto} label={d.lostPhoto ? "Change photo" : "Add photo"} variant="outline" className="h-9 px-3.5 text-[13px]" />
           {!d.lostPhoto && !d.skipped.includes("photo") && (
@@ -363,22 +371,6 @@ export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
   )
 }
 
-export function Progress({ d }: { d: LostDraft }) {
-  const { ok, total, missing } = counts(d)
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p className="text-xs font-semibold text-muted-foreground">
-        {ok} of {total} details added{missing ? ` · ${missing} needed` : " · ready to search"}
-      </p>
-      <div className="flex gap-1">
-        {d.fields.map((_, i) => (
-          <i key={i} className={cn("h-1.5 flex-1 rounded-full", i < ok ? "bg-green" : "bg-tint-2")} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
 /* ---------- Clue's dock: one question at a time, the answer is spread over the fields ---------- */
 export function ClueDock({ d, onReady }: { d: LostDraft; onReady: () => void }) {
   const s = useBuddy()
@@ -386,10 +378,9 @@ export function ClueDock({ d, onReady }: { d: LostDraft; onReady: () => void }) 
   const askMember = !s.profile && !d.memberAsked
   const ask = nextAsk(d)
   const ready = counts(d).missing === 0
-  const signIn = () => {
-    signInDemo()
-    toast("Signed in to the demo account · its phone and home area are added")
-  }
+  const router = useRouter()
+  // to the sign-in page (email and password); back here afterwards
+  const signIn = () => router.push(signInPath(REPORT_PATH))
   const asGuest = () => setDraft((x) => ({ ...x, memberAsked: true }))
   const send = (text: string) => {
     if (askMember && saysYes(text)) return signIn()
@@ -511,10 +502,7 @@ export function LostReportForm() {
           <Button
             variant="ghost"
             className="h-8 shrink-0 px-3 text-xs"
-            onClick={() => {
-              signInDemo()
-              toast("Signed in to the demo account · its phone and home area are added")
-            }}
+            onClick={() => router.push(signInPath(REPORT_PATH))}
           >
             Sign in
           </Button>
@@ -533,7 +521,6 @@ export function LostReportForm() {
         </details>
       )}
       <PhotoBlock d={d} />
-      <Progress d={d} />
       <ReportFields d={d} />
       {!empty && (
         <button type="button" className="cursor-pointer self-start text-xs font-semibold text-muted-foreground underline" onClick={() => confirm("Start a new, empty report?") && setDraft(() => freshDraft())}>
