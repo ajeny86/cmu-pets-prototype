@@ -607,6 +607,15 @@ export const searchHome = (d: LostDraft) => (d.submitted || d.search ? SEARCH.wo
 
 const VISIT = "buddy:workspace-visit"
 
+/** The workspace keeps Clue's chat, the map settings and the steps on the search record: a report opened there before
+    its first check gets an empty one ("not checked yet"), so nothing said or set there is lost. */
+export function ensureSearch() {
+  if (getState().draft.search) return
+  update((s) => {
+    s.draft.search ??= { startedAt: Date.now(), ranAt: 0, basis: "", matches: [] }
+  })
+}
+
 /** Counts a visit to the workspace once per browser session: matches added after the previous visit are "New". */
 export function markVisit() {
   const id = getState().draft.id ?? ""

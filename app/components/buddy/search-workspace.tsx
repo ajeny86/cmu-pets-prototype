@@ -32,6 +32,7 @@ import {
   candidates,
   clean,
   closeSearch,
+  ensureSearch,
   findPotentialMatches,
   mapSettings,
   markVisit,
@@ -105,7 +106,9 @@ export function SearchWorkspace() {
   const place = `${d.lostPin}|${field(d, "lost").v}|${field(d, "city").v}`
 
   useEffect(() => {
-    if (ready) markVisit()
+    if (!ready) return
+    ensureSearch()
+    markVisit()
   }, [ready])
 
   useEffect(() => {
@@ -329,7 +332,7 @@ function SearchStatus({
           {sub}
         </span>
       )}
-      {x?.ranAt && !x.error && !checking && !searchOutdated(d) && (
+      {!!x?.ranAt && !x.error && !checking && !searchOutdated(d) && (
         <span className="text-xs text-muted-foreground">
           Last checked {fmtWhen(x.ranAt).toLowerCase()} ·{" "}
           <Link
@@ -2235,6 +2238,8 @@ function AskClue(p: ToolProps) {
   }
   const say = (text: string, more: Partial<WorkspaceMsg> = {}) =>
     push({ from: "clue", text, ...more })
+  // the answer stays readable for a moment, then the panel folds away so the map shows
+  const toMap = () => setTimeout(() => setOpen(false), 1600)
   /** "Build me a route to …": finds the place (or takes where the pet was last seen) and draws the route, or asks how
       you're going and puts the spot on the map. */
   const routeTo = async (
@@ -2262,7 +2267,7 @@ function AskClue(p: ToolProps) {
         `I’m drawing the ${MODE_WORD[mode]} route from where you are to ${where}.`
       )
       askRoute({ ll, label: where, mode, pin: true })
-      return setOpen(false)
+      return toMap()
     }
     say(
       `I’ve put ${where} on the map. How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
@@ -2282,7 +2287,12 @@ function AskClue(p: ToolProps) {
     }
     return (focus != null ? looks[focus] : looks[0]) ?? null
   }
-  const noneYet = `No found or spotted animal looks like ${name} yet. I’ll keep checking — and the map below shows everything found and spotted nearby.`
+  const checked = !!d.search?.ranAt
+  const noneYet = checked
+    ? `No found or spotted animal looks like ${name} yet. I’ll keep checking — and the map below shows everything found and spotted nearby.`
+    : `I haven’t checked for animals that look like ${name} yet. Let’s check now — it takes a few seconds.`
+  const sayNone = (text = noneYet) =>
+    say(text, checked ? {} : { tool: "recheck" })
   /** Carries out what was asked: the list, one animal on the map, a route, a message to whoever has it, a tool. */
   const act = async (a: WsAsk, t: string) => {
     if (a.action === "tool" && a.tool) return ask(a.tool, t, true)
@@ -2299,8 +2309,8 @@ function AskClue(p: ToolProps) {
     )
       return routeTo(a.place ?? "", a.lastSeen, a.mode)
     if (!looks.length)
-      return say(
-        a.action === "contact"
+      return sayNone(
+        a.action === "contact" && checked
           ? `There’s nobody to contact yet: no found or spotted animal looks like ${name} so far. I’ll tell you as soon as one does.`
           : noneYet
       )
@@ -2310,7 +2320,7 @@ function AskClue(p: ToolProps) {
         { animals: looks.map((x) => x.key) }
       )
     const x = await target(a)
-    if (!x) return say(noneYet)
+    if (!x) return sayNone()
     const place = x.place.replace(/\s*\(.*?\)/g, "")
     const it = x.title.toLowerCase()
     const who =
@@ -2329,9 +2339,9 @@ function AskClue(p: ToolProps) {
       return router.push(`${SEARCH.match(x.key)}?contact=1`)
     }
     if (a.action === "show") {
-      say(`${about} I’ve opened it on the map.`, { animals: [x.key] })
+      say(`${about} I’m showing it on the map.`, { animals: [x.key] })
       askShow(x.key)
-      return setOpen(false)
+      return toMap()
     }
     // a route to the animal
     const tip =
@@ -2344,7 +2354,7 @@ function AskClue(p: ToolProps) {
         { animals: [x.key], contact: x.kind === "found" }
       )
       askRoute({ ll: x.ll, label: `the ${it}`, mode: a.mode })
-      return setOpen(false)
+      return toMap()
     }
     say(
       `${about}${tip} How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
@@ -2499,6 +2509,8 @@ function AskClue(p: ToolProps) {
         className="flex items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift"
         onSubmit={(e) => {
           e.preventDefault()
+          // while Clue is still thinking, keep what was typed
+          if (thinking) return
           send(v)
           setV("")
         }}
@@ -2592,7 +2604,7 @@ function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
       : btn("Publish my report", () => router.push(SEARCH.publish))
   if (tool === "recheck")
     return btn(
-      "Check for matches again",
+      p.d.search?.ranAt ? "Check for matches again" : "Check for matches",
       () => router.push(SEARCH.searching),
       "green"
     )
