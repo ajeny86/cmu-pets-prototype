@@ -240,18 +240,25 @@ function Recenter({
   zoom,
   fit,
   recenter,
-}: Pick<MapProps, "center" | "zoom" | "fit" | "recenter">) {
+  fitBottom = 28,
+}: Pick<MapProps, "center" | "zoom" | "fit" | "recenter" | "fitBottom">) {
   const map = useMap()
   // re-centre only when the values change, not on every render (keeps the user's pan)
-  const key = JSON.stringify([center, zoom, fit, recenter])
+  const key = JSON.stringify([center, zoom, fit, recenter, fitBottom])
   useEffect(() => {
-    const [c, z, f] = JSON.parse(key) as [
+    const [c, z, f, , b] = JSON.parse(key) as [
       MapProps["center"],
       number | undefined,
       MapProps["fit"],
+      unknown,
+      number,
     ]
     if (f && f.length > 1)
-      map.fitBounds(L.latLngBounds(f), { padding: [28, 28], maxZoom: 16 })
+      map.fitBounds(L.latLngBounds(f), {
+        paddingTopLeft: [28, 28],
+        paddingBottomRight: [28, b],
+        maxZoom: 16,
+      })
     else map.setView(c, z ?? map.getZoom())
   }, [map, key])
   return null
@@ -264,6 +271,8 @@ export default function MapInner({
   circle,
   circles = [],
   path,
+  route = [],
+  fitBottom,
   onPick,
   fit,
   onMoveEnd,
@@ -291,7 +300,13 @@ export default function MapInner({
         maxZoom={19}
         attribution="© OpenStreetMap"
       />
-      <Recenter center={center} zoom={zoom} fit={fit} recenter={recenter} />
+      <Recenter
+        center={center}
+        zoom={zoom}
+        fit={fit}
+        recenter={recenter}
+        fitBottom={fitBottom}
+      />
       <Clicks onPick={onPick} onMoveEnd={onMoveEnd} />
       {still && <StillDrag />}
       {circle && (
@@ -343,6 +358,33 @@ export default function MapInner({
           pathOptions={{ color: "#b02fc0", weight: 3, dashArray: "6 6" }}
         />
       )}
+      {/* a route from where you are: navy with a white edge, its walking parts dotted */}
+      {route.map((r, i) => (
+        <Polyline
+          key={`route-edge-${i}`}
+          positions={r.path}
+          pathOptions={{
+            color: "#ffffff",
+            weight: 9,
+            opacity: 0.9,
+            lineCap: "round",
+            lineJoin: "round",
+          }}
+        />
+      ))}
+      {route.map((r, i) => (
+        <Polyline
+          key={`route-${i}`}
+          positions={r.path}
+          pathOptions={{
+            color: "#10288b",
+            weight: 5,
+            lineCap: "round",
+            lineJoin: "round",
+            ...(r.walk ? { dashArray: "1 9" } : {}),
+          }}
+        />
+      ))}
       {pins.map((p, i) => (
         <Marker
           key={`${p.id ?? p.kind}-${i}-${p.ll[0]}`}
