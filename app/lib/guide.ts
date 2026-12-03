@@ -2,8 +2,9 @@
 
 /* Clue's routing: a free-text message → the right part of the app (prototype `#askGuide`). */
 
-import { applyProfile, field, freshDraft, understand, type Intent } from "@/lib/ai/story"
-import { markReportChosen, similarDraft } from "@/lib/drafts"
+import { applyProfile, field, freshDraft, petLabel, understand, type Intent, type LostDraft } from "@/lib/ai/story"
+import { markReportChosen, onePerPet, openDraft, similarDraft, similarReport } from "@/lib/drafts"
+import { SEARCH, openSearch } from "@/lib/lost-search"
 import { lostPathFor, petForMessage } from "@/lib/pet-status"
 import { understandMessage } from "@/lib/report/understand"
 import { freshFound, getState, signUp, update } from "@/lib/store"
@@ -93,17 +94,29 @@ export type Plan =
   | { kind: "found-or-seen"; text: string }
   /** A signed-in owner with several pets: which one is missing? */
   | { kind: "which-pet"; text: string; pets: { id: string; name: string }[] }
+  /** "Check my report" with several: which one — a published search or a draft? */
+  | { kind: "which-report"; reports: { id: string; label: string; draft: boolean }[] }
 
 /** Reads a message from Home and decides what Clue does next. Unclear messages go to "Where to?". */
 export function planMessage(typed: string): Plan {
   const { text, fixes, intent } = understand(typed)
   if (fixes.length) toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
+  // "I want to check my report": the report they have — never a new one
+  const mine = myReport(text)
+  if (mine) return mine
   if (intent === "lost") {
     // a signed-in owner: the report fills in from the pet's profile, so only when and where are left
     const mine = petForMessage(getState(), text)
     if (mine.kind === "pet") return { kind: "go", path: lostPathFor(mine.pet, text) }
     if (mine.kind === "ask") return { kind: "which-pet", text, pets: mine.pets.map((p) => ({ id: p.id, name: p.name })) }
     const candidate = understandMessage(freshDraft(), text, null).draft
+    // the same pet already has a published search: open it instead of a second report
+    const live = similarReport(candidate)
+    if (live) {
+      openSearch(live.id)
+      toast(`${live.draft.pet || "Your pet"} already has a report — here’s the search.`)
+      return { kind: "go", path: SEARCH.workspace }
+    }
     const dup = similarDraft(candidate)
     if (dup?.id) return { kind: "duplicate", draftId: dup.id, pet: dup.pet || (dup.species ? `your ${dup.species}` : "your pet"), text }
     startLostReport(text)
@@ -122,6 +135,39 @@ export function planMessage(typed: string): Plan {
     s.pending = text
   })
   return { kind: "go", path: "/where-to" }
+}
+
+const MY_REPORT =
+  /\b(my|our|the) (own )?(lost[- ](pet|dog|cat) )?(report|listing|ad|search|draft)s?\b|мо[йёеи] (отч[её]т|объявлени|черновик)|мои (отч[её]ты|объявления)/i
+const TO_SEE = /\b(check|see|view|open|show|find|look at|go to|continue|edit|finish|where is|where's|review)\b|провер|посмотр|покаж|открой|найди|где|продолж|доделат|законч|редакт/i
+
+/** Where "check my report" goes: the one report they have, or Clue asks which one. Null when they have none (or
+    didn't ask about theirs). */
+function myReport(text: string): Plan | null {
+  if (!MY_REPORT.test(text) || !TO_SEE.test(text)) return null
+  const s = getState()
+  const live = s.reports.filter((r) => r.draft.submitted && r.status !== "reunited")
+  const drafts = onePerPet(s.drafts)
+  if (live.length + drafts.length === 0) return null
+  if (live.length + drafts.length === 1) return { kind: "go", path: openReport(live[0]?.id ?? drafts[0].id!, !live.length) }
+  const label = (d: LostDraft) => petLabel(d).replace(/^your /, "Your ")
+  return {
+    kind: "which-report",
+    reports: [
+      ...live.map((r) => ({ id: r.id, label: `${label(r.draft)} · search`, draft: false })),
+      ...drafts.map((d) => ({ id: d.id!, label: `${label(d)} · not published`, draft: true })),
+    ],
+  }
+}
+
+/** Opens one of the owner's reports: a published one in its search, a draft where it was left. */
+export function openReport(id: string, draft: boolean) {
+  if (draft) {
+    openDraft(id)
+    return REPORT_PATH
+  }
+  openSearch(id)
+  return SEARCH.workspace
 }
 
 /** Found (has the animal) or spotted (only saw it): the message goes along as the report's notes,

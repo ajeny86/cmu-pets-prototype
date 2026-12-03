@@ -23,7 +23,8 @@ import {
   type WorkspaceMsg,
   type WorkspaceTool,
 } from "@/lib/ai/story"
-import { fmtKm, kmBetween, nearbyHelp } from "@/lib/demo-data"
+import { fmtKm, kmBetween } from "@/lib/demo-data"
+import { useNearbyHelp } from "@/lib/use-nearby-help"
 import { REPORT_PATH } from "@/lib/guide"
 import { toSpecies } from "@/lib/lost-pets/query"
 import {
@@ -1054,6 +1055,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         : base
   const centre: "last" | "home" | "other" =
     origin === base ? "last" : (from as "home" | "other")
+  const help = useNearbyHelp(origin)
   const dismissed = new Set(
     (x?.matches ?? []).filter((m) => m.status === "dismissed").map((m) => m.key)
   )
@@ -1111,9 +1113,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     )
 
   const places =
-    set.help === false
-      ? []
-      : nearbyHelp(origin).filter((p) => kinds.includes(p.kind))
+    set.help === false ? [] : help.filter((p) => kinds.includes(p.kind))
   const pins: Pin[] = [
     // where the pet was last seen stands out: a big pin with its photo and a label that stays
     ...(base
@@ -1994,6 +1994,9 @@ function suggestions(d: LostDraft, g: Groups): WorkspaceTool[] {
 /** Tools that are sections of this page: Clue scrolls to them instead of opening a copy in the chat. */
 const ON_PAGE = new Set<WorkspaceTool>(["map", "help", "steps"])
 
+const MY_REPORT_RE =
+  /\b(my|the|our) (own )?(lost[- ](pet|dog|cat) )?(report|listing|ad)\b|what('s| is) in (my|the) report/i
+
 const STEPS_RE =
   /next step|what (should|can|do) i do|where (do|should) i (start|begin)|checklist|to-?do|my steps/i
 
@@ -2210,6 +2213,19 @@ function AskClue(p: ToolProps) {
     lastOne?.length === 1 ? looks.findIndex((a) => a.key === lastOne[0]) : -1
   const focus = focusAt >= 0 ? focusAt : null
   const endRef = useRef<HTMLDivElement>(null)
+  // the wheel over Clue's answers scrolls the answers, never the page behind them
+  const panelRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!open || !panel) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      scrollRef.current?.scrollBy({ top: e.deltaY })
+    }
+    panel.addEventListener("wheel", onWheel, { passive: false })
+    return () => panel.removeEventListener("wheel", onWheel)
+  }, [open])
   const lastTool = [...chat]
     .reverse()
     .find((m) => m.tool && !ON_PAGE.has(m.tool))?.id
@@ -2361,6 +2377,29 @@ function AskClue(p: ToolProps) {
   }, [checkedAt])
   /** Carries out what was asked: the list, one animal on the map, a route, a message to whoever has it, a tool. */
   const act = async (a: WsAsk, t: string, afterCheck = false) => {
+    // "check my report": the report itself, in the answer — not a check for matches
+    if (MY_REPORT_RE.test(t) && !/\bmatch/i.test(t)) {
+      const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
+      const looks = [
+        v("breed") || clean(d.photoBreed),
+        v("size").toLowerCase(),
+        v("colour").toLowerCase(),
+      ]
+        .filter(Boolean)
+        .join(", ")
+      const seen = lastSeenText(d)
+      return say(
+        `Here’s your report for ${name}: ${[looks, seen].filter(Boolean).join(". ")}.` +
+          (d.submitted
+            ? " It’s published — it’s on the search map and I keep checking for animals that look like " +
+              name +
+              "."
+            : " It isn’t published yet — publish it to put it on the search map, so people who find or see " +
+              name +
+              " can reach you."),
+        { tool: d.submitted ? "edit" : "publish" }
+      )
+    }
     // "what should I do?": the steps themselves, in the answer — never "look at the top of the page"
     if (
       (a.action === "answer" || a.action === "tool") &&
@@ -2512,9 +2551,10 @@ function AskClue(p: ToolProps) {
     "cursor-pointer rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-navy shadow-soft hover:bg-tint"
 
   return (
-    <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6">
+    <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6">
       {open && (
         <div
+          ref={panelRef}
           className="relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift"
           role="dialog"
           aria-label="Clue"
@@ -2528,7 +2568,10 @@ function AskClue(p: ToolProps) {
           >
             ×
           </button>
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-12">
+          <div
+            ref={scrollRef}
+            className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-12"
+          >
             {!chat.length && (
               <Bubble
                 id="ask"

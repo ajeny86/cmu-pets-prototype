@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils"
 import { bindReport, fmtDay, fmtHM, LOST_REPORTS, ruleVerdict, type LatLng } from "@/lib/ai/engine"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { field, petLabel } from "@/lib/ai/story"
-import { DEFAULT_CENTER, fmtKm, kmBetween, nearestPlaces } from "@/lib/demo-data"
+import { DEFAULT_CENTER, fmtKm, kmBetween } from "@/lib/demo-data"
+import { useNearbyHelp } from "@/lib/use-nearby-help"
 import { localToDemo } from "@/lib/match"
 import { currentFound, freshFound, update, useBuddy, useHydrated, type FoundDraft, type FoundNow, submitFound } from "@/lib/store"
 import { toast } from "@/lib/toast"
@@ -415,6 +416,7 @@ export function SightingMap() {
   const s = useBuddy()
   const hydrated = useHydrated()
   const r = currentFound(s)
+  const help = useNearbyHelp(r ? (r.route.at(-1) ?? r.spotLL ?? DEFAULT_CENTER) : null)
   if (!r)
     return !hydrated ? null : (
       <AiNote>
@@ -423,7 +425,7 @@ export function SightingMap() {
     )
   const start = r.spotLL ?? DEFAULT_CENTER
   const last = r.route.at(-1) ?? start
-  const vets = nearestPlaces(last, 4)
+  const vets = help.filter((p) => p.kind !== "shop").slice(0, 4)
   const kind = (r.reading?.kind || "pet").toLowerCase()
   const pins: Pin[] = [
     { ll: start, kind: "seen", label: "First seen" },
