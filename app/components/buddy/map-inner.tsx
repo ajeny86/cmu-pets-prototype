@@ -93,7 +93,7 @@ export default function MapInner({ center, zoom = 14, pins = [], circle, circles
       doubleClickZoom={!still}
       boxZoom={!still}
       keyboard={!still}
-      zoomControl={!still}
+      zoomControl
       className="size-full"
       attributionControl
     >
