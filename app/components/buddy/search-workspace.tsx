@@ -2705,22 +2705,15 @@ function AskClue(p: ToolProps) {
           setV("")
         }}
       >
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-label={open ? "Hide Clue’s answers" : "Show Clue’s answers"}
-          className="shrink-0 cursor-pointer"
-        >
-          <Clue state="hello" width={40} alt="" />
-        </button>
+        {/* the user's own line: no Clue here, and a placeholder in the user's words — tapping it opens the answers */}
         <input
           value={v}
           onChange={(e) => setV(e.target.value)}
           onFocus={() => setOpen(true)}
-          placeholder="How can I help?"
+          onClick={() => setOpen(true)}
+          placeholder="Ask Clue a question…"
           aria-label="Ask Clue"
-          className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]"
+          className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3]"
         />
         <MicButton value={v} onText={setV} />
         <Button
