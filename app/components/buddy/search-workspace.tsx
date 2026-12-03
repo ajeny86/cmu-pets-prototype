@@ -73,6 +73,7 @@ import {
 } from "@/components/buddy/lost-search"
 import { BuddyMap, placeLL, type Pin } from "@/components/buddy/map"
 import { TRAVEL_MODES, type TravelMode } from "@/lib/routing"
+import { readAsk, type Lookalike, type WsAsk } from "@/lib/workspace-ask"
 import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { BackLink } from "@/components/buddy/page-title"
 import {
@@ -658,6 +659,10 @@ const PLACE_TIP: Record<HelpKind, (n: string) => string> = {
 type RouteAsk = { ll: LatLng; label: string; mode?: TravelMode; pin?: boolean }
 const askRoute = (a: RouteAsk) =>
   window.dispatchEvent(new CustomEvent<RouteAsk>(ROUTE_EVENT, { detail: a }))
+/** Clue → the map: open one found or spotted animal's card (detail: its report key). */
+const SHOW_EVENT = "buddy:map-show"
+const askShow = (key: string) =>
+  window.dispatchEvent(new CustomEvent<string>(SHOW_EVENT, { detail: key }))
 
 /** How to get somewhere: on foot, by car or by public transport — drawn on buddy's own map, from where you are. */
 function Route({
@@ -957,8 +962,21 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       }
       goTrip(a.ll, a.label, a.mode, !!a.pin)
     }
+    // Clue: "show me the second one" — its card on the map
+    const onShow = (e: Event) => {
+      endTrip()
+      setOpenKey((e as CustomEvent<string>).detail)
+      if (!full)
+        document
+          .getElementById("ws-map-box")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" })
+    }
     window.addEventListener(ROUTE_EVENT, onRoute)
-    return () => window.removeEventListener(ROUTE_EVENT, onRoute)
+    window.addEventListener(SHOW_EVENT, onShow)
+    return () => {
+      window.removeEventListener(ROUTE_EVENT, onRoute)
+      window.removeEventListener(SHOW_EVENT, onShow)
+    }
   })
   // "seen today / this week" counts from when the page opened
   const [now] = useState(Date.now)
@@ -1032,7 +1050,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
 
   // found and spotted animals on the map: by kind, species, date and the search area (AI matches always show)
   const after = sinceDays ? now - sinceDays * 864e5 : 0
-  const animals = origin
+  const listed = origin
     ? candidates(s)
         .filter((c) => !c.reunited && c.ll && !dismissed.has(c.key))
         .filter((c) => (c.kind === "found" ? set.found : set.spotted))
@@ -1041,6 +1059,15 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         .map((c) => ({ c, km: kmBetween(origin, c.ll!) }))
         .filter(({ km }) => km <= limitKm)
     : []
+  // an animal Clue was asked about shows even when the filters hide it
+  const asked =
+    openKey && origin && !listed.some((v) => v.c.key === openKey)
+      ? candidates(s).find((c) => c.key === openKey && c.ll && !c.reunited)
+      : null
+  const animals =
+    asked && origin
+      ? [...listed, { c: asked, km: kmBetween(origin, asked.ll!) }]
+      : listed
 
   if (!origin)
     return (
@@ -1976,21 +2003,141 @@ const REPLY: Record<WorkspaceTool, string> = {
     "Publishing puts your report on the buddy search map and turns on emails about new potential matches.",
 }
 
-/** "It was seen at the Estrela garden — build me a route", "directions to Belém", "как добраться до …". */
-const ROUTE_RE =
-  /\b(route|directions?|how (do|can) i get|get there|take me|navigate)\b|маршрут|добрат|проложи|построй|прострой/i
-const TO_LAST_SEEN =
-  /last seen|went missing|where (he|she|it|they|\w+) (was|were|got) lost|пропал|потерял|где (его|её|ее) видели последн/i
-/** The place in a route request: what follows "at / in / near / to …" (or "в / на / у / возле …"), up to a comma. */
-function routePlace(t: string) {
-  const m = t.match(
-    /(?:\b(?:at|in|near|on|by|to|around|towards?)\s+|(?:^|\s)(?:в|во|на|у|возле|около|до|к)\s+)(.+?)(?=\s*(?:[,.!?;]|$|\s(?:and|then|build|make|show|give|please|и|прострой|построй|проложи|покажи)\b))/i
+/** The local model (Ollama, on a computer that has one) reads the request; off for the rest of the visit once it
+    answers that there is no model, as on Vercel — the rules in lib/workspace-ask answer instead. */
+let modelOff = false
+async function viaModel(
+  text: string,
+  pet: string,
+  looks: Lookalike[],
+  focus: number | null
+): Promise<WsAsk | null> {
+  if (modelOff) return null
+  try {
+    const r = await fetch("/api/clue/workspace", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text,
+        pet,
+        animals: looks.map((a) => ({
+          key: a.key,
+          title: a.title,
+          kind: a.kind,
+          place: a.place,
+          now: a.now,
+          breed: a.breed,
+          colour: a.colour,
+        })),
+        focus,
+      }),
+      signal: AbortSignal.timeout(30000),
+    })
+    if (r.status === 503 || r.status === 404) modelOff = true
+    return r.ok ? ((await r.json()) as WsAsk) : null
+  } catch {
+    return null
+  }
+}
+
+/** The model's reading, corrected by the rules where they caught something concrete the model missed
+    (e.g. "show me animals like Max on the map" read as just "open the map"). */
+function merge(m: WsAsk | null, r: WsAsk | null): WsAsk | null {
+  if (!m || !r) return m ?? r
+  if (m.action !== r.action && (m.action === "tool" || m.action === "answer"))
+    return r
+  return {
+    ...m,
+    animal: m.animal ?? r.animal,
+    mode: m.mode ?? r.mode,
+    place: m.place ?? r.place,
+  }
+}
+
+const MODE_WORD: Record<TravelMode, string> = {
+  walking: "walking",
+  driving: "driving",
+  transit: "public transport",
+}
+
+/** Where you are, if the browser may tell (for "the closest one"). */
+const whereAmI = () =>
+  new Promise<LatLng | null>((ok) => {
+    if (!navigator.geolocation) return ok(null)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => ok([pos.coords.latitude, pos.coords.longitude]),
+      () => ok(null),
+      { timeout: 8000, maximumAge: 60000 }
+    )
+  })
+
+/** Animals Clue talked about, numbered as in its list: where they are, on the map, details, and whom to contact. */
+function Lookalikes({
+  keys,
+  s,
+  d,
+  contact,
+  after,
+}: {
+  keys: string[]
+  s: BuddyState
+  d: LostDraft
+  contact?: boolean
+  after: () => void
+}) {
+  const ms = d.search?.matches ?? []
+  return (
+    <ol className="flex flex-col gap-2.5 pl-1" aria-label="Animals">
+      {keys.map((k, i) => {
+        const m = ms.find((x) => x.key === k)
+        const c = candidateFor(s, k)
+        if (!m || !c?.ll || m.status === "dismissed") return null
+        return (
+          <li key={k} className="flex flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-1.5 text-[13.5px] leading-[18px]">
+              {keys.length > 1 && <b>{i + 1}.</b>}
+              <Badge
+                variant={kindTag(c.kind)}
+                className={cn(
+                  "text-[11px]",
+                  c.kind === "spotted" && "bg-periwinkle-2"
+                )}
+              >
+                {kindLabel(c.kind)}
+              </Badge>
+              <b>{m.card.title}</b>
+            </span>
+            <span className="text-xs leading-4 text-muted-foreground">
+              {c.place}
+              {c.kind === "found" && c.now ? ` · ${c.now}` : ""}
+            </span>
+            <span className="flex flex-wrap gap-x-4">
+              <button
+                type="button"
+                className={textBtn}
+                onClick={() => {
+                  askShow(k)
+                  after()
+                }}
+              >
+                Show on map
+              </button>
+              <Link href={SEARCH.match(k)} className={textBtn}>
+                Details
+              </Link>
+              {contact && (
+                <Link href={`${SEARCH.match(k)}?contact=1`} className={textBtn}>
+                  {c.kind === "found"
+                    ? contactLabel(c.now)
+                    : "Contact the person who saw it"}
+                </Link>
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
   )
-  const q = (m?.[1] ?? "")
-    .replace(/^(the|a)\s+/i, "")
-    .replace(/\b(there|here|please)\b/gi, "")
-    .trim()
-  return /^(me|it|there|here|him|her|them)$/i.test(q) ? "" : q
 }
 
 /** Clue pinned at the bottom of the screen, above the tab bar: "How can I help?". Answers open in a small panel over the bar. */
@@ -1998,8 +2145,39 @@ function AskClue(p: ToolProps) {
   const { d, groups } = p
   const chat = d.search?.chat ?? []
   const { speaking, toggle } = useReadAloud()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [v, setV] = useState("")
+  const [thinking, setThinking] = useState(false)
+  const name = d.pet?.trim() || "your pet"
+  // the animals that look like the pet, best first — numbered 1, 2, 3 … in Clue's list
+  const looks = [...groups.fresh, ...groups.unreviewed, ...groups.saved]
+    .sort((a, b) => b.rank - a.rank)
+    .flatMap((m) => {
+      const c = candidateFor(p.s, m.key)
+      return c?.ll && !c.reunited
+        ? [
+            {
+              key: m.key,
+              title: m.card.title,
+              kind: m.card.kind,
+              place: c.place,
+              now: c.now,
+              breed: c.breed,
+              colour: c.colourText || c.colour,
+              ll: c.ll,
+            },
+          ]
+        : []
+    })
+    .slice(0, 8)
+  // "it", "that one": the animal Clue talked about last
+  const lastOne = [...chat]
+    .reverse()
+    .find((m) => m.from === "clue" && m.animals?.length)?.animals
+  const focusAt =
+    lastOne?.length === 1 ? looks.findIndex((a) => a.key === lastOne[0]) : -1
+  const focus = focusAt >= 0 ? focusAt : null
   const endRef = useRef<HTMLDivElement>(null)
   const lastTool = [...chat]
     .reverse()
@@ -2022,11 +2200,7 @@ function AskClue(p: ToolProps) {
   const ask = (tool: WorkspaceTool, said?: string, typed = false) => {
     if (ON_PAGE.has(tool)) {
       // it's already on the page: go there; Clue only answers when asked in words
-      if (typed)
-        push(
-          { from: "me", text: said ?? "" },
-          { from: "clue", text: REPLY[tool] }
-        )
+      if (typed) push({ from: "clue", text: REPLY[tool] })
       else setOpen(false)
       if (tool === "steps") window.dispatchEvent(new Event("buddy:open-steps"))
       setTimeout(
@@ -2039,11 +2213,7 @@ function AskClue(p: ToolProps) {
       return
     }
     if (tool === "matches" || tool === "saved") {
-      if (typed)
-        push(
-          { from: "me", text: said ?? "" },
-          { from: "clue", text: REPLY[tool] }
-        )
+      if (typed) push({ from: "clue", text: REPLY[tool] })
       return p.onTool(tool)
     }
     if (
@@ -2057,44 +2227,134 @@ function AskClue(p: ToolProps) {
       if (!typed) return
     }
     push(
-      { from: "me", text: said ?? CLUE_TOOLS[tool] ?? tool },
+      ...(typed
+        ? []
+        : [{ from: "me" as const, text: said ?? CLUE_TOOLS[tool] ?? tool }]),
       { from: "clue", text: REPLY[tool], tool }
     )
   }
-  /** "Build me a route to …": finds the place (or takes where the pet was last seen), answers with walk / drive / transit,
-      and puts the spot on the map. */
-  const routeTo = async (t: string) => {
-    push({ from: "me", text: t })
-    const name = d.pet?.trim() || "your pet"
-    const q = routePlace(t)
+  const say = (text: string, more: Partial<WorkspaceMsg> = {}) =>
+    push({ from: "clue", text, ...more })
+  /** "Build me a route to …": finds the place (or takes where the pet was last seen) and draws the route, or asks how
+      you're going and puts the spot on the map. */
+  const routeTo = async (
+    q: string,
+    lastSeen: boolean,
+    mode: TravelMode | null
+  ) => {
     const city = field(d, "city").v || "Lisbon"
-    const toBase = !q || TO_LAST_SEEN.test(t)
+    const toBase = lastSeen || !q
     const ll =
       toBase && p.base
         ? p.base
         : q
           ? ((await placeLL(`${q}, ${city}`)) ?? (await placeLL(q)))
           : null
-    if (!ll) {
-      push({
-        from: "clue",
-        text: q
+    if (!ll)
+      return say(
+        q
           ? `I couldn’t find “${q}” on the map. Try a street, a park or a landmark — or tap the spot on the map and I’ll show you how to get there.`
-          : "Where to? Tell me a street, a park or a landmark — or tap the spot on the map and I’ll show you how to get there.",
-      })
-      return
-    }
+          : "Where to? Tell me a street, a park or a landmark — or tap the spot on the map and I’ll show you how to get there."
+      )
     const where = toBase && p.base ? `where ${name} was last seen` : q
-    push({
-      from: "clue",
-      text: `I’ve put ${where} on the map. How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
-      route: { ll, name: where },
-    })
+    if (mode) {
+      say(
+        `I’m drawing the ${MODE_WORD[mode]} route from where you are to ${where}.`
+      )
+      askRoute({ ll, label: where, mode, pin: true })
+      return setOpen(false)
+    }
+    say(
+      `I’ve put ${where} on the map. How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
+      { route: { ll, name: where } }
+    )
     askRoute({ ll, label: where, pin: true })
   }
-  const send = (text: string) => {
+  /** The animal a request is about: the one named, the closest, the one just talked about, or the best match. */
+  const target = async (a: WsAsk) => {
+    if (a.animal != null && looks[a.animal]) return looks[a.animal]
+    if (a.closest) {
+      const from = (await whereAmI()) ?? p.base
+      if (from)
+        return [...looks].sort(
+          (x, y) => kmBetween(from, x.ll) - kmBetween(from, y.ll)
+        )[0]
+    }
+    return (focus != null ? looks[focus] : looks[0]) ?? null
+  }
+  const noneYet = `No found or spotted animal looks like ${name} yet. I’ll keep checking — and the map below shows everything found and spotted nearby.`
+  /** Carries out what was asked: the list, one animal on the map, a route, a message to whoever has it, a tool. */
+  const act = async (a: WsAsk, t: string) => {
+    if (a.action === "tool" && a.tool) return ask(a.tool, t, true)
+    if (a.action === "answer")
+      return say(
+        a.reply ??
+          `I can show you the animals that look like ${name}, draw a route to one of them, or put you in touch with whoever has one. What would you like?`
+      )
+    if (
+      a.action === "route" &&
+      a.animal == null &&
+      !a.closest &&
+      (a.place || a.lastSeen || !looks.length)
+    )
+      return routeTo(a.place ?? "", a.lastSeen, a.mode)
+    if (!looks.length)
+      return say(
+        a.action === "contact"
+          ? `There’s nobody to contact yet: no found or spotted animal looks like ${name} so far. I’ll tell you as soon as one does.`
+          : noneYet
+      )
+    if (a.action === "show" && a.animal == null && !a.closest)
+      return say(
+        `Here ${looks.length === 1 ? "is the animal" : `are the ${looks.length} animals`} that look most like ${name}, best match first. Tap “Show on map” to see where — or ask me for a route, or to contact whoever has one.`,
+        { animals: looks.map((x) => x.key) }
+      )
+    const x = await target(a)
+    if (!x) return say(noneYet)
+    const place = x.place.replace(/\s*\(.*?\)/g, "")
+    const it = x.title.toLowerCase()
+    const who =
+      x.kind === "found"
+        ? contactLabel(x.now).replace(/^Contact /, "")
+        : "the person who saw it"
+    const about =
+      x.kind === "found"
+        ? `The ${it} was found near ${place} and is ${(x.now ?? "with someone who took it in").toLowerCase()}.`
+        : `The ${it} was only spotted near ${place} — nobody has taken it in.`
+    if (a.action === "contact") {
+      say(`${about} I’m opening a message to ${who} — it goes through buddy.`, {
+        animals: [x.key],
+        contact: true,
+      })
+      return router.push(`${SEARCH.match(x.key)}?contact=1`)
+    }
+    if (a.action === "show") {
+      say(`${about} I’ve opened it on the map.`, { animals: [x.key] })
+      askShow(x.key)
+      return setOpen(false)
+    }
+    // a route to the animal
+    const tip =
+      x.kind === "found"
+        ? ` It’s best to contact ${who} before you go.`
+        : " Once there, look around in widening circles."
+    if (a.mode) {
+      say(
+        `${about}${tip} I’m drawing the ${MODE_WORD[a.mode]} route from where you are.`,
+        { animals: [x.key], contact: x.kind === "found" }
+      )
+      askRoute({ ll: x.ll, label: `the ${it}`, mode: a.mode })
+      return setOpen(false)
+    }
+    say(
+      `${about}${tip} How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
+      { animals: [x.key], route: { ll: x.ll, name: `the ${it}` } }
+    )
+    askShow(x.key)
+  }
+  const send = async (text: string) => {
     const t = text.trim()
-    if (!t) return
+    if (!t || thinking) return
     setOpen(true)
     if (saysReunited(d, t)) {
       push(
@@ -2107,18 +2367,19 @@ function AskClue(p: ToolProps) {
       )
       return
     }
-    if (ROUTE_RE.test(t)) return void routeTo(t)
+    push({ from: "me", text: t })
+    // the local model reads it when there is one; the rules correct it, or answer alone (Vercel)
+    const rule = readAsk(t, looks, focus)
+    setThinking(true)
+    const said = await viaModel(t, name, looks, focus)
+    setThinking(false)
+    const a = merge(said, rule)
+    if (a) return act(a, t)
     const hit = INTENTS.find(([, re]) => re.test(t))?.[0]
-    if (!hit) {
-      push(
-        { from: "me", text: t },
-        {
-          from: "clue",
-          text: "I can explain any step, take you to your matches, the map or nearby help, prepare a post or a poster, or help you update your report. What would you like?",
-        }
+    if (!hit)
+      return say(
+        `I can show you the animals that look like ${name}, draw a route to one of them or to any place, put you in touch with whoever has one, explain any step, or prepare a post or a poster. What would you like?`
       )
-      return
-    }
     if (hit === "help" && /home/i.test(t))
       onSearch((x) => void (x.help = { ...x.help, from: "home" }))
     ask(hit, t, true)
@@ -2168,6 +2429,15 @@ function AskClue(p: ToolProps) {
                     speaking={speaking}
                     onRead={toggle}
                   />
+                  {!!m.animals?.length && (
+                    <Lookalikes
+                      keys={m.animals}
+                      s={p.s}
+                      d={d}
+                      contact={m.contact}
+                      after={() => setOpen(false)}
+                    />
+                  )}
                   {m.route && (
                     <Route
                       to={m.route.ll}
@@ -2183,6 +2453,14 @@ function AskClue(p: ToolProps) {
                 </div>
               )
             )}
+            {thinking && (
+              <p
+                role="status"
+                className="pl-1 text-[13px] font-semibold text-muted-foreground"
+              >
+                Clue is thinking…
+              </p>
+            )}
             <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
               <button
                 type="button"
@@ -2191,6 +2469,15 @@ function AskClue(p: ToolProps) {
               >
                 What should I do first?
               </button>
+              {looks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => send(`Show me animals that look like ${name}`)}
+                  className={chip}
+                >
+                  Animals like {name}
+                </button>
+              )}
               {suggestions(d, groups)
                 .filter((t) => !ON_PAGE.has(t))
                 .map((t) => (
