@@ -1733,7 +1733,8 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       </SectionHead>
       <span id="ws-map" className="scroll-mt-24" />
       {filters(false)}
-      <div id="ws-map-box" className="relative">
+      {/* isolate: the map's own buttons stay under the tab bar and Clue when the page scrolls */}
+      <div id="ws-map-box" className="relative isolate">
         <BuddyMap
           className="h-[300px] md:h-[400px]"
           center={follow && me ? me : origin}
@@ -2695,36 +2696,49 @@ function AskClue(p: ToolProps) {
           </div>
         </div>
       )}
-      <form
-        className="flex items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift"
-        onSubmit={(e) => {
-          e.preventDefault()
-          // while Clue is still thinking, keep what was typed
-          if (thinking) return
-          send(v)
-          setV("")
-        }}
-      >
-        {/* the user's own line: no Clue here, and a placeholder in the user's words — tapping it opens the answers */}
-        <input
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          onFocus={() => setOpen(true)}
-          onClick={() => setOpen(true)}
-          placeholder="Ask Clue a question…"
-          aria-label="Ask Clue"
-          className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3]"
-        />
-        <MicButton value={v} onText={setV} />
-        <Button
-          type="submit"
-          size="icon-sm"
-          aria-label="Send"
-          className="size-10"
+      {/* folded: a small Clue beside the line (not in it) says whose line this is; tapping him opens the answers */}
+      <div className="flex items-center gap-2">
+        {!open && (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Show Clue’s answers"
+            className="shrink-0 cursor-pointer"
+          >
+            <Clue state="hello" width={46} alt="" />
+          </button>
+        )}
+        <form
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift"
+          onSubmit={(e) => {
+            e.preventDefault()
+            // while Clue is still thinking, keep what was typed
+            if (thinking) return
+            send(v)
+            setV("")
+          }}
         >
-          <ArrowRightIcon />
-        </Button>
-      </form>
+          {/* the user's own line: no Clue here, and a placeholder in the user's words — tapping it opens the answers */}
+          <input
+            value={v}
+            onChange={(e) => setV(e.target.value)}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            placeholder="Ask Clue a question…"
+            aria-label="Ask Clue"
+            className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3]"
+          />
+          <MicButton value={v} onText={setV} />
+          <Button
+            type="submit"
+            size="icon-sm"
+            aria-label="Send"
+            className="size-10"
+          >
+            <ArrowRightIcon />
+          </Button>
+        </form>
+      </div>
     </div>
   )
 }
