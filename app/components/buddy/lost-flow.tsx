@@ -15,6 +15,7 @@ import { currentReport, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { AiNote, LinkCard, PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
+import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { centerFor, Pill, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
@@ -319,12 +320,17 @@ export function SeenMap() {
   }, [key])
   const last = data.pts[2]
   const vets = nearestPlaces(last, 3)
+  // a route from where you are to the last sighting, drawn on this map (not in another app)
+  const [you, setYou] = useState<LatLng | null>(null)
+  const trips = useTrip({ onLocated: setYou })
+  const route = trips.trip?.route?.parts
   const pins: Pin[] = [
     { ll: data.base, kind: "lost", label: "Lost" },
     { ll: data.pts[0], kind: "seen", label: `Seen ${hhmm(data.times[0])}` },
     { ll: data.pts[1], kind: "seen", label: `Seen ${hhmm(data.times[1])}` },
     { ll: last, kind: "last", label: "Last seen", permanent: true },
     ...vets.map((v) => ({ ll: v.ll, kind: v.kind, label: v.name }) as Pin),
+    ...(you ? [{ ll: you, kind: "you", label: "You are here" } as Pin] : []),
   ]
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-8">
@@ -333,20 +339,28 @@ export function SeenMap() {
         <PageTitle title={`${cap(name)} was last seen here`}>
           {data.mins} min ago · {names[2] ? `near ${names[2]}` : "near the last sighting"}. Nobody took {name} in, so they’re most likely still close by.
         </PageTitle>
-        <BuddyMap className="h-[300px] md:h-[440px]" center={last} zoom={15} pins={pins} circle={{ center: last, radius: data.radius }} path={[data.base, ...data.pts]} fit={[data.base, ...data.pts]} />
+        <div className="relative">
+          <BuddyMap
+            className="h-[300px] md:h-[440px]"
+            center={last}
+            zoom={15}
+            pins={pins}
+            circle={{ center: last, radius: data.radius }}
+            path={[data.base, ...data.pts]}
+            fit={route ? route.flatMap((r) => r.path).filter((_, i, all) => i % 8 === 0 || i === all.length - 1) : [data.base, ...data.pts]}
+            route={route}
+            fitBottom={trips.trip ? 180 : undefined}
+          />
+          <TripSheet t={trips} />
+        </div>
         <MapKey items={[["lost", "Lost"], ["seen", "Seen"], ["last", "Last seen"], ["vet", "Vets & shelters"]]} />
         <p className="text-[13px] leading-[18px]">
           <b>Search within ~{data.radius} m</b> of the last sighting. The circle grows the longer it’s been — scared pets usually stay within about 1 km and hide during the day.
         </p>
         <div className="flex gap-2">
-          <a
-            href={`https://www.openstreetmap.org/directions?to=${last[0].toFixed(5)},${last[1].toFixed(5)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-12 flex-1 items-center justify-center rounded-full bg-navy px-4 text-[15px] font-semibold text-white shadow-btn"
-          >
-            Directions
-          </a>
+          <Button className="flex-1" onClick={() => trips.go(last, `where ${name} was last seen`, "walking")}>
+            Route there
+          </Button>
           <Button variant="outline" className="flex-1" onClick={() => toast(`Chat opened with the ${data.pts.length} people who saw ${name} (demo)`)}>
             Message them
           </Button>
