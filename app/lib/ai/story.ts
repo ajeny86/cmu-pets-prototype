@@ -148,8 +148,9 @@ export type SearchMapSettings = {
 /** A tool Clue can open in the workspace — the same component the form uses. */
 export type WorkspaceTool = "matches" | "saved" | "map" | "share" | "poster" | "help" | "steps" | "edit" | "recheck" | "found" | "publish"
 /** route: Clue was asked how to get somewhere — the spot, shown as walk / drive / transit links under the answer. */
-/** animals: found / spotted reports Clue talks about (keys, numbered in the chat); contact: with "Contact …" links. */
-export type WorkspaceMsg = { id: string; from: "clue" | "me"; text: string; tool?: WorkspaceTool; route?: { ll: [number, number]; name: string }; animals?: string[]; contact?: boolean; at: number }
+/** animals: found / spotted reports Clue talks about (keys, numbered in the chat); contact: with "Contact …" links;
+    onMap: a link under the answer that takes you to the map ("Show the route on the map"). */
+export type WorkspaceMsg = { id: string; from: "clue" | "me"; text: string; tool?: WorkspaceTool; route?: { ll: [number, number]; name: string }; animals?: string[]; contact?: boolean; onMap?: string; at: number }
 
 export type LostDraft = ReportState & {
   fromProfile?: boolean
