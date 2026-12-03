@@ -891,9 +891,12 @@ function Conversation({
 export function ReadButton({
   speaking,
   onRead,
+  className,
 }: {
   speaking: boolean
   onRead: () => void
+  /** "static" puts it in the line instead of the bubble's corner. */
+  className?: string
 }) {
   return (
     <button
@@ -904,7 +907,10 @@ export function ReadButton({
         speaking ? "Stop reading this message" : "Read this message aloud"
       }
       title={speaking ? "Stop reading" : "Read aloud"}
-      className="absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white"
+      className={cn(
+        "absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white",
+        className
+      )}
     >
       <svg
         width="20"
