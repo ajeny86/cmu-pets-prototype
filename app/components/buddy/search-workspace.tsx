@@ -2764,8 +2764,8 @@ function Bubble({
       {at >= 0 ? link.words : link.label}
     </button>
   )
-  // Clue speaking: a bubble as wide as what he says, with Clue beside it — not a full-width white bar, which reads
-  // as a field to type in; the read-aloud button sits in line with the words
+  // Clue speaking: a bubble as wide as what he says — not a full-width white bar, which reads as a field to type
+  // in; the read-aloud button sits in line with the words
   const bubble = (
     <div className="flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p className="py-[7px] whitespace-pre-line">
@@ -2790,13 +2790,7 @@ function Bubble({
       />
     </div>
   )
-  if (!hero)
-    return (
-      <div className="flex items-end gap-1.5">
-        <Clue state="hello" width={34} alt="" className="mb-0.5 shrink-0" />
-        {bubble}
-      </div>
-    )
+  if (!hero) return bubble
   return (
     <div className="flex items-end gap-2">
       <Clue
