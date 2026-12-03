@@ -659,13 +659,28 @@ const PLACE_TIP: Record<HelpKind, (n: string) => string> = {
 }
 
 /** "Build me a route to …" → the map on this page (detail: RouteAsk). Without a mode it only puts the spot on the map. */
-type RouteAsk = { ll: LatLng; label: string; mode?: TravelMode; pin?: boolean }
+type RouteAsk = {
+  ll: LatLng
+  label: string
+  mode?: TravelMode
+  pin?: boolean
+  /** Asked in Clue's chat: draw it, but stay in the chat — Clue's answer links to the map. */
+  quiet?: boolean
+}
 const askRoute = (a: RouteAsk) =>
   window.dispatchEvent(new CustomEvent<RouteAsk>(ROUTE_EVENT, { detail: a }))
 /** Clue → the map: open one found or spotted animal's card (detail: its report key). */
 const SHOW_EVENT = "buddy:map-show"
-const askShow = (key: string) =>
-  window.dispatchEvent(new CustomEvent<string>(SHOW_EVENT, { detail: key }))
+type ShowAsk = { key: string; quiet?: boolean }
+const askShow = (key: string, quiet = false) =>
+  window.dispatchEvent(
+    new CustomEvent<ShowAsk>(SHOW_EVENT, { detail: { key, quiet } })
+  )
+/** Clue's "Show the route on the map": the chat folds away and the map comes into view. */
+const scrollToMap = () =>
+  document
+    .getElementById("ws-map-box")
+    ?.scrollIntoView({ behavior: "smooth", block: "center" })
 
 /** How to get somewhere: on foot, by car or by public transport — drawn on buddy's own map, from where you are. */
 function Route({
@@ -925,14 +940,14 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   // the small map is a preview: a tap opens the map full screen, where pins can be tapped; ✕ or Esc closes it
   const [full, setFull] = useState(false)
   // a route from where you are, drawn on the map (components/buddy/route-trip); one at a time
+  // (asked in Clue's chat: drawn without leaving the chat — Clue's answer links to the map)
+  const quiet = useRef(false)
   const trips = useTrip({
     onStart: () => {
       setOpenKey(null)
-      // asked from the list or from Clue: bring the map into view
-      if (!full)
-        document
-          .getElementById("ws-map-box")
-          ?.scrollIntoView({ behavior: "smooth", block: "center" })
+      // asked from a card or the places list: bring the map into view
+      if (!full && !quiet.current) scrollToMap()
+      quiet.current = false
     },
     onLocated: setMe,
   })
@@ -963,16 +978,15 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         setOpenKey(DROP)
         return
       }
+      quiet.current = !!a.quiet
       goTrip(a.ll, a.label, a.mode, !!a.pin)
     }
     // Clue: "show me the second one" — its card on the map
     const onShow = (e: Event) => {
+      const a = (e as CustomEvent<ShowAsk>).detail
       endTrip()
-      setOpenKey((e as CustomEvent<string>).detail)
-      if (!full)
-        document
-          .getElementById("ws-map-box")
-          ?.scrollIntoView({ behavior: "smooth", block: "center" })
+      setOpenKey(a.key)
+      if (!full && !a.quiet) scrollToMap()
     }
     window.addEventListener(ROUTE_EVENT, onRoute)
     window.addEventListener(SHOW_EVENT, onShow)
@@ -2238,8 +2252,6 @@ function AskClue(p: ToolProps) {
   }
   const say = (text: string, more: Partial<WorkspaceMsg> = {}) =>
     push({ from: "clue", text, ...more })
-  // the answer stays readable for a moment, then the panel folds away so the map shows
-  const toMap = () => setTimeout(() => setOpen(false), 1600)
   /** "Build me a route to …": finds the place (or takes where the pet was last seen) and draws the route, or asks how
       you're going and puts the spot on the map. */
   const routeTo = async (
@@ -2264,16 +2276,16 @@ function AskClue(p: ToolProps) {
     const where = toBase && p.base ? `where ${name} was last seen` : q
     if (mode) {
       say(
-        `I’m drawing the ${MODE_WORD[mode]} route from where you are to ${where}.`
+        `Here’s the ${MODE_WORD[mode]} route from where you are to ${where} — I’ve drawn it on the map.`,
+        { onMap: "Show the route on the map" }
       )
-      askRoute({ ll, label: where, mode, pin: true })
-      return toMap()
+      return askRoute({ ll, label: where, mode, pin: true, quiet: true })
     }
     say(
       `I’ve put ${where} on the map. How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
-      { route: { ll, name: where } }
+      { route: { ll, name: where }, onMap: "Show it on the map" }
     )
-    askRoute({ ll, label: where, pin: true })
+    askRoute({ ll, label: where, pin: true, quiet: true })
   }
   /** The animal a request is about: the one named, the closest, the one just talked about, or the best match. */
   const target = async (a: WsAsk) => {
@@ -2339,9 +2351,11 @@ function AskClue(p: ToolProps) {
       return router.push(`${SEARCH.match(x.key)}?contact=1`)
     }
     if (a.action === "show") {
-      say(`${about} I’m showing it on the map.`, { animals: [x.key] })
-      askShow(x.key)
-      return toMap()
+      say(`${about} I’ve marked it on the map.`, {
+        animals: [x.key],
+        onMap: "Show it on the map",
+      })
+      return askShow(x.key, true)
     }
     // a route to the animal
     const tip =
@@ -2350,17 +2364,29 @@ function AskClue(p: ToolProps) {
         : " Once there, look around in widening circles."
     if (a.mode) {
       say(
-        `${about}${tip} I’m drawing the ${MODE_WORD[a.mode]} route from where you are.`,
-        { animals: [x.key], contact: x.kind === "found" }
+        `${about}${tip} Here’s the ${MODE_WORD[a.mode]} route from where you are — I’ve drawn it on the map.`,
+        {
+          animals: [x.key],
+          contact: x.kind === "found",
+          onMap: "Show the route on the map",
+        }
       )
-      askRoute({ ll: x.ll, label: `the ${it}`, mode: a.mode })
-      return toMap()
+      return askRoute({
+        ll: x.ll,
+        label: `the ${it}`,
+        mode: a.mode,
+        quiet: true,
+      })
     }
     say(
       `${about}${tip} How are you going — walking, by car or by public transport? I’ll draw the route from where you are.`,
-      { animals: [x.key], route: { ll: x.ll, name: `the ${it}` } }
+      {
+        animals: [x.key],
+        route: { ll: x.ll, name: `the ${it}` },
+        onMap: "Show it on the map",
+      }
     )
-    askShow(x.key)
+    askShow(x.key, true)
   }
   const send = async (text: string) => {
     const t = text.trim()
@@ -2447,6 +2473,18 @@ function AskClue(p: ToolProps) {
                       contact={m.contact}
                       after={() => setOpen(false)}
                     />
+                  )}
+                  {m.onMap && (
+                    <button
+                      type="button"
+                      className={cn(textBtn, "self-start pl-1")}
+                      onClick={() => {
+                        setOpen(false)
+                        scrollToMap()
+                      }}
+                    >
+                      {m.onMap}
+                    </button>
                   )}
                   {m.route && (
                     <Route
