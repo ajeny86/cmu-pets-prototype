@@ -45,7 +45,9 @@ import {
 import {
   clearOpenDraft,
   openDraft,
+  clearResume,
   reportChosen,
+  resumeAsked,
   takeReportChosen,
   unfinished,
 } from "@/lib/drafts"
@@ -189,8 +191,11 @@ function ReportEntry() {
       : unfinished(getState().drafts).slice(0, 4)
   )
   const [chosen, setChosen] = useState(false)
+  // opened with Continue: Clue picks the report up again (what's left, the next question)
+  const [resumed, setResumed] = useState(resumeAsked)
   useEffect(() => {
     takeReportChosen()
+    clearResume()
     sessionStorage.setItem(ON_REPORT, "1")
     return () => sessionStorage.removeItem(ON_REPORT)
   }, [])
@@ -202,13 +207,15 @@ function ReportEntry() {
           if (id) {
             openDraft(id)
             takeReportChosen() // chosen here: not a choice for the next visit
+            clearResume()
+            setResumed(true)
           } else update((st) => void (st.draft = freshDraft()))
           setChosen(true)
           setOffer([])
         }}
       />
     )
-  return <ReportFlow chosen={chosen} />
+  return <ReportFlow chosen={chosen} resumed={resumed} />
 }
 
 const draftTitle = (x: LostDraft) => {
@@ -300,7 +307,13 @@ function DraftChooser({
   )
 }
 
-function ReportFlow({ chosen }: { chosen: boolean }) {
+function ReportFlow({
+  chosen,
+  resumed,
+}: {
+  chosen: boolean
+  resumed: boolean
+}) {
   const s = useBuddy()
   const ready = useHydrated()
   const d = s.draft
@@ -342,17 +355,19 @@ function ReportFlow({ chosen }: { chosen: boolean }) {
     else act(tidyConversation)
     // back from the sign-in page: offer the member's pets (once)
     act((x) => offerPets(x, ctxNow()))
-    // "welcome back" only after a real break, once — not on every visit or reload
+    // "welcome back": when the report was opened with Continue, or after a real break (once — not on every reload).
+    // Clue says what's still needed and asks the next thing.
+    const kept = !!cur.convo?.length && cur.convoV === CONVO_V
     if (
-      !chosen &&
-      cur.convo?.length &&
-      cur.convoV === CONVO_V &&
-      sessionStorage.getItem(KEY) !== cur.convo[0].id &&
-      Date.now() - (cur.updatedAt ?? 0) > 30 * 60e3
+      kept &&
+      (resumed ||
+        (!chosen &&
+          sessionStorage.getItem(KEY) !== cur.convo![0].id &&
+          Date.now() - (cur.updatedAt ?? 0) > 30 * 60e3))
     )
-      act(welcomeBack)
+      act((x) => welcomeBack(x, ctxNow()))
     sessionStorage.setItem(KEY, getState().draft.convo?.[0]?.id ?? "")
-  }, [ready, chosen])
+  }, [ready, chosen, resumed])
 
   const toManual = () =>
     act((x) =>
@@ -751,16 +766,21 @@ function Conversation({
   const end = useRef<HTMLDivElement>(null)
   const { speaking, toggle } = useReadAloud()
   const msgs = d.convo ?? []
-  // follow new messages only: opening the report (or Clue's first greeting arriving) keeps the page at the top,
-  // so the title, the report card and Clue's hello are what the owner sees first
+  // a new report opens at the top, so the title, the report card and Clue's hello are what the owner sees first;
+  // a report already started opens at Clue's latest question; after that, new messages are followed
   const seen = useRef<number | null>(null)
   const busy = usePhotoBusy()
+  const answered = msgs.some((m) => m.from === "me")
   useEffect(() => {
     const before = seen.current
     seen.current = msgs.length
+    if (before === null) {
+      if (answered) end.current?.scrollIntoView({ block: "end" })
+      return
+    }
     if (before && msgs.length > before)
       end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
-  }, [msgs.length])
+  }, [msgs.length, answered])
   // a photo can take half a minute to load and read: Clue says so, so the page doesn't look frozen
   useEffect(() => {
     if (busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
@@ -1261,14 +1281,9 @@ function Replies({
       )
     }
     case "welcome":
+      // Clue's next question comes right after this message: only the way out is offered here
       return (
         <div className={wrap}>
-          <Button
-            size="sm"
-            onClick={() => say({ type: "welcome", to: "continue" }, "Continue")}
-          >
-            Continue
-          </Button>
           <Button
             size="sm"
             variant="outline"

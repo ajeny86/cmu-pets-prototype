@@ -23,9 +23,16 @@ export function takeReportChosen() {
 }
 export const reportChosen = () => sessionStorage.getItem(CHOSEN) === "1"
 
+/* A draft opened to continue it (Continue on Home, or in "continue or start a new one?"): Clue then says what's still
+   needed and asks the next thing, instead of leaving the report hanging. */
+const RESUME = "buddy:report-resume"
+export const resumeAsked = () => sessionStorage.getItem(RESUME) === "1"
+export const clearResume = () => sessionStorage.removeItem(RESUME)
+
 /** Continue a draft exactly where it was left: its data, photos, conversation and mode. Never makes a new one. */
 export function openDraft(id: string) {
   markReportChosen()
+  sessionStorage.setItem(RESUME, "1")
   update((st) => {
     const d = st.drafts.find((x) => x.id === id)
     if (d) st.draft = structuredClone(d)
