@@ -20,7 +20,7 @@ import type { MapProps, Pin, PinKind } from "@/components/buddy/map"
 const COLOURS: Record<PinKind, string> = {
   lost: "#f37cff",
   found: "#10288b",
-  spotted: "#ffffff",
+  spotted: "#8090cb",
   seen: "#b02fc0",
   last: "#b02fc0",
   mine: "#f37cff",
@@ -28,10 +28,12 @@ const COLOURS: Record<PinKind, string> = {
   shelter: "#175a54",
   shop: "#9ea8cc",
   me: "#10288b",
+  you: "#10288b",
+  drop: "#ffffff",
 }
 
 /** A dot in the pin's colour; an AI match gets a magenta edge and ✧ badge, a saved one a ★, the open one a bigger ring.
-    The colours match the search map's filters: lost pink, found navy (spotted a navy ring), AI magenta. */
+    The colours match the search map's filters: lost pink, found navy, spotted periwinkle, AI magenta. */
 const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** Where the owner's pet was last seen: a map pin in the Lost alarm pink with the pet's photo — the place the search
@@ -53,9 +55,32 @@ const lastSeenIcon = (p: Pin) =>
     tooltipAnchor: [0, -42],
   })
 
+/** Where you are: a navy dot in a soft halo, as map apps show it. */
+const youIcon = () =>
+  L.divIcon({
+    className: "",
+    html: `<span style="display:block;width:16px;height:16px;border-radius:50%;background:#10288b;border:3px solid #fff;box-shadow:0 0 0 7px rgb(16 40 139/.18),0 2px 6px rgb(16 40 139/.35)"></span>`,
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+    tooltipAnchor: [0, -6],
+  })
+
+/** A spot tapped on the map: a small white pin with a navy edge — not one of the round report dots. */
+const dropIcon = () =>
+  L.divIcon({
+    className: "",
+    html: `<span style="position:relative;display:block;width:26px;height:34px;filter:drop-shadow(0 2px 4px rgb(16 40 139/.35))"><svg width="26" height="34" viewBox="0 0 26 34" style="position:absolute;inset:0;z-index:0"><path d="M13 33C13 33 2 20.5 2 12.5a11 11 0 1 1 22 0C24 20.5 13 33 13 33z" fill="#fff" stroke="#10288b" stroke-width="2.5"/><circle cx="13" cy="12.5" r="4" fill="#10288b"/></svg></span>`,
+    iconSize: [26, 34],
+    iconAnchor: [13, 33],
+    tooltipAnchor: [0, -30],
+  })
+
 const icon = (p: Pin) => {
   if (p.kind === "mine") return lastSeenIcon(p)
-  const edge = p.ai ? "#b02fc0" : p.kind === "spotted" ? "#10288b" : "#fff"
+  if (p.kind === "you") return youIcon()
+  if (p.kind === "drop") return dropIcon()
+  // colour only — no signs inside the dots
+  const edge = p.ai ? "#b02fc0" : "#fff"
   const size = p.kind === "last" ? 22 : p.active ? 24 : 18
   const ring = p.active
     ? "box-shadow:0 0 0 4px rgb(16 40 139/.25),0 2px 6px rgb(16 40 139/.35)"
@@ -64,7 +89,7 @@ const icon = (p: Pin) => {
     `<span style="position:absolute;top:-9px;right:${right}px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:${bg};color:#fff;font-size:9px;font-weight:800;border:1.5px solid #fff;line-height:1">${txt}</span>`
   return L.divIcon({
     className: "",
-    html: `<span style="position:relative;display:block;width:${size}px;height:${size}px;border-radius:50%;background:${COLOURS[p.kind]};border:${p.kind === "spotted" || p.ai ? 4 : 3}px solid ${edge};${ring}">${p.ai ? badge("✧", "#b02fc0", -10) : ""}${p.saved ? badge("★", "#175a54", p.ai ? 6 : -10) : ""}</span>`,
+    html: `<span style="position:relative;display:block;width:${size}px;height:${size}px;border-radius:50%;background:${COLOURS[p.kind]};border:${p.ai ? 4 : 3}px solid ${edge};${ring}">${p.ai ? badge("✧", "#b02fc0", -10) : ""}${p.saved ? badge("★", "#175a54", p.ai ? 6 : -10) : ""}</span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   })
@@ -287,20 +312,28 @@ export default function MapInner({
           center={c.center}
           radius={c.radius}
           pathOptions={
-            c.style === "predicted"
+            c.style === "around"
               ? {
-                  color: "#b02fc0",
+                  color: "#8090cb",
                   weight: 1.5,
-                  dashArray: "5 6",
-                  fillColor: "#f37cff",
-                  fillOpacity: 0.1,
+                  dashArray: "3 5",
+                  fillColor: "#8090cb",
+                  fillOpacity: 0.07,
                 }
-              : {
-                  color: "#10288b",
-                  weight: 1.5,
-                  fillColor: "#9ea8cc",
-                  fillOpacity: 0.08,
-                }
+              : c.style === "predicted"
+                ? {
+                    color: "#b02fc0",
+                    weight: 1.5,
+                    dashArray: "5 6",
+                    fillColor: "#f37cff",
+                    fillOpacity: 0.1,
+                  }
+                : {
+                    color: "#10288b",
+                    weight: 1.5,
+                    fillColor: "#9ea8cc",
+                    fillOpacity: 0.08,
+                  }
           }
         />
       ))}
@@ -316,7 +349,15 @@ export default function MapInner({
           position={p.ll}
           icon={icon(p)}
           zIndexOffset={
-            p.kind === "mine" ? 2000 : p.active ? 1000 : p.ai ? 500 : 0
+            p.kind === "mine" || p.kind === "drop"
+              ? 2000
+              : p.kind === "you"
+                ? 1500
+                : p.active
+                  ? 1000
+                  : p.ai
+                    ? 500
+                    : 0
           }
           eventHandlers={
             p.id && onPinClick ? { click: () => onPinClick(p.id!) } : undefined
@@ -326,7 +367,11 @@ export default function MapInner({
           {p.label && (
             <Tooltip
               direction="top"
-              offset={p.kind === "mine" ? [0, 0] : [0, -10]}
+              offset={
+                p.kind === "mine" || p.kind === "you" || p.kind === "drop"
+                  ? [0, 0]
+                  : [0, -10]
+              }
               permanent={p.permanent}
               className={p.kind === "mine" ? "buddy-last-seen" : undefined}
             >

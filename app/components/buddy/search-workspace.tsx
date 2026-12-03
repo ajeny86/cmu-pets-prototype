@@ -71,7 +71,7 @@ import {
   useDismiss,
   useOpenSearch,
 } from "@/components/buddy/lost-search"
-import { BuddyMap, type Pin } from "@/components/buddy/map"
+import { BuddyMap, placeLL, type Pin } from "@/components/buddy/map"
 import { BackLink } from "@/components/buddy/page-title"
 import {
   PhotoRow,
@@ -639,6 +639,10 @@ function ExpandIcon() {
 
 /** Ids of the map's own pins (animals use their report keys). */
 const LAST = "last-seen"
+/** A spot tapped on the map, or one Clue was asked a route to. */
+const DROP = "dropped"
+/** Clue → the map: "put this spot on the map" (detail: LatLng). */
+const ROUTE_EVENT = "buddy:route-to"
 const PLACE = "place:"
 const PLACE_TIP: Record<HelpKind, (n: string) => string> = {
   vet: (n) =>
@@ -647,6 +651,45 @@ const PLACE_TIP: Record<HelpKind, (n: string) => string> = {
     `Found animals are often brought here. Visit or call in, and ask them to look out for ${n}.`,
   shop: (n) => `A good place to ask about ${n} and to put up a poster.`,
 }
+
+/** How to get somewhere, as map apps offer it: on foot, by car or by public transport. Opens Google Maps with the route
+    from wherever the phone is — buddy has no routing of its own, and your location isn't sent in the link. */
+const TRAVEL = [
+  ["walking", "Walk"],
+  ["driving", "Drive"],
+  ["transit", "Public transport"],
+] as const
+export const routeUrl = (to: LatLng, mode: (typeof TRAVEL)[number][0]) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${to[0].toFixed(5)},${to[1].toFixed(5)}&travelmode=${mode}`
+
+function Route({ to, className }: { to: LatLng; className?: string }) {
+  return (
+    <div
+      className={cn("flex flex-wrap items-center gap-1.5", className)}
+      aria-label="Directions"
+    >
+      <span className="text-[12px] font-bold text-muted-foreground">
+        Get there:
+      </span>
+      {TRAVEL.map(([mode, name]) => (
+        <a
+          key={mode}
+          href={routeUrl(to, mode)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Directions: ${name.toLowerCase()} (opens Google Maps)`}
+          className="rounded-full bg-tint px-2.5 py-1 text-[12.5px] font-bold text-navy hover:bg-tint-2"
+        >
+          {name}
+        </a>
+      ))}
+    </div>
+  )
+}
+
+/** "1.2 km from you" when the map knows where you are. */
+const fromYou = (you: LatLng | null | undefined, to: LatLng) =>
+  you ? ` · ${fmtKm(kmBetween(you, to))} from you` : ""
 
 /** A card over the big map for whatever pin was tapped. */
 function MapSheet({
@@ -677,12 +720,21 @@ function MapSheet({
   )
 }
 
+/** Where a found animal is now → whom an owner contacts (through buddy: no contacts are shown). */
+const contactLabel = (now: string | null) =>
+  /shelter/i.test(now ?? "")
+    ? "Contact the shelter"
+    : /vet/i.test(now ?? "")
+      ? "Contact the vet clinic"
+      : "Contact the finder"
+
 function MapCard({
   c,
   km,
   ai,
   saved,
   base,
+  you,
   onClose,
 }: {
   c: NonNullable<ReturnType<typeof candidateFor>>
@@ -690,6 +742,7 @@ function MapCard({
   ai: boolean
   saved: boolean
   base: LatLng
+  you?: LatLng | null
   onClose: () => void
 }) {
   const dismiss = useDismiss()
@@ -720,7 +773,14 @@ function MapCard({
         {c.photo ? <PetPhoto src={c.photo} size={60} /> : <NoPhoto size={60} />}
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="flex flex-wrap gap-1">
-            <Badge variant={kindTag(c.kind)} className="text-[11px]">
+            {/* in the pin's colour: found navy, spotted periwinkle */}
+            <Badge
+              variant={kindTag(c.kind)}
+              className={cn(
+                "text-[11px]",
+                c.kind === "spotted" && "bg-periwinkle-2"
+              )}
+            >
               {kindLabel(c.kind)}
             </Badge>
             {ai && (
@@ -737,18 +797,32 @@ function MapCard({
           <b className="text-[14.5px] leading-[18px]">{title}</b>
           <span className="text-xs leading-4 text-muted-foreground">
             {fmtWhen(c.at)} · {c.place} · {fmtKm(km)} from last seen
+            {fromYou(you, c.ll!)}
           </span>
           {ai && (
             <span className="text-xs font-bold text-pink-ink">
               AI found a potential match
             </span>
           )}
+          {/* found: who has the animal now, so the owner knows whom to contact; spotted: it's out there somewhere */}
+          <span className="pt-0.5 text-[12.5px] leading-[17px] font-bold text-navy">
+            {c.kind === "found"
+              ? (c.now ?? "Someone has taken the animal in")
+              : "Only seen here — nobody took the animal in. Go to the spot and look around, in widening circles."}
+          </span>
         </div>
       </div>
+      {c.kind === "spotted" && <Route to={c.ll!} />}
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <Link href={SEARCH.match(c.key)} className={textBtn}>
-          View details
-        </Link>
+        {c.kind === "found" ? (
+          <Link href={SEARCH.match(c.key)} className={textBtn}>
+            {contactLabel(c.now)}
+          </Link>
+        ) : (
+          <Link href={SEARCH.match(c.key)} className={textBtn}>
+            View details
+          </Link>
+        )}
         {saved ? (
           <button
             type="button"
@@ -794,7 +868,7 @@ const TONE: Record<Tone, { on: string; dot: string }> = {
   shelter: { on: "bg-teal text-white", dot: "bg-teal" },
   shop: { on: "bg-periwinkle text-navy", dot: "bg-periwinkle" },
   found: { on: "bg-navy text-white", dot: "bg-navy" },
-  spotted: { on: "bg-navy text-white", dot: "border-2 border-navy bg-white" },
+  spotted: { on: "bg-periwinkle-2 text-white", dot: "bg-periwinkle-2" },
   plain: { on: "bg-navy text-white", dot: "bg-periwinkle-2" },
   ai: { on: "bg-magenta text-white", dot: "bg-magenta" },
 }
@@ -804,11 +878,6 @@ const HELP_KINDS: [HelpKind, string][] = [
   ["shelter", "Shelters"],
   ["shop", "Pet shops"],
 ]
-const HELP_ICON: Record<HelpKind, [string, string]> = {
-  vet: ["🩺", "bg-topic-green"],
-  shelter: ["🏠", "bg-teal-soft"],
-  shop: ["🛍️", "bg-tint"],
-}
 
 function Nearby({ d, s, base, onTool }: ToolProps) {
   const h = d.search?.help ?? { from: "last" as HelpFrom }
@@ -826,8 +895,35 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   })
   // placing the search centre on the big map: the pet's home, or any point
   const [picking, setPicking] = useState<null | "home" | "other">(null)
-  // "My location" only moves the big map there; the search stays where it is
+  // where you are: shown on both maps once known (asked with the ⌖ button, or straight away if the browser already allows it);
+  // the map follows it only after the button — the search itself stays where it is
   const [me, setMe] = useState<LatLng | null>(null)
+  const [follow, setFollow] = useState(false)
+  // a spot tapped on the map (or found by Clue): a pin with how to get there
+  const [drop, setDrop] = useState<LatLng | null>(null)
+  useEffect(() => {
+    let off = false
+    navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then((st) => {
+        if (st.state === "granted" && !off)
+          navigator.geolocation.getCurrentPosition(
+            (pos) => !off && setMe([pos.coords.latitude, pos.coords.longitude])
+          )
+      })
+      .catch(() => {})
+    // Clue was asked for a route: its spot goes on the map too
+    const onRoute = (e: Event) => {
+      const ll = (e as CustomEvent<LatLng>).detail
+      setDrop(ll)
+      setOpenKey(DROP)
+    }
+    window.addEventListener(ROUTE_EVENT, onRoute)
+    return () => {
+      off = true
+      window.removeEventListener(ROUTE_EVENT, onRoute)
+    }
+  }, [])
   // "seen today / this week" counts from when the page opened
   const [now] = useState(Date.now)
   // the small map is a preview: a tap opens the map full screen, where pins can be tapped; ✕ or Esc closes it
@@ -836,7 +932,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     setFull(false)
     setOpenKey(null)
     setPicking(null)
-    setMe(null)
+    setFollow(false)
   }
   useEffect(() => {
     if (!full) return
@@ -847,7 +943,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       setFull(false)
       setOpenKey(null)
       setPicking(null)
-      setMe(null)
+      setFollow(false)
     }
     window.addEventListener("keydown", onKey)
     return () => {
@@ -950,15 +1046,17 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
           },
         ]
       : []),
-    ...(me && full
+    ...(me
       ? [
           {
             ll: me,
-            kind: "me" as const,
+            kind: "you" as const,
             label: "You are here",
-            permanent: true,
           },
         ]
+      : []),
+    ...(drop && openKey === DROP
+      ? [{ ll: drop, kind: "drop" as const, id: DROP, active: true }]
       : []),
     ...places.map((p) => ({
       ll: p.ll,
@@ -986,23 +1084,39 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   const fit = set.everywhere
     ? [origin, ...animals.map(({ c }) => c.ll!)]
     : [0, 90, 180, 270].map((deg) => atBearing(origin, set.radiusKm, deg))
-  const circles = set.everywhere
-    ? []
-    : [
-        {
-          center: origin,
-          radius: set.radiusKm * 1000,
-          style: "radius" as const,
-        },
-      ]
+  const circles = [
+    ...(set.everywhere
+      ? []
+      : [
+          {
+            center: origin,
+            radius: set.radiusKm * 1000,
+            style: "radius" as const,
+          },
+        ]),
+    // a spotted animal was only seen there: somewhere about this spot, not at it
+    ...animals
+      .filter(({ c }) => c.kind === "spotted")
+      .map(({ c }) => ({
+        center: c.ll!,
+        radius: 300,
+        style: "around" as const,
+      })),
+  ]
   // what a tap on the big map opened: a found / spotted animal, a vet, shelter or shop, or the last-seen spot
   const openC = openKey ? animals.find((v) => v.c.key === openKey) : null
   const openPlace = openKey?.startsWith(PLACE)
     ? places.find((p) => PLACE + p.id === openKey)
     : null
   const openLast = openKey === LAST && !!base
-  const directions = (to: LatLng) =>
-    `https://www.openstreetmap.org/directions?route=${origin[0]}%2C${origin[1]}%3B${to[0]}%2C${to[1]}`
+  const openDrop = openKey === DROP ? drop : null
+  const anyCard = !!(openC || openPlace || openLast || openDrop)
+  /** A tap on the map: closes the open card, or puts a pin there with how to get to it (as in map apps). */
+  const tapMap = (ll: LatLng) => {
+    if (openKey) return setOpenKey(null)
+    setDrop(ll)
+    setOpenKey(DROP)
+  }
   const chip = (on: boolean) =>
     cn(
       "cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors",
@@ -1043,21 +1157,21 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
           ai={aiOn && ai.has(openC.c.key)}
           saved={saved.has(openC.c.key)}
           base={base ?? origin}
+          you={me}
           onClose={() => setOpenKey(null)}
         />
       )}
       {openPlace && (
         <MapSheet label={openPlace.name} onClose={() => setOpenKey(null)}>
           <div className="flex gap-3 pr-5">
-            <span
-              className={cn(
-                "grid size-12 shrink-0 place-items-center rounded-full text-xl",
-                HELP_ICON[openPlace.kind][1]
-              )}
+            {/* the pin's colour, no picture (icons are drawn separately, in the site's style) */}
+            <i
               aria-hidden
-            >
-              {HELP_ICON[openPlace.kind][0]}
-            </span>
+              className={cn(
+                "mt-1 size-3.5 shrink-0 rounded-full",
+                TONE[openPlace.kind].dot
+              )}
+            />
             <div className="flex min-w-0 flex-col gap-0.5">
               <b className="text-[14.5px] leading-[18px]">{openPlace.name}</b>
               <span className="text-xs leading-4 text-muted-foreground">
@@ -1065,22 +1179,16 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                   /s$/,
                   ""
                 )}{" "}
-                · {fmtKm(openPlace.km)} away · {openPlace.hours}
+                · {fmtKm(openPlace.km)} away{fromYou(me, openPlace.ll)} ·{" "}
+                {openPlace.hours}
               </span>
               <span className="pt-1 text-[13px] leading-[18px] text-navy">
                 {PLACE_TIP[openPlace.kind](n)}
               </span>
             </div>
           </div>
+          <Route to={openPlace.ll} />
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <a
-              className={textBtn}
-              href={directions(openPlace.ll)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Get directions
-            </a>
             {openPlace.kind !== "vet" && (
               <button
                 type="button"
@@ -1111,6 +1219,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               </b>
               <span className="text-xs leading-4 text-muted-foreground">
                 {lastSeenText(d) || "Last seen here"}
+                {base ? fromYou(me, base) : ""}
               </span>
               <span className="pt-0.5 text-xs leading-4 text-navy">
                 {set.everywhere
@@ -1119,6 +1228,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               </span>
             </div>
           </div>
+          {base && <Route to={base} />}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <button
               type="button"
@@ -1133,6 +1243,38 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               onClick={() => (closeFull(), onTool("poster"))}
             >
               Make a poster
+            </button>
+          </div>
+        </MapSheet>
+      )}
+      {openDrop && (
+        <MapSheet label="A spot on the map" onClose={() => setOpenKey(null)}>
+          <div className="flex gap-3 pr-5">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <b className="text-[14.5px] leading-[18px]">A spot on the map</b>
+              <span className="text-xs leading-4 text-muted-foreground">
+                {base
+                  ? `${fmtKm(kmBetween(base, openDrop))} from where ${n} was last seen`
+                  : "Tap anywhere on the map to put a pin there"}
+                {fromYou(me, openDrop)}
+              </span>
+            </div>
+          </div>
+          <Route to={openDrop} />
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <button
+              type="button"
+              className={textBtn}
+              onClick={() => {
+                setHelp({
+                  from: "other",
+                  ll: openDrop,
+                  name: "A point on the map",
+                })
+                setOpenKey(null)
+              }}
+            >
+              Search around this spot
             </button>
           </div>
         </MapSheet>
@@ -1166,11 +1308,38 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     if (!navigator.geolocation)
       return setNote("Location isn’t available in this browser.")
     navigator.geolocation.getCurrentPosition(
-      (pos) => setMe([pos.coords.latitude, pos.coords.longitude]),
+      (pos) => {
+        setMe([pos.coords.latitude, pos.coords.longitude])
+        setFollow(true)
+      },
       () => setNote("Location access is off in this browser."),
       { timeout: 8000 }
     )
   }
+  /** ⌖ under + / − on both maps: shows where you are and moves the map there; the search stays where it is. */
+  const locate = (
+    <button
+      type="button"
+      onClick={locateMe}
+      aria-label="Show my location on the map"
+      title="My location"
+      className="absolute top-[86px] left-[10px] z-[650] grid size-[34px] cursor-pointer place-items-center rounded-[4px] border-2 border-black/20 bg-white bg-clip-padding text-navy hover:bg-tint"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        aria-hidden
+      >
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+      </svg>
+    </button>
+  )
   const DATES = [
     ["any", "Any time"],
     ["1d", "Today"],
@@ -1233,13 +1402,13 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             <div className={row}>
               {toggle(
                 set.found,
-                `Found ${many}`,
+                `Found ${many} · taken in`,
                 () => change({ found: !set.found }),
                 "found"
               )}
               {toggle(
                 set.spotted,
-                `Spotted ${many}`,
+                `Spotted ${many} · still out`,
                 () => change({ spotted: !set.spotted }),
                 "spotted"
               )}
@@ -1278,6 +1447,12 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 </div>
               </>
             )}
+          </>,
+          <>
+            <b className="font-bold text-navy">Found</b> — someone has taken the
+            animal in: contact them.{" "}
+            <b className="font-bold text-navy">Spotted</b> — only seen there,
+            nobody took it: go to the spot and look around.
           </>
         )}
         {/* its own folded group: when the animal was found or seen — not mixed with which animals */}
@@ -1433,15 +1608,18 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       <div className="relative">
         <BuddyMap
           className="h-[300px] md:h-[400px]"
-          center={origin}
-          zoom={14}
-          fit={fit}
+          center={follow && me ? me : origin}
+          zoom={follow && me ? 15 : 14}
+          fit={follow && me ? undefined : fit}
           pins={pins}
           circles={circles}
           onPinClick={(k) => setOpenKey(k)}
+          onPick={full ? undefined : tapMap}
           still
         />
-        {!full && (openC || openPlace || openLast) && card}
+        {/* the card covers most of the small map: ⌖ comes back when it's closed */}
+        {!anyCard && locate}
+        {!full && anyCard && card}
         <button
           type="button"
           onClick={() => setFull(true)}
@@ -1489,37 +1667,16 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
           <div className="relative min-h-0 flex-1">
             <BuddyMap
               className="size-full! rounded-none! shadow-none!"
-              center={me ?? origin}
-              zoom={me ? 15 : 14}
-              fit={me ? undefined : fit}
+              center={follow && me ? me : origin}
+              zoom={follow && me ? 15 : 14}
+              fit={follow && me ? undefined : fit}
               pins={pins}
               circles={circles}
               onPinClick={picking ? undefined : setOpenKey}
-              onPick={picking ? placePicked : undefined}
+              onPick={picking ? placePicked : tapMap}
               wheelZoom
             />
-            {/* a map control, not a search setting: it only moves the map to where you are */}
-            <button
-              type="button"
-              onClick={locateMe}
-              aria-label="Show my location on the map"
-              title="My location"
-              className="absolute top-[86px] left-[10px] z-[650] grid size-[34px] cursor-pointer place-items-center rounded-[4px] border-2 border-black/20 bg-white bg-clip-padding text-navy hover:bg-tint"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                aria-hidden
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-              </svg>
-            </button>
+            {locate}
             {picking && (
               <div className="absolute inset-x-3 top-3 z-[700] mx-auto flex max-w-[520px] items-center gap-3 rounded-[18px] bg-navy px-4 py-2.5 text-[13.5px] font-bold text-white shadow-soft">
                 <span className="min-w-0 flex-1">
@@ -1536,7 +1693,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 </button>
               </div>
             )}
-            {(openC || openPlace || openLast) && (
+            {anyCard && (
               <div className="absolute inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-[700] mx-auto max-w-[520px] px-1">
                 <div className="relative h-0">{card}</div>
               </div>
@@ -1557,29 +1714,20 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         <ul className="flex flex-col divide-y divide-line border-y border-line">
           {(allPlaces ? places : places.slice(0, 3)).map((p) => (
             <li key={p.id} className="flex items-start gap-3 py-3">
-              <span
-                className={cn(
-                  "grid size-9 shrink-0 place-items-center rounded-full text-base",
-                  HELP_ICON[p.kind][1]
-                )}
+              <i
                 aria-hidden
-              >
-                {HELP_ICON[p.kind][0]}
-              </span>
+                className={cn(
+                  "mt-1 size-3 shrink-0 rounded-full",
+                  TONE[p.kind].dot
+                )}
+              />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <b className="text-sm leading-[18px]">{p.name}</b>
                 <span className="text-xs text-muted-foreground">
                   {HELP_KINDS.find(([k]) => k === p.kind)![1].replace(/s$/, "")}{" "}
-                  · {fmtKm(p.km)} away · {p.hours}
+                  · {fmtKm(p.km)} away{fromYou(me, p.ll)} · {p.hours}
                 </span>
-                <a
-                  className={cn(textBtn, "self-start pt-0.5 text-[12.5px]")}
-                  href={`https://www.openstreetmap.org/directions?route=${origin[0]}%2C${origin[1]}%3B${p.ll[0]}%2C${p.ll[1]}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Get directions
-                </a>
+                <Route to={p.ll} className="pt-1" />
               </span>
             </li>
           ))}
@@ -1772,6 +1920,23 @@ const REPLY: Record<WorkspaceTool, string> = {
     "Publishing puts your report on the buddy search map and turns on emails about new potential matches.",
 }
 
+/** "It was seen at the Estrela garden — build me a route", "directions to Belém", "как добраться до …". */
+const ROUTE_RE =
+  /\b(route|directions?|how (do|can) i get|get there|take me|navigate)\b|маршрут|добрат|проложи|построй|прострой/i
+const TO_LAST_SEEN =
+  /last seen|went missing|where (he|she|it|they|\w+) (was|were|got) lost|пропал|потерял|где (его|её|ее) видели последн/i
+/** The place in a route request: what follows "at / in / near / to …" (or "в / на / у / возле …"), up to a comma. */
+function routePlace(t: string) {
+  const m = t.match(
+    /(?:\b(?:at|in|near|on|by|to|around|towards?)\s+|(?:^|\s)(?:в|во|на|у|возле|около|до|к)\s+)(.+?)(?=\s*(?:[,.!?;]|$|\s(?:and|then|build|make|show|give|please|и|прострой|построй|проложи|покажи)\b))/i
+  )
+  const q = (m?.[1] ?? "")
+    .replace(/^(the|a)\s+/i, "")
+    .replace(/\b(there|here|please)\b/gi, "")
+    .trim()
+  return /^(me|it|there|here|him|her|them)$/i.test(q) ? "" : q
+}
+
 /** Clue pinned at the bottom of the screen, above the tab bar: "How can I help?". Answers open in a small panel over the bar. */
 function AskClue(p: ToolProps) {
   const { d, groups } = p
@@ -1840,6 +2005,37 @@ function AskClue(p: ToolProps) {
       { from: "clue", text: REPLY[tool], tool }
     )
   }
+  /** "Build me a route to …": finds the place (or takes where the pet was last seen), answers with walk / drive / transit,
+      and puts the spot on the map. */
+  const routeTo = async (t: string) => {
+    push({ from: "me", text: t })
+    const name = d.pet?.trim() || "your pet"
+    const q = routePlace(t)
+    const city = field(d, "city").v || "Lisbon"
+    const toBase = !q || TO_LAST_SEEN.test(t)
+    const ll =
+      toBase && p.base
+        ? p.base
+        : q
+          ? ((await placeLL(`${q}, ${city}`)) ?? (await placeLL(q)))
+          : null
+    if (!ll) {
+      push({
+        from: "clue",
+        text: q
+          ? `I couldn’t find “${q}” on the map. Try a street, a park or a landmark — or tap the spot on the map and I’ll show you how to get there.`
+          : "Where to? Tell me a street, a park or a landmark — or tap the spot on the map and I’ll show you how to get there.",
+      })
+      return
+    }
+    const where = toBase && p.base ? `where ${name} was last seen` : q
+    push({
+      from: "clue",
+      text: `Here’s how to get to ${where} — choose walking, driving or public transport; it opens in Google Maps. I’ve put the spot on the map too.`,
+      route: { ll, name: where },
+    })
+    window.dispatchEvent(new CustomEvent(ROUTE_EVENT, { detail: ll }))
+  }
   const send = (text: string) => {
     const t = text.trim()
     if (!t) return
@@ -1855,6 +2051,7 @@ function AskClue(p: ToolProps) {
       )
       return
     }
+    if (ROUTE_RE.test(t)) return void routeTo(t)
     const hit = INTENTS.find(([, re]) => re.test(t))?.[0]
     if (!hit) {
       push(
@@ -1915,6 +2112,7 @@ function AskClue(p: ToolProps) {
                     speaking={speaking}
                     onRead={toggle}
                   />
+                  {m.route && <Route to={m.route.ll} className="pl-1" />}
                   {m.tool && m.id === lastTool && (
                     <ToolInChat tool={m.tool} {...p} />
                   )}
