@@ -43,7 +43,7 @@ export type MapProps = {
   onMoveEnd?: (center: LatLng, zoom: number) => void
   /** Mouse-wheel zoom: on for a full-screen map; off for maps inside a page, so scrolling the page isn't caught. */
   wheelZoom?: boolean
-  /** A still preview (tap opens the big map): no dragging, zoom or +/−, so swiping and the wheel scroll the page. */
+  /** A still preview: no dragging or wheel zoom, so swiping and the wheel scroll the page; only + / − zoom it. */
   still?: boolean
 }
 

@@ -40,7 +40,6 @@ import {
   needsAutoCheck,
   nextSteps,
   onSearch,
-  otherLost,
   postText,
   saveMatch,
   saveSearchResult,
@@ -785,15 +784,15 @@ function MapCard({
   )
 }
 
-/* ---------- Nearby: one map — vets, shelters, pet shops, other lost pets, found / spotted animals of the same kind, AI matches ---------- */
+/* ---------- Nearby: one map — vets, shelters, pet shops, found / spotted animals of the same kind, AI matches.
+   No "other lost pets" layer: this is the owner's map, and other people's lost pets would only confuse them — that layer is for finders. ---------- */
 
 /** Filter colours = pin colours on the map (map-inner COLOURS). */
-type Tone = HelpKind | "lost" | "found" | "spotted" | "plain" | "ai"
+type Tone = HelpKind | "found" | "spotted" | "plain" | "ai"
 const TONE: Record<Tone, { on: string; dot: string }> = {
   vet: { on: "bg-green text-white", dot: "bg-green" },
   shelter: { on: "bg-teal text-white", dot: "bg-teal" },
   shop: { on: "bg-periwinkle text-navy", dot: "bg-periwinkle" },
-  lost: { on: "bg-pink text-navy", dot: "bg-pink" },
   found: { on: "bg-navy text-white", dot: "bg-navy" },
   spotted: { on: "bg-navy text-white", dot: "border-2 border-navy bg-white" },
   plain: { on: "bg-navy text-white", dot: "bg-periwinkle-2" },
@@ -922,11 +921,6 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     set.help === false
       ? []
       : nearbyHelp(origin).filter((p) => kinds.includes(p.kind))
-  const lost = set.lost
-    ? otherLost(s, d.id).filter(
-        (l) => speciesOk(l.species) && kmBetween(origin, l.ll) <= limitKm
-      )
-    : []
   const pins: Pin[] = [
     // where the pet was last seen stands out: a big pin with its photo and a label that stays
     ...(base
@@ -969,11 +963,6 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       label: p.name,
       active: openKey === PLACE + p.id,
     })),
-    ...lost.map((l) => ({
-      ll: l.ll,
-      kind: "lost" as const,
-      label: `Lost: ${l.title}`,
-    })),
     ...animals.map(({ c }) => ({
       ll: c.ll!,
       kind: c.kind === "found" ? ("found" as const) : ("spotted" as const),
@@ -991,7 +980,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   ]
   // the area fits the screen; with no area, everything shown on the map does
   const fit = set.everywhere
-    ? [origin, ...lost.map((l) => l.ll), ...animals.map(({ c }) => c.ll!)]
+    ? [origin, ...animals.map(({ c }) => c.ll!)]
     : [0, 90, 180, 270].map((deg) => atBearing(origin, set.radiusKm, deg))
   const circles = set.everywhere
     ? []
@@ -1249,12 +1238,6 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 `Spotted ${many}`,
                 () => change({ spotted: !set.spotted }),
                 "spotted"
-              )}
-              {toggle(
-                set.lost,
-                `Other lost ${many}`,
-                () => change({ lost: !set.lost }),
-                "lost"
               )}
               {/* highlights only: AI matches stay among the found and spotted, marked ✧ */}
               {toggle(
@@ -1548,19 +1531,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         <span className="font-bold text-magenta">✧</span> = AI found a potential
         match · <span className="font-bold text-teal">★</span> = saved. Tap a
         found or spotted animal to see it.{" "}
-        {animals.length || lost.length
-          ? [
-              animals.length &&
-                plural(
-                  animals.length,
-                  `found or spotted ${sp ?? "animal"}`,
-                  `found or spotted ${many}`
-                ),
-              lost.length && `${lost.length} lost`,
-            ]
-              .filter(Boolean)
-              .join(" and ") + ` ${area}.`
-          : `No lost, found or spotted ${many} ${area} yet.`}
+        {animals.length
+          ? `${plural(animals.length, `found or spotted ${sp ?? "animal"}`, `found or spotted ${many}`)} ${area}.`
+          : `No found or spotted ${many} ${area} yet.`}
       </p>
       {places.length > 0 && (
         <ul className="flex flex-col divide-y divide-line border-y border-line">
