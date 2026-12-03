@@ -70,7 +70,7 @@ const norm = (s: string) =>
     .toLowerCase()
 
 export const ROUTE_RE =
-  /\b(route|directions?|how (do|can|should) i get|get there|take me|navigate|lead me|guide me)\b|маршрут|добрат|проложи|построй|прострой/i
+  /\b(route|directions?|road|(the )?way (to|there)|path to|how (do|can|should|would) i (get|go|reach)|get (there|to)|take me|navigate|lead me|guide me|walk me)\b|маршрут|добрат|дорог|проложи|построй|прострой/i
 export const TO_LAST_SEEN =
   /last seen|went missing|where (he|she|it|they|\w+) (was|were|got) lost|пропал|потерял|где (его|её|ее) видели последн/i
 const CONTACT_RE = /\b(contact|connect|message|write to|reach|get in touch|call|phone|talk to|speak (to|with)|email|text)\b|связ|напиш|позвон/i
@@ -78,6 +78,19 @@ const WHO_RE = /\b(finder|owner|person|people|someone|whoever|who (found|saw|spo
 const SHOW_RE = /\b(show|list|give|find|see|where|which|any|are there|links?|open)\b/i
 const ANIMAL_RE =
   /\b(similar|look(s|ing)? like|like (mine|my|him|her)|match(es)?|potential|candidates?|lookalikes?|found|spotted|(the|that|this|an?|one|which|those|these|other)( \w+){0,3} (dogs?|cats?|animals?|pets?|ones?|rabbits?|birds?)|first|second|third|fourth|fifth|closest|nearest|it|him|her|them)\b/i
+/** Words that point back at the owner's own report ("a route to Max from the report"). */
+const LISTING_RE = /\b(report|listing|ad|advert|announcement|poster)\b|объявлен/i
+/** Not the owner's own pet but one of the lookalikes. */
+const LOOKALIKE_RE = /similar|look(s|ing)? like|match|found|spotted|first|second|third|closest|nearest|lookalike/i
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+/** The owner means their own pet (its name, "my dog"), not one of the lookalikes. */
+export function ownPet(t: string, pet: string) {
+  const named = !!pet.trim() && !/^your /i.test(pet) && new RegExp(`\\b${escapeRe(pet.trim())}('s)?\\b`, "i").test(t)
+  return (named || /\bmy (dog|cat|pet|puppy|kitten|bird|rabbit)\b/i.test(t)) && !LOOKALIKE_RE.test(t)
+}
+/** A place the owner can't mean as a place: their pet's name or their report. */
+export const notAPlace = (q: string, pet: string) =>
+  LISTING_RE.test(q) || (!!pet.trim() && q.toLowerCase().includes(pet.trim().toLowerCase())) || /^my (dog|cat|pet)/i.test(q)
 const HELP_RE = /\bvets?\b|veterinar|shelters?|clinic|pet ?shops?/i
 const ORDINALS: [RegExp, number][] = [
   [/\b(first|1st|number one|#?1)\b/i, 0],
@@ -130,7 +143,7 @@ export function whichAnimal(t: string, list: Lookalike[], focus: number | null):
 }
 
 /** The rules: what to do with one request, or null when it isn't about the lookalikes, routes or contacts. */
-export function readAsk(t: string, list: Lookalike[], focus: number | null): WsAsk | null {
+export function readAsk(t: string, list: Lookalike[], focus: number | null, pet = ""): WsAsk | null {
   const base: WsAsk = { action: "answer", animal: null, closest: false, place: null, lastSeen: false, mode: modeIn(t), tool: null, reply: null }
   const about = ANIMAL_RE.test(t)
   const animal = whichAnimal(t, list, focus)
@@ -139,8 +152,11 @@ export function readAsk(t: string, list: Lookalike[], focus: number | null): WsA
   if (CONTACT_RE.test(t) && (about || WHO_RE.test(t) || animal != null))
     return { ...base, action: "contact", animal, closest }
   if (ROUTE_RE.test(t)) {
-    if (!lastSeen && (about || animal != null)) return { ...base, action: "route", animal, closest }
-    const place = lastSeen ? "" : routePlace(t)
+    // "a route to Max", "to my dog", "from the report": where the pet went missing
+    if (lastSeen || ownPet(t, pet)) return { ...base, action: "route", lastSeen: true }
+    if (about || animal != null) return { ...base, action: "route", animal, closest }
+    const found = routePlace(t)
+    const place = notAPlace(found, pet) ? "" : found
     return { ...base, action: "route", place: place || null, lastSeen: lastSeen || !place }
   }
   if (about && !HELP_RE.test(t) && (SHOW_RE.test(t) || /similar|look(s|ing)? like|on the map/i.test(t)))
@@ -169,7 +185,7 @@ ${focus != null ? `The animal being talked about just now: number ${focus + 1}.`
 
 Actions:
 - "show": they want to see animals like their pet, similar ones or potential matches — as a list, links or on the map. Always "show" (never tool "map") when they mean these animals. animal = the number if they mean one, else null.
-- "route": directions or a route. animal = the number if it's to one of the animals above (closest = true for "the closest one"); place = a street, park or landmark they name; last_seen = true for where ${pet} went missing.
+- "route": directions, a route, the road or the way somewhere. animal = the number if it's to one of the animals above (closest = true for "the closest one"); place = a street, park or landmark they name; last_seen = true for where ${pet} went missing — also for "a route to ${pet}", "to my dog" or "from my report", since ${pet} is missing and the report says where.
 - "contact": get in touch with, message, call or connect with the finder, the person who saw it, the shelter or the vet that has one of the animals. animal = the number, or null for the best one.
 - "tool": only when they ask to open, make or do one of these things: tool = matches (the list of potential matches), saved (saved matches), map, share (a social media post), poster (a printed poster), help (vets, shelters, pet shops nearby), steps (what to do next), edit (change the report), recheck (check for matches again), publish (publish the report).
 - "answer": anything else, including questions and advice ("what should I do if…", "is it normal…"). reply = a short, kind, practical answer in English, 1 to 3 sentences, with real advice.

@@ -2369,7 +2369,7 @@ function AskClue(p: ToolProps) {
     }
     push({ from: "me", text: t })
     // the local model reads it when there is one; the rules correct it, or answer alone (Vercel)
-    const rule = readAsk(t, looks, focus)
+    const rule = readAsk(t, looks, focus, name)
     setThinking(true)
     const said = await viaModel(t, name, looks, focus)
     setThinking(false)
