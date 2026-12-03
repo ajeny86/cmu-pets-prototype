@@ -2764,7 +2764,8 @@ function Bubble({
     </button>
   )
   const bubble = (
-    <div className="relative max-w-[min(100%,520px)] rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
+    // Clue speaks: plain text, no frame — a white box looks like a field to type in
+    <div className="relative min-h-[52px] max-w-[min(100%,520px)] py-3 pr-14 pl-1 text-[15px] leading-[21px] text-navy">
       <p className="whitespace-pre-line">
         {!a ? (
           text

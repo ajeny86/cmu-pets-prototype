@@ -7,7 +7,7 @@ import { applyProfile, draftHasContent, field, freshDraft, type ProfilePet } fro
 import { markReportChosen } from "@/lib/drafts"
 import { SEARCH, openSearch } from "@/lib/lost-search"
 import { understandMessage } from "@/lib/report/understand"
-import { getState, uid, update, type BuddyState, type MyPet, type Profile } from "@/lib/store"
+import { getState, initialState, uid, update, type BuddyState, type MyPet, type Profile } from "@/lib/store"
 
 export type PetStatus =
   | { kind: "home" }
@@ -108,10 +108,23 @@ export const TEST_PET_PIP: ProfilePet = {
   home: "Saved in your profile · private",
 }
 
+/** The test account's starting set. With no server, each browser keeps its own data; so the first time 1@1.com is
+    used on a device (or a device already signed in to it has an older set) everything is reset to this one set:
+    Alex Demo with his picture, Max and Pip at home, no reports or drafts. Bump it to give every device a fresh start. */
+export const TEST_SET = "alex-v1"
+
+/** A device already signed in to the test account but on an older set (or none): brought to the same set. */
+export function syncTestAccount() {
+  const s = getState()
+  if (s.profile?.email === TEST_OWNER.email && s.seeded !== TEST_SET) signInTestAccount()
+}
+
 /** Signs in to the test account: Alex Demo has one dog and one lizard. Signing in again adds nothing twice, and a pet
     already on this device with the same name and animal (an earlier "Max") becomes the test pet — its reports move with it. */
 export function signInTestAccount() {
   update((s) => {
+    // the first time on a device (any browser, any address): exactly the same starting set as everywhere else
+    if (s.seeded !== TEST_SET) Object.assign(s, initialState(), { seeded: TEST_SET })
     s.profile = { ...TEST_OWNER }
     for (const pet of [TEST_PET, TEST_PET_PIP]) {
       const same = s.pets.filter((p) => p.photo === pet.photo || (p.name.trim().toLowerCase() === pet.name.toLowerCase() && p.species.toLowerCase() === pet.species.toLowerCase()))

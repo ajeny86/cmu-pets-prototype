@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { field, petLabel, type LostDraft } from "@/lib/ai/story"
 import { signOutDemo } from "@/lib/guide"
 import { SEARCH, openSearch } from "@/lib/lost-search"
-import { petStatus, startLost } from "@/lib/pet-status"
+import { petStatus, startLost, syncTestAccount } from "@/lib/pet-status"
 import { toast } from "@/lib/toast"
 import { BellIcon } from "@/components/buddy/icons"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
@@ -58,6 +58,10 @@ export function HeaderActions({ className }: { className?: string }) {
   const s = useBuddy()
   const ready = useHydrated()
   const path = usePathname()
+  // signed in to the test account here before: the same starting set as on every other device
+  useEffect(() => {
+    if (ready) syncTestAccount()
+  }, [ready])
   if (ready && s.profile)
     return (
       <div className={cn("flex items-center gap-3", className)}>
