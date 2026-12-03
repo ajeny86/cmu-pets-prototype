@@ -1,20 +1,31 @@
 import type { Metadata } from "next"
 import { connection } from "next/server"
 
-import { listReports } from "@/lib/lost-pets/query"
+import { filterReports, listReports } from "@/lib/lost-pets/query"
 import type { Status } from "@/lib/lost-pets/db"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { ReportCard, ReportFilters } from "@/components/buddy/pet-reports"
 import { Screen } from "@/components/buddy/screen"
 
-export const metadata: Metadata = { title: "Lost & found reports" }
+export const metadata: Metadata = {
+  title: "Lost & found reports",
+  description: "Published lost & found pet reports in Lisbon: found, sighted (spotted), lost and reunited animals, each with a page and a photo.",
+  alternates: { canonical: "/lost-found/reports" },
+}
 
 /* The lost & found reports database. The same data the AI connector (/api/mcp) searches. */
 export default async function ReportsPage({ searchParams }: PageProps<"/lost-found/reports">) {
   await connection() // dates are relative to today
   const sp = await searchParams
   const status = (["found", "sighted", "lost", "reunited"] as const).find((s) => s === sp.status) ?? null
-  const reports = listReports(status as Status | null)
+  // the same fields as the public API (?species=cat&colour=white&area=Arroios&since=7d) narrow the list for links from
+  // AI assistants; the page's own filters stay as they are
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : null)
+  const fields = ["species", "breed", "colour", "size", "area", "city", "since", "until", "q"] as const
+  const narrowed = fields.some((k) => one(k))
+  const reports = narrowed
+    ? filterReports({ status: one("status"), ...Object.fromEntries(fields.map((k) => [k, one(k)])) }).results
+    : listReports(status as Status | null)
   return (
     <Screen width="wide">
       <div className="flex flex-col gap-4 pt-2">

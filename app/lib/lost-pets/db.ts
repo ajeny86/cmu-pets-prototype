@@ -75,9 +75,25 @@ export const AREAS = {
 
 export type AreaKey = keyof typeof AREAS
 
+/** Demo only: where each found animal of the imported Lisbon set is now — the set doesn't say, and it's generated, so it
+    isn't edited by hand. It tells an owner whom to contact (through buddy): a shelter, a vet clinic or the finder. */
+const DEMO_NOW: Record<string, string> = {
+  "lx-01": "At a shelter",
+  "lx-03": "With the finder",
+  "lx-05": "At a vet clinic",
+  "lx-06": "With the finder",
+  "lx-08": "At a shelter",
+  "lx-09": "With the finder",
+  "lx-11": "At a vet clinic",
+  "lx-13": "With the finder",
+  "lx-14": "At a shelter",
+  "lx-16": "With the finder",
+  "lx-17": "Taken home by the finder",
+}
+
 /** The reports: the imported Lisbon test set (lib/lost-pets/demo-lisbon.ts). Real reports go here too.
     The older demo set is in git history (commit 1e03ec0) if it's ever needed again. */
-export const REPORTS: PetReport[] = [...DEMO_LISBON]
+export const REPORTS: PetReport[] = [...DEMO_LISBON].map((r) => ({ ...r, now: r.now ?? (r.status === "found" ? (DEMO_NOW[r.id] ?? null) : null) }))
 
 /** "Rossio, Baixa" — or just the area when a report only gives the area (no landmark, no exact spot). */
 export const whereText = (r: Pick<PetReport, "place" | "area">) => (r.place ? `${r.place}, ${AREAS[r.area].name}` : `${AREAS[r.area].name} (area only)`)

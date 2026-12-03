@@ -7,6 +7,13 @@ export function siteOrigin(request: Request) {
   return `${proto}://${host}`
 }
 
+/** The site's public address when there is no request (robots.txt, sitemap.xml, page metadata):
+    SITE_URL, else Vercel's production address, else the local dev server. */
+export function publicOrigin() {
+  const u = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")
+  return u.replace(/\/+$/, "")
+}
+
 /** Lets AI tools and browsers on other sites read the API (it's public demo data, read-only). */
 export const CORS = {
   "Access-Control-Allow-Origin": "*",

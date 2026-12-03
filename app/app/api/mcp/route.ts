@@ -13,7 +13,7 @@ import { REPORTS } from "@/lib/lost-pets/db"
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 const SERVER = { name: "buddy-lost-pets", title: "buddy · Lost & Found pets", version: "1.0.0" }
 const INSTRUCTIONS =
-  "buddy is a lost & found pets app (demo data, Lisbon and Porto). When someone says they lost a pet, ask for species, colour, size, the area and when it went missing if they haven't said, then call find_matches and tell them how many comparable animals there are, the best ones first, with the reasons and links. Use search/fetch for other questions about reports. Contact always goes through the buddy app; never invent phone numbers or addresses."
+  "buddy is a lost & found pets app (demo data, Lisbon). When someone says they lost a pet, ask for species, colour, size, the area and when it went missing if they haven't said, then call find_matches and tell them how many comparable animals there are, the best ones first, with the reasons and links. Use search/fetch for other questions about reports. Contact always goes through the buddy app; never invent phone numbers or addresses."
 
 type Json = Record<string, unknown>
 type RpcRequest = { jsonrpc: "2.0"; id?: string | number | null; method: string; params?: Json }
@@ -30,7 +30,7 @@ const TOOLS = [
         species: { type: "string", description: "dog, cat, bird, rabbit or other" },
         colour: { type: "string", description: "Main colour, e.g. brown, black, white, cream, grey, ginger" },
         size: { type: "string", enum: ["small", "medium", "large"] },
-        area: { type: "string", description: "Neighbourhood or landmark where it went missing, e.g. Estrela, Campo de Ourique, Alfama, Belém, Arroios (Lisbon) or Ribeira, Boavista (Porto)" },
+        area: { type: "string", description: "Neighbourhood or landmark where it went missing, e.g. Estrela, Campo de Ourique, Alfama, Belém, Arroios (Lisbon)" },
         lost: { type: "string", description: "When it went missing: today, yesterday, '3 days ago' or a date (YYYY-MM-DD)" },
         breed: { type: "string" },
         description: { type: "string", description: "Anything else: marks, collar, character" },
@@ -48,7 +48,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "e.g. 'small brown dog Estrela', 'ginger cat', 'F-2101'" },
+        query: { type: "string", description: "e.g. 'small brown dog Estrela', 'ginger cat', 'lx-01'" },
         status: { type: "string", enum: ["found", "sighted", "lost", "reunited"], description: "Only this kind of report" },
       },
       required: ["query"],
@@ -62,7 +62,7 @@ const TOOLS = [
     description: "The full text of one buddy report by id (from search or find_matches), with its link.",
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string", description: "Report id, e.g. F-2101" } },
+      properties: { id: { type: "string", description: "Report id, e.g. lx-01" } },
       required: ["id"],
       additionalProperties: false,
     },
@@ -93,8 +93,14 @@ function callTool(name: string, args: Json, origin: string) {
   }
   if (name === "fetch") {
     const r = getReport(String(args.id ?? ""))
-    if (!r) return text(`No report with id ${String(args.id)}. Ids look like F-2101, S-3101, L-4101.`, undefined, true)
-    const doc = { id: r.id, title: reportTitle(r), text: reportText(r), url: `${origin}/lost-found/reports/${r.id}`, metadata: reportJson(r, origin) }
+    if (!r) return text(`No report with id ${String(args.id)}. Ids look like lx-01.`, undefined, true)
+    const doc = {
+      id: r.id,
+      title: reportTitle(r),
+      text: reportText(r) + (r.photo ? `\nPhoto: ${origin}${r.photo}` : ""),
+      url: `${origin}/lost-found/reports/${r.id}`,
+      metadata: reportJson(r, origin),
+    }
     return text(JSON.stringify(doc), doc)
   }
   return null

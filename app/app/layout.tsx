@@ -5,6 +5,7 @@ import "./globals.css"
 import { IconDefs } from "@/components/buddy/icons"
 import { Toaster } from "@/components/buddy/kit"
 import { ThemeProvider } from "@/components/theme-provider"
+import { publicOrigin } from "@/lib/lost-pets/origin"
 import { cn } from "@/lib/utils"
 
 const googleSansFlex = Google_Sans_Flex({
@@ -21,6 +22,8 @@ const fontMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
+  // absolute links for page previews (a report's photo)
+  metadataBase: new URL(publicOrigin()),
   title: { default: "buddy", template: "%s · buddy" },
   description: "Everything for you and your pet, in one place.",
 }

@@ -142,6 +142,8 @@ export function reportJson(r: PetReport, origin: string) {
     now: r.now,
     description: r.description,
     url: origin + reportPath(r),
+    /** The reporter's photo, public — for comparing with a lost pet's photo. */
+    photo_url: r.photo ? origin + r.photo : null,
   }
 }
 
@@ -249,6 +251,70 @@ export function searchReports(query: string, opts: { status?: string | null; lim
     .filter((x): x is { r: PetReport; s: number } => !!x)
     .sort((a, b) => b.s - a.s || a.r.daysAgo - b.r.daysAgo)
   return scored.slice(0, opts.limit ?? 10).map((x) => x.r)
+}
+
+/* ---------- filtering reports by fields (the public read-only API and the reports page) ---------- */
+
+export type ReportFilter = {
+  /** Free text, as in searchReports. */
+  q?: string | null
+  /** One or more, comma-separated: found, sighted (also "spotted"), lost, reunited. */
+  status?: string | null
+  species?: string | null
+  breed?: string | null
+  colour?: string | null
+  size?: string | null
+  /** A neighbourhood or a landmark in it. */
+  area?: string | null
+  city?: string | null
+  /** From: "7" / "7d" (days ago), "yesterday", "2026-11-28". */
+  since?: string | null
+  /** Up to: the same forms. */
+  until?: string | null
+}
+
+const STATUSES = ["found", "sighted", "lost", "reunited"] as const
+const toStatuses = (v?: string | null) =>
+  (v ?? "")
+    .split(/[\s,]+/)
+    .map((x) => (/^spott?ed$|^seen$/i.test(x) ? "sighted" : x.toLowerCase()))
+    .filter((x): x is Status => (STATUSES as readonly string[]).includes(x))
+const daysFrom = (v?: string | null) => (v && /^\d+d?$/i.test(v.trim()) ? Number(v.trim().replace(/d$/i, "")) : toDaysAgo(v))
+
+/** Reports matching every given field, newest first; with q, best text matches first. Unknown values are ignored
+    and returned in `ignored`, so a caller can tell the filter wasn't applied. */
+export function filterReports(f: ReportFilter) {
+  const ignored: string[] = []
+  const pick = <T>(name: string, raw: string | null | undefined, parse: (v: string) => T | null) => {
+    if (!raw?.trim()) return null
+    const v = parse(raw)
+    if (v == null) ignored.push(name)
+    return v
+  }
+  const statuses = toStatuses(f.status)
+  if (f.status?.trim() && !statuses.length) ignored.push("status")
+  const species = pick("species", f.species, toSpecies)
+  const colour = pick("colour", f.colour, toColour)
+  const size = pick("size", f.size, toSize)
+  const area = pick("area", f.area, toArea)
+  const since = pick("since", f.since, daysFrom)
+  const until = pick("until", f.until, daysFrom)
+  const city = f.city?.trim() ? fold(f.city) : null
+  const breed = f.breed?.trim() ? fold(f.breed) : null
+  const base = f.q?.trim() ? searchReports(f.q, { limit: REPORTS.length }) : listReports()
+  const results = base.filter(
+    (r) =>
+      (!statuses.length || statuses.includes(r.status)) &&
+      (!species || r.species === species) &&
+      (!colour || r.colour === colour) &&
+      (!size || r.size === size) &&
+      (!area || r.area === area) &&
+      (!city || fold(AREAS[r.area].city) === city) &&
+      (!breed || fold(`${r.breed ?? ""} ${r.description}`).includes(breed)) &&
+      (since == null || r.daysAgo <= since) &&
+      (until == null || r.daysAgo >= until)
+  )
+  return { results, ignored }
 }
 
 /** For the report pages: newest first, optionally one status. */

@@ -47,22 +47,6 @@ export type Candidate = {
 const titleOf = (c: Pick<Candidate, "size" | "colourText" | "colour" | "breed" | "species">) =>
   cap([c.size, (c.colourText || c.colour || "").toLowerCase(), c.breed || c.species || "animal"].filter(Boolean).join(" "))
 
-/** Demo only: where each found animal of the imported Lisbon set is now. The set itself doesn't say (and is generated,
-    so it isn't edited by hand) — it tells an owner whom to contact: a shelter, a vet clinic or the finder. */
-const DEMO_NOW: Record<string, string> = {
-  "lx-01": "At a shelter",
-  "lx-03": "With the finder",
-  "lx-05": "At a vet clinic",
-  "lx-06": "With the finder",
-  "lx-08": "At a shelter",
-  "lx-09": "With the finder",
-  "lx-11": "At a vet clinic",
-  "lx-13": "With the finder",
-  "lx-14": "At a shelter",
-  "lx-16": "With the finder",
-  "lx-17": "Taken home by the finder",
-}
-
 function fromDb(r: PetReport): Candidate {
   return {
     key: `db:${r.id}`,
@@ -81,7 +65,7 @@ function fromDb(r: PetReport): Candidate {
     ll: AREAS[r.area].ll as LatLng,
     at: reportDate(r).getTime(),
     description: r.description,
-    now: r.now ?? (r.status === "found" ? (DEMO_NOW[r.id] ?? null) : null),
+    now: r.now,
     reunited: r.status === "reunited",
   }
 }

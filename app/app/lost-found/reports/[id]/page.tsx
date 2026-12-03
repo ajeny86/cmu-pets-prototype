@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { connection } from "next/server"
 
 import { AREAS, whereText } from "@/lib/lost-pets/db"
-import { STATUS_LABEL, getReport, reportDate, reportTitle, whenText } from "@/lib/lost-pets/query"
+import { STATUS_LABEL, getReport, reportDate, reportPath, reportTitle, whenText } from "@/lib/lost-pets/query"
 import { BackLink } from "@/components/buddy/page-title"
 import { StatusBadge } from "@/components/buddy/pet-reports"
 import { Screen } from "@/components/buddy/screen"
@@ -13,7 +13,15 @@ import { buttonVariants } from "@/components/ui/button"
 export async function generateMetadata({ params }: PageProps<"/lost-found/reports/[id]">): Promise<Metadata> {
   const { id } = await params
   const r = getReport(id)
-  return { title: r ? reportTitle(r) : "Report" }
+  if (!r) return { title: "Report" }
+  // what a link preview and an AI assistant read first: the animal, where and when, and the photo
+  const description = `${STATUS_LABEL[r.status]} ${whenText(r)} in ${whereText(r)}, ${AREAS[r.area].city}. ${r.description}`
+  return {
+    title: reportTitle(r),
+    description,
+    alternates: { canonical: reportPath(r) },
+    openGraph: { title: reportTitle(r), description, type: "article", ...(r.photo ? { images: [{ url: r.photo, alt: reportTitle(r) }] } : {}) },
+  }
 }
 
 /* One lost & found report — where AI answers link to. */
@@ -41,7 +49,7 @@ export default async function ReportPage({ params }: PageProps<"/lost-found/repo
         <BackLink href="/lost-found/reports">All reports</BackLink>
         {r.photo && (
           // eslint-disable-next-line @next/next/no-img-element -- static photo from public/
-          <img src={r.photo} alt={`Photo from the ${r.status} report`} className="max-h-[360px] w-full rounded-card object-contain md:w-auto md:self-start" />
+          <img src={r.photo} alt={`Photo from the ${r.status} report: ${reportTitle(r).replace(/^\w+: /, "")}`} className="max-h-[360px] w-full rounded-card object-contain md:w-auto md:self-start" />
         )}
         <div className="flex flex-col gap-2">
           <span className="flex items-center gap-2">

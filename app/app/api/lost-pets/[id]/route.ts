@@ -1,4 +1,4 @@
-/* GET /api/lost-pets/F-2101 → one report in full. */
+/* GET /api/lost-pets/lx-01 → one report in full. */
 
 import { CORS, siteOrigin } from "@/lib/lost-pets/origin"
 import { getReport, reportJson, reportText } from "@/lib/lost-pets/query"
