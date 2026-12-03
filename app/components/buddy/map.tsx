@@ -38,10 +38,14 @@ export type MapProps = {
   /** Change it to fly back to `center` / `fit` even when they didn't change. */
   recenter?: number
   path?: LatLng[]
+  /** A route to draw (lib/routing): navy, its walking parts dotted. */
+  route?: { path: LatLng[]; walk: boolean }[]
   /** Tap on the map → coordinates (mark a point). */
   onPick?: (ll: LatLng) => void
   /** Zoom so these points all fit. */
   fit?: LatLng[]
+  /** Room kept free at the bottom when fitting (a panel over the map), in px. */
+  fitBottom?: number
   /** The map was dragged or zoomed → its new centre (a fixed pin in the middle, like a taxi app). */
   onMoveEnd?: (center: LatLng, zoom: number) => void
   /** Mouse-wheel zoom: on for a full-screen map; off for maps inside a page, so scrolling the page isn't caught. */
