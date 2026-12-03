@@ -1,7 +1,6 @@
 import { AskPill, ClueGreeting } from "@/components/buddy/ai"
 import { BagTopicIcon, CareTopicIcon, HeartTopicIcon, SearchTopicIcon } from "@/components/buddy/icons"
 import { RecentActivity } from "@/components/buddy/recent-activity"
-import { UnfinishedReports } from "@/components/buddy/unfinished-reports"
 import { Screen } from "@/components/buddy/screen"
 import { TopicTile } from "@/components/buddy/topic-tile"
 
@@ -38,7 +37,6 @@ export default function HomePage() {
           </div>
         </div>
       </div>
-      <UnfinishedReports />
       <RecentActivity />
     </Screen>
   )
