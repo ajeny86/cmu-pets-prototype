@@ -179,6 +179,8 @@ export type LostDraft = ReportState & {
   id?: string
   /** Published: on the search map and in `reports`; no longer an unfinished search. */
   submitted?: boolean
+  /** Reports the owner said are another pet ("No, it's another pet"): Clue doesn't ask about them again. */
+  notSame?: string[]
   /** AI Matching: the potential matches and what the owner did with each. Kept with the report until it's closed. */
   search?: LostSearch
 }

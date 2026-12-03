@@ -44,15 +44,25 @@ import {
 } from "@/lib/report/clue"
 import {
   clearOpenDraft,
+  continueInstead,
+  dropOpenCopy,
+  notTheSame,
+  onePerPet,
   openDraft,
   clearResume,
   reportChosen,
   resumeAsked,
+  similarDraft,
+  similarReport,
   takeReportChosen,
-  unfinished,
 } from "@/lib/drafts"
 import { REPORT_PATH, signInPath } from "@/lib/guide"
-import { SEARCH, publishSearch, searchHome } from "@/lib/lost-search"
+import {
+  SEARCH,
+  openSearch,
+  publishSearch,
+  searchHome,
+} from "@/lib/lost-search"
 import { CompleteDialog } from "@/components/buddy/lost-search"
 import {
   getState,
@@ -188,7 +198,7 @@ function ReportEntry() {
   const [offer, setOffer] = useState(() =>
     reportChosen() || sessionStorage.getItem(ON_REPORT)
       ? []
-      : unfinished(getState().drafts).slice(0, 4)
+      : onePerPet(getState().drafts).slice(0, 4)
   )
   const [chosen, setChosen] = useState(false)
   // opened with Continue: Clue picks the report up again (what's left, the next question)
@@ -435,14 +445,73 @@ function ReportFlow({
             onEdit={() => setCardOpen(true)}
             onSpot={() => setSpot(true)}
           />
+          {/* asked where the conversation is, right above where you type */}
+          <SameReport d={d} />
           <InputBar
             onSend={(text) => act((x) => userSays(x, ctxNow(), text))}
           />
         </>
       ) : (
-        <ManualForm d={d} onClue={toClue} />
+        <>
+          <SameReport d={d} />
+          <ManualForm d={d} onClue={toClue} />
+        </>
       )}
       {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
+    </div>
+  )
+}
+
+/** "This looks like the report you already started for Max — continue that one?" Asked as soon as the report being
+    filled in is clearly the same pet as another one (its name and animal, or the animal and two more details), so
+    the same pet doesn't end up with several reports. */
+function SameReport({ d }: { d: LostDraft }) {
+  const router = useRouter()
+  const report = d.submitted ? null : similarReport(d)
+  const draft = d.submitted || report ? null : similarDraft(d)
+  const otherId = (report?.draft ?? draft)?.id
+  // brought into view when it comes up, so it isn't missed
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (otherId)
+      ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [otherId])
+  if (!report && !draft) return null
+  const other = report?.draft ?? draft!
+  const name = other.pet || field(other, "name").v || "this pet"
+  const text = report
+    ? `${name} already has a published report. Is this the same pet? I’ll open ${name}’s search instead of making a second report.`
+    : `This looks like the report you already started for ${name} (${draftUpdated(other.updatedAt).toLowerCase()}). Is it the same pet? I’ll continue that one and add what you’ve just told me.`
+  return (
+    <div ref={ref} className="flex items-end gap-2" role="status">
+      <Clue state="thinking" width={56} alt="Clue" className="shrink-0" />
+      <div className="mb-1 flex max-w-[460px] flex-col gap-2.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[14.5px] leading-[20px] text-navy shadow-soft">
+        <p>{text}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            onClick={() => {
+              if (report) {
+                dropOpenCopy()
+                openSearch(report.id)
+                router.push(SEARCH.workspace)
+              } else {
+                continueInstead(draft!.id!)
+                act((x) => welcomeBack(x, ctxNow()))
+              }
+            }}
+          >
+            {report ? `Open ${name}’s search` : "Yes, continue that report"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => notTheSame(other.id!)}
+          >
+            No, it’s another pet
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }

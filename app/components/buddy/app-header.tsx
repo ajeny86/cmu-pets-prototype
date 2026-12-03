@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { petLabel, type LostDraft } from "@/lib/ai/story"
+import { field, petLabel, type LostDraft } from "@/lib/ai/story"
 import { signOutDemo } from "@/lib/guide"
 import { SEARCH, openSearch } from "@/lib/lost-search"
 import { petStatus, startLost } from "@/lib/pet-status"
@@ -190,7 +190,19 @@ export function notifications(s: BuddyState): Note[] {
   for (const r of s.reports) if (r.draft.search) searches.set(r.id, r.draft)
   for (const d of s.drafts) if (d.id && d.search && !searches.has(d.id)) searches.set(d.id, d)
   if (s.draft.id && s.draft.search) searches.set(s.draft.id, s.draft)
+  // one pet, one note: copies of the same pet's report count once — the published one, else the open one, else
+  // the newest (two dogs found means 2, however many copies were started)
+  const pets = new Map<string, [string, LostDraft]>()
+  const rank = (id: string, d: LostDraft) => (d.submitted ? 3e13 : 0) + (id === s.draft.id ? 2e13 : 0) + (d.updatedAt ?? 0)
   for (const [id, d] of searches) {
+    const name = (d.pet || field(d, "name").v).trim().toLowerCase()
+    const sp = (field(d, "species").v || d.species || "").trim().toLowerCase()
+    const who = d.fromPet || (name && sp ? `${name}|${sp}` : id)
+    const had = pets.get(who)
+    if (!had || rank(id, d) > rank(...had)) pets.set(who, [id, d])
+  }
+  const told = new Set<string>()
+  for (const [who, [id, d]] of pets) {
     const fresh = (d.search?.matches ?? []).filter((m) => m.status === "new" && !m.viewed)
     if (!fresh.length) continue
     const n = petLabel(d)
@@ -203,9 +215,11 @@ export function notifications(s: BuddyState): Note[] {
       text: fresh[0].card.title + (fresh[0].card.place ? ` · ${fresh[0].card.place}` : ""),
       go: () => (openSearch(id), SEARCH.workspace),
     })
+    told.add(who)
   }
   for (const p of s.pets) {
-    if (petStatus(s, p).kind !== "draft") continue
+    // a pet with new matches already has its note (its search says the report isn't published)
+    if (petStatus(s, p).kind !== "draft" || told.has(p.id)) continue
     notes.push({
       key: `d-${p.id}`,
       tone: "lost",

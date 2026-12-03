@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react"
 
 import { CITY_LL, type LatLng } from "@/lib/ai/engine"
 import { cap, counts, field, petLabel, reportProgress, setField, type FieldKey, type LostDraft } from "@/lib/ai/story"
-import { DEFAULT_CENTER, fmtKm, kmBetween, nearestPlaces } from "@/lib/demo-data"
+import { DEFAULT_CENTER, fmtKm, kmBetween } from "@/lib/demo-data"
+import { useNearbyHelp } from "@/lib/use-nearby-help"
 import { sightings } from "@/lib/match"
 import { SEARCH, publishSearch } from "@/lib/lost-search"
 import { signInPath } from "@/lib/guide"
@@ -319,7 +320,9 @@ export function SeenMap() {
     }
   }, [key])
   const last = data.pts[2]
-  const vets = nearestPlaces(last, 3)
+  const vets = useNearbyHelp(last)
+    .filter((p) => p.kind !== "shop")
+    .slice(0, 3)
   // a route from where you are to the last sighting, drawn on this map (not in another app)
   const [you, setYou] = useState<LatLng | null>(null)
   const trips = useTrip({ onLocated: setYou })

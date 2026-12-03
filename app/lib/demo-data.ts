@@ -117,15 +117,61 @@ export const kmBetween = (a: LatLng, b: LatLng) => {
 }
 export const fmtKm = (km: number) => (km < 1 ? `${Math.round(km * 100) * 10} m` : `${km.toFixed(1)} km`)
 
-/** Vets and shelters near a point (the lost / found flows). */
-export function nearestPlaces(from: LatLng, n = 5) {
-  return nearbyHelp(from)
-    .filter((p) => p.kind !== "shop")
-    .slice(0, n)
-}
-
-/** Vets, shelters and pet shops near a point, nearest first (the search workspace's Nearby help). */
+/** Vets, shelters and pet shops near a point, nearest first (the search workspace's Nearby help). Placed by distance and
+    direction only, so near a coast some fall in the water: the map uses useNearbyHelp, which moves them onto land. */
 export function nearbyHelp(from: LatLng) {
   return PLACES_AROUND.map(({ km, bearing, ...p }) => ({ ...p, ll: around(from, km, bearing), km }))
     .sort((a, b) => a.km - b.km)
+}
+
+export type HelpPlace = ReturnType<typeof nearbyHelp>[number]
+
+const TURNS = [0, 50, -50, 100, -100, 150, -150, 180]
+
+/** Where each made-up place can go on land: for every place, the same distance turned by TURNS, all checked in one
+    request to OSRM (the OpenStreetMap community server, on foot). A spot counts when it's right by a street or path
+    (in the sea or a river it's hundreds of metres from any) and you can walk there from the report's spot without a
+    long way round (across a river, the walk is hours). Null when the service can't be reached. */
+async function spotsOnLand(from: LatLng): Promise<(LatLng | null)[] | null> {
+  const tries = PLACES_AROUND.flatMap(({ km, bearing }) => TURNS.map((t) => ({ ll: around(from, km, bearing + t), km })))
+  const coords = [from, ...tries.map((x) => x.ll)].map(([lat, lng]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).join(";")
+  const r = await fetch(`https://routing.openstreetmap.de/routed-foot/table/v1/driving/${coords}?sources=0`)
+  if (!r.ok) return null
+  const j = await r.json()
+  const ways = (j?.destinations ?? []) as { location: [number, number]; distance: number }[]
+  const secs = (j?.durations?.[0] ?? []) as (number | null)[]
+  if (j?.code !== "Ok" || ways.length !== tries.length + 1) return null
+  const walkable = (k: number) => {
+    const t = secs[k + 1]
+    // a walk of at most twice the straight line at 5 km/h, plus a few minutes
+    return t != null && t <= (tries[k].km * 24 + 5) * 60
+  }
+  return PLACES_AROUND.map((_, i) => {
+    const mine = TURNS.map((_, n) => i * TURNS.length + n)
+    const ok = mine.filter((k) => walkable(k) && ways[k + 1].distance < 250)
+    const best = ok.find((k) => ways[k + 1].distance < 40) ?? ok.sort((a, b) => ways[a + 1].distance - ways[b + 1].distance)[0]
+    if (best == null) return null
+    const w = ways[best + 1]
+    return [w.location[1], w.location[0]] as LatLng
+  })
+}
+
+/** nearbyHelp moved onto land — asked once per spot, then kept on this device. */
+export async function nearbyHelpOnLand(from: LatLng): Promise<HelpPlace[]> {
+  const key = `buddy:places:${from[0].toFixed(4)},${from[1].toFixed(4)}`
+  try {
+    const kept = localStorage.getItem(key)
+    if (kept) return JSON.parse(kept)
+  } catch {}
+  const spots = await spotsOnLand(from).catch(() => null)
+  const out = PLACES_AROUND.map(({ km, bearing, ...p }, i) => {
+    const ll = spots?.[i] ?? around(from, km, bearing)
+    return { ...p, ll, km: kmBetween(from, ll) }
+  }).sort((a, b) => a.km - b.km)
+  // kept only when the service answered, so a failed try is asked again next time
+  if (spots)
+    try {
+      localStorage.setItem(key, JSON.stringify(out))
+    } catch {}
+  return out
 }
