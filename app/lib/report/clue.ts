@@ -219,15 +219,15 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
     case "species":
       return say("What kind of animal is it?", "chips", { k: "species" })
     case "location":
-      return say(`Where did ${n} go missing? Roughly is fine.`, "location", {
+      return say(`Where did ${n} go missing? Mark it on the map, or tell me — type or say a street, a park or a landmark. Roughly is fine.`, "location", {
         mode: "ask",
       })
     case "precision": {
       const lost = field(d, "lost").v
       // the city came from the pet's profile (home), not from the owner: just ask where
       if (d.fromPet && !lost && !d.lostPin)
-        return say(`Where did ${n} go missing? An address, a landmark or a pin on the map — roughly is fine.`, "location", {
-          mode: "precision",
+        return say(`Where did ${n} go missing? Mark it on the map, or tell me — type or say a street, a park or a landmark. Roughly is fine.`, "location", {
+          mode: "ask",
           place: field(d, "city").v,
         })
       const place = [lost, field(d, "city").v]
@@ -235,13 +235,14 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
         .join(", ")
       // a whole town, park or neighbourhood (or just the city) is too wide to search from
       const big = lost ? wholeArea(lost)?.name : field(d, "city").v
-      return say(
-        big
-          ? `I’ve noted ${big}. It’s a big area — can you give a more exact address or a landmark, or drop a pin on the map?`
-          : `I’ve noted ${place}. Want to mark the exact spot? Approximate is fine.`,
-        "location",
-        { mode: "precision", place }
-      )
+      // a park or a whole neighbourhood: offer its map to mark the spot, or keep the area as it is
+      return big
+        ? say(
+            `${big} is a big area. Want me to open a map of ${big}, so you can mark the spot more exactly? Or we can keep it as it is.`,
+            "location",
+            { mode: "area", place: big }
+          )
+        : say(`I’ve noted ${place}. Want to mark the exact spot? Approximate is fine.`, "location", { mode: "precision", place })
     }
     case "time":
       return say(`When did ${n} go missing? Roughly is fine.`, "date")
@@ -290,7 +291,7 @@ function proceed(d: LostDraft, ctx: Ctx, again = false) {
 
 /* ---------- the first messages ---------- */
 
-export const CONVO_V = 2
+export const CONVO_V = 3
 
 export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   const d = structuredClone(draft)
@@ -304,9 +305,11 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
   if (ctx.signedIn && d.fromPet) {
     const n = petName(d)
     push(d, say(`I’m sorry ${n} is missing. I’ve filled in the report from ${n}’s profile — I only need a few more details.`, undefined, { hero: true }))
+    // what Clue can do, then the first question as its own message, with its own buttons
+    push(d, say("", undefined, { benefits: true }))
     const stage = stageOf(d)
     const q = question(d, stage, ctx)
-    q.data = { ...q.data, stage, benefits: true }
+    q.data = { ...q.data, stage }
     push(d, q)
     return touch(d)
   }
@@ -459,9 +462,14 @@ export function userSays(
     r.saved.push("lost")
     r.conflict = null
   }
+  // a whole park or neighbourhood said for the first time: ask about its map before moving on;
+  // said again after that question, it's kept as it is
+  const askedArea = [...(d.convo ?? [])].reverse().find((m) => m.from === "clue")?.data?.mode === "area"
+  const bigNow = !next.lostPin && !!wholeArea(field(next, "lost").v)
   if (
     stage === "precision" &&
-    r.saved.some((k) => k === "lost" || k === "city")
+    r.saved.some((k) => k === "lost" || k === "city") &&
+    (!bigNow || askedArea)
   )
     addStep(next, "precision")
 
