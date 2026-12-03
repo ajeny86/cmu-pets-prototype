@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react"
 
 import type { LatLng } from "@/lib/ai/engine"
-import { DEMO_PROFILE_PET, draftHasContent, freshDraft, newDraftId, type LostDraft, type ProfilePet } from "@/lib/ai/story"
+import { DEMO_PROFILE_PET, draftHasContent, field, freshDraft, newDraftId, type LostDraft, type ProfilePet } from "@/lib/ai/story"
 
 /** `photo`: the owner's picture, when they have one (otherwise their initials are shown). */
 export type Profile = { name: string; email: string; phone: string; city: string; photo?: string }
@@ -137,6 +137,7 @@ function load(): BuddyState {
   try {
     const raw = localStorage.getItem(KEY)
     state = raw ? { ...initialState(), ...(JSON.parse(raw) as BuddyState) } : initialState()
+    if (onePerPet(state)) save()
   } catch {
     state = initialState()
   }
@@ -201,6 +202,7 @@ export function update(fn: (s: BuddyState) => void) {
   const foundBefore = JSON.stringify(next.found)
   fn(next)
   syncDraft(next)
+  onePerPet(next)
   if (!next.found.id) next.found.id = newDraftId()
   if (JSON.stringify(next.found) !== foundBefore && !next.found.submitted) next.found.updatedAt = Date.now()
   state = next
@@ -208,9 +210,105 @@ export function update(fn: (s: BuddyState) => void) {
   listeners.forEach((l) => l())
 }
 
-/** Publishes the open draft: one report per draft_id — publishing again updates it instead of adding a copy. */
+/* ---------- one report per pet ---------- */
+
+const norm = (v: string | null | undefined) => (v ?? "").trim().toLowerCase()
+/** "max|dog": the same name and the same animal; empty while either isn't known. */
+const petKey = (d: LostDraft) => {
+  const n = norm(d.pet || field(d, "name")?.v)
+  const sp = norm(field(d, "species")?.v || d.species)
+  return n && sp ? `${n}|${sp}` : ""
+}
+/** Two reports of the same pet: started from the same saved pet, or the same name and animal — unless the owner
+    said it's another pet ("No, it's another pet"). */
+export function samePet(a: LostDraft, b: LostDraft) {
+  if (a.id && b.id && (a.notSame?.includes(b.id) || b.notSame?.includes(a.id)))
+    return false
+  if (a.fromPet && b.fromPet) return a.fromPet === b.fromPet
+  return !!petKey(a) && petKey(a) === petKey(b)
+}
+
+/** The matches `from` has that `into` hasn't: nothing found for the pet is lost when copies are folded. */
+function addMatches(into: LostDraft, from: LostDraft) {
+  const more = from.search?.matches ?? []
+  if (!more.length) return
+  into.search ??= { ...from.search!, matches: [] }
+  const have = new Set(into.search.matches.map((m) => m.key))
+  into.search.matches.push(
+    ...structuredClone(more.filter((m) => !have.has(m.key)))
+  )
+}
+
+/** One published report per pet, everywhere on the site. Copies (left by an older version, or a report started and
+    published twice) are folded into one: the report the owner has open, else the one with the most found, else the
+    oldest. A report in the published list that was never published goes back to the drafts — or goes, when the pet
+    already has a published one. Unfinished drafts of a published pet go too (not the one being edited now). */
+function onePerPet(s: BuddyState): boolean {
+  const back = s.reports.filter((r) => !r.draft.submitted)
+  s.reports = s.reports.filter((r) => r.draft.submitted)
+  const gone = new Map<string, string>()
+  const kept: LostReport[] = []
+  const score = (r: LostReport) =>
+    (r.id === s.draft.id ? 1e6 : 0) +
+    (r.id === s.currentReport ? 1e5 : 0) +
+    (r.draft.search?.matches?.length ?? 0) * 100 -
+    r.createdAt / 1e13
+  for (const r of [...s.reports].sort((a, b) => score(b) - score(a))) {
+    const keep =
+      r.status !== "reunited"
+        ? kept.find((k) => k.status !== "reunited" && samePet(k.draft, r.draft))
+        : undefined
+    if (!keep) {
+      kept.push(r)
+      continue
+    }
+    addMatches(keep.draft, r.draft)
+    keep.createdAt = Math.min(keep.createdAt, r.createdAt)
+    gone.set(r.id, keep.id)
+  }
+  for (const r of back) {
+    const keep = kept.find((k) => samePet(k.draft, r.draft))
+    if (keep) gone.set(r.id, keep.id)
+    else if (!s.drafts.some((d) => d.id === r.id))
+      s.drafts.unshift(structuredClone(r.draft))
+  }
+  const live = kept.filter((k) => k.status !== "reunited")
+  for (const d of s.drafts) {
+    if (d.submitted || d.id === s.draft.id) continue
+    const keep = live.find((k) => samePet(k.draft, d))
+    if (keep && d.id) gone.set(d.id, keep.id)
+  }
+  if (!gone.size && !back.length) return false
+  s.reports = s.reports.filter((r) => !gone.has(r.id))
+  s.drafts = s.drafts.filter((d) => !d.id || !gone.has(d.id))
+  const to = (id: string) => gone.get(id) ?? id
+  if (s.draft.id && gone.has(s.draft.id)) {
+    const r = s.reports.find((x) => x.id === to(s.draft.id!))
+    if (r) s.draft = structuredClone(r.draft)
+  }
+  if (s.currentReport) s.currentReport = to(s.currentReport)
+  for (const f of s.foundReports)
+    for (const b of f.inbox ?? []) if (b.search) b.search = to(b.search)
+  return true
+}
+
+/** Publishes the open draft: one report per draft_id — publishing again updates it instead of adding a copy — and
+    one per pet: publishing a second report of a pet that already has one updates that one (its matches stay). */
 export function submitDraft(st: BuddyState) {
   if (!st.draft.id) st.draft.id = newDraftId()
+  const twin = st.reports.find(
+    (r) =>
+      r.id !== st.draft.id &&
+      r.draft.submitted &&
+      r.status !== "reunited" &&
+      samePet(r.draft, st.draft)
+  )
+  if (twin) {
+    const copy = st.draft.id
+    st.drafts = st.drafts.filter((d) => d.id !== copy)
+    addMatches(st.draft, twin.draft)
+    st.draft.id = twin.id
+  }
   const id = st.draft.id
   st.draft.submitted = true
   const i = st.reports.findIndex((r) => r.id === id)

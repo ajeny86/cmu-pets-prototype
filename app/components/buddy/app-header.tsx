@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { field, petLabel, type LostDraft } from "@/lib/ai/story"
 import { signOutDemo } from "@/lib/guide"
 import { SEARCH, openSearch } from "@/lib/lost-search"
-import { petStatus, startLost, syncTestAccount } from "@/lib/pet-status"
+import { lostPathFor, petStatus, syncTestAccount } from "@/lib/pet-status"
 import { toast } from "@/lib/toast"
 import { BellIcon } from "@/components/buddy/icons"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
@@ -231,7 +231,7 @@ export function notifications(s: BuddyState): Note[] {
       pet: p.id,
       title: `${p.name}’s lost report isn’t published`,
       text: "Add where and when — then it goes on the search map.",
-      go: () => (startLost(p), "/lost-found/lost/report"),
+      go: () => lostPathFor(p),
     })
   }
   return notes
