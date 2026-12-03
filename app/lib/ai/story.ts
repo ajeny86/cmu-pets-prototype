@@ -149,7 +149,7 @@ export type SearchMapSettings = {
 export type WorkspaceTool = "matches" | "saved" | "map" | "share" | "poster" | "help" | "steps" | "edit" | "recheck" | "found" | "publish"
 /** route: Clue was asked how to get somewhere — the spot, shown as walk / drive / transit links under the answer. */
 /** animals: found / spotted reports Clue talks about (keys, numbered in the chat); contact: with "Contact …" links;
-    onMap: a link under the answer that takes you to the map ("Show the route on the map"). */
+    onMap: the words in the answer that are a link to the map — the place ("where Max was last seen"). */
 export type WorkspaceMsg = { id: string; from: "clue" | "me"; text: string; tool?: WorkspaceTool; route?: { ll: [number, number]; name: string }; animals?: string[]; contact?: boolean; onMap?: string; at: number }
 
 export type LostDraft = ReportState & {
