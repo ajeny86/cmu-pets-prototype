@@ -10,27 +10,34 @@ import { toast } from "@/lib/toast"
 import { update, useBuddy } from "@/lib/store"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { DeleteSearchDialog, kindLabel } from "@/components/buddy/lost-search"
+import { DeleteDraftDialog, draftRows } from "@/components/buddy/unfinished-reports"
+import type { LostDraft } from "@/lib/ai/story"
 
-type Item = { id: string; at: number; href: string; title: string; meta: string; photo: string | null | undefined; emoji: string; pick: () => void; lost?: boolean; fresh?: boolean; notMine?: () => void }
+type Item = { id: string; at: number; href: string; title: string; meta: string; photo: string | null | undefined; emoji: string; pick: () => void; lost?: boolean; fresh?: boolean; notMine?: () => void; del?: () => void }
 
-/** Home: the owner's reports, and below them the found / spotted animals that could be their pet — both folded. */
+/** Home: the owner's reports, published or not, in one list; below them the found / spotted animals that could be their
+    pet, and the animals they took in (both folded). */
 export function RecentActivity() {
   const s = useBuddy()
   const [deleting, setDeleting] = useState<string | null>(null)
-  // the owner's lost reports, newest first
-  const mine: Item[] = s.reports
-    .map((r) => ({
-      id: r.id,
-      at: r.createdAt,
-      href: SEARCH.workspace,
-      title: `Lost ${(field(r.draft, "species").v || r.draft.species || "pet").toLowerCase()}${r.draft.pet ? ` · ${r.draft.pet}` : ""}`,
-      meta: [searchStatus(r.draft), field(r.draft, "city").v].filter(Boolean).join(" · "),
-      lost: true,
-      photo: r.draft.lostPhoto,
-      emoji: speciesEmoji(r.draft.species),
-      pick: () => openSearch(r.id),
-    }))
-    .sort((a, b) => b.at - a.at)
+  const [deletingDraft, setDeletingDraft] = useState<LostDraft | "found" | null>(null)
+  // every report of the owner's, published or not, newest first: one list, one row per pet
+  const mine: Item[] = [
+    ...s.reports
+      .map((r) => ({
+        id: r.id,
+        at: r.createdAt,
+        href: SEARCH.workspace,
+        title: `Lost ${(field(r.draft, "species").v || r.draft.species || "pet").toLowerCase()}${r.draft.pet ? ` · ${r.draft.pet}` : ""}`,
+        meta: [searchStatus(r.draft), field(r.draft, "city").v].filter(Boolean).join(" · "),
+        lost: true,
+        photo: r.draft.lostPhoto,
+        emoji: speciesEmoji(r.draft.species),
+        pick: () => openSearch(r.id),
+        del: () => setDeleting(r.id),
+      })),
+    ...draftRows(s, setDeletingDraft),
+  ].sort((a, b) => b.at - a.at)
   // animals the person found and has with them; a sighting ("I only saw it") isn't theirs to keep track of
   const found: Item[] = s.foundReports
     .filter((r) => r.now === "with" || r.now === "home")
@@ -87,10 +94,9 @@ export function RecentActivity() {
       {/* the newest lost report is always visible; any others fold under it */}
       {mine.length > 0 && (
         <div className="flex flex-col gap-2.5">
-          <b className="text-[15.5px] font-extrabold text-navy">Your reports</b>
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
             {(more ? mine : mine.slice(0, 1)).map((i) => (
-              <Row key={i.id} i={i} onDelete={() => setDeleting(i.id)} />
+              <Row key={i.id} i={i} onDelete={i.del} />
             ))}
           </div>
           {mine.length > 1 && (
@@ -115,6 +121,7 @@ export function RecentActivity() {
         </Fold>
       )}
       <DeleteSearchDialog id={deleting} onClose={() => setDeleting(null)} />
+      <DeleteDraftDialog ask={deletingDraft} onClose={() => setDeletingDraft(null)} />
     </section>
   )
 }
