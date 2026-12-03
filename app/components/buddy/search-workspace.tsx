@@ -72,12 +72,8 @@ import {
   useOpenSearch,
 } from "@/components/buddy/lost-search"
 import { BuddyMap, placeLL, type Pin } from "@/components/buddy/map"
-import {
-  buildRoute,
-  TRAVEL_MODES,
-  type BuiltRoute,
-  type TravelMode,
-} from "@/lib/routing"
+import { TRAVEL_MODES, type TravelMode } from "@/lib/routing"
+import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { BackLink } from "@/components/buddy/page-title"
 import {
   PhotoRow,
@@ -660,16 +656,6 @@ const PLACE_TIP: Record<HelpKind, (n: string) => string> = {
 
 /** "Build me a route to …" → the map on this page (detail: RouteAsk). Without a mode it only puts the spot on the map. */
 type RouteAsk = { ll: LatLng; label: string; mode?: TravelMode; pin?: boolean }
-/** The route on the map: where to, how, and how far along building it is. */
-type Trip = {
-  to: LatLng
-  label: string
-  mode: TravelMode
-  /** Put a pin at the end (a tapped spot, a place Clue found) — the other ends already have one. */
-  pin: boolean
-  status: "finding" | "ok" | "none" | "noloc" | "error"
-  route?: BuiltRoute
-}
 const askRoute = (a: RouteAsk) =>
   window.dispatchEvent(new CustomEvent<RouteAsk>(ROUTE_EVENT, { detail: a }))
 
@@ -711,12 +697,6 @@ function Route({
     </div>
   )
 }
-
-/** "1 h 12 min", "25 min". */
-const fmtMin = (m: number) =>
-  m >= 60
-    ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`
-    : `${m} min`
 
 /** "1.2 km from you" when the map knows where you are. */
 const fromYou = (you: LatLng | null | undefined, to: LatLng) =>
@@ -936,51 +916,19 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   const [drop, setDrop] = useState<LatLng | null>(null)
   // the small map is a preview: a tap opens the map full screen, where pins can be tapped; ✕ or Esc closes it
   const [full, setFull] = useState(false)
-  // a route from where you are, drawn on the map (lib/routing); one at a time
-  const [trip, setTrip] = useState<Trip | null>(null)
-  // public transport: the steps fold away, so the panel doesn't cover the route
-  const [steps, setSteps] = useState(false)
-  const tripReq = useRef<AbortController | null>(null)
-  /** Builds the route: asks where you are (each time, so it's current), then the routing service. */
-  const goTrip = (
-    to: LatLng,
-    label: string,
-    mode: TravelMode,
-    pin: boolean
-  ) => {
-    tripReq.current?.abort()
-    const ctl = new AbortController()
-    tripReq.current = ctl
-    setOpenKey(null)
-    setSteps(false)
-    setTrip({ to, label, mode, pin, status: "finding" })
-    // asked from the list or from Clue: bring the map into view
-    if (!full)
-      document
-        .getElementById("ws-map-box")
-        ?.scrollIntoView({ behavior: "smooth", block: "center" })
-    const done = (patch: Partial<Trip>) =>
-      !ctl.signal.aborted && setTrip((t) => (t ? { ...t, ...patch } : t))
-    if (!navigator.geolocation) return done({ status: "noloc" })
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        if (ctl.signal.aborted) return
-        const from: LatLng = [pos.coords.latitude, pos.coords.longitude]
-        setMe(from)
-        buildRoute(from, to, mode, ctl.signal)
-          .then((route) =>
-            done(route ? { status: "ok", route } : { status: "none" })
-          )
-          .catch(() => done({ status: "error" }))
-      },
-      () => done({ status: "noloc" }),
-      { timeout: 10000, maximumAge: 60000 }
-    )
-  }
-  const endTrip = () => {
-    tripReq.current?.abort()
-    setTrip(null)
-  }
+  // a route from where you are, drawn on the map (components/buddy/route-trip); one at a time
+  const trips = useTrip({
+    onStart: () => {
+      setOpenKey(null)
+      // asked from the list or from Clue: bring the map into view
+      if (!full)
+        document
+          .getElementById("ws-map-box")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" })
+    },
+    onLocated: setMe,
+  })
+  const { trip, go: goTrip, end: endTrip } = trips
   useEffect(() => {
     let off = false
     navigator.permissions
@@ -1002,7 +950,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     const onRoute = (e: Event) => {
       const a = (e as CustomEvent<RouteAsk>).detail
       if (!a.mode) {
-        setTrip(null)
+        endTrip()
         setDrop(a.ll)
         setOpenKey(DROP)
         return
@@ -1248,117 +1196,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       {label}
     </button>
   )
-  /** The route panel: how (walk / drive / public transport), how long, and — by public transport — the steps. */
-  const tripSheet = trip && (
-    <MapSheet label={`Route to ${trip.label}`} onClose={endTrip}>
-      <b className="pr-6 text-[14.5px] leading-[18px]">Route to {trip.label}</b>
-      <div
-        role="radiogroup"
-        aria-label="How are you going"
-        className="flex flex-wrap gap-1.5"
-      >
-        {TRAVEL_MODES.map(([mode, name]) => (
-          <button
-            key={mode}
-            type="button"
-            role="radio"
-            aria-checked={trip.mode === mode}
-            onClick={() => goTrip(trip.to, trip.label, mode, trip.pin)}
-            className={cn(
-              "cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold",
-              trip.mode === mode
-                ? "bg-navy text-white"
-                : "bg-tint text-navy hover:bg-tint-2"
-            )}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <div
-        role="status"
-        className="flex flex-col gap-1 text-[13px] leading-[18px]"
-      >
-        {trip.status === "finding" && (
-          <span className="text-muted-foreground">Finding the way…</span>
-        )}
-        {trip.status === "noloc" && (
-          <span className="text-navy">
-            I need your location to start the route from where you are. Allow
-            location for this site, then{" "}
-            <button
-              type="button"
-              className={textBtn}
-              onClick={() => goTrip(trip.to, trip.label, trip.mode, trip.pin)}
-            >
-              try again
-            </button>
-            .
-          </span>
-        )}
-        {trip.status === "none" && (
-          <span className="text-navy">
-            {trip.mode === "transit"
-              ? "No public transport between here and there right now — try walking or driving."
-              : "I couldn’t find a way there. Try another way of getting there."}
-          </span>
-        )}
-        {trip.status === "error" && (
-          <span className="text-navy">
-            The route service didn’t answer.{" "}
-            <button
-              type="button"
-              className={textBtn}
-              onClick={() => goTrip(trip.to, trip.label, trip.mode, trip.pin)}
-            >
-              Try again
-            </button>
-          </span>
-        )}
-        {trip.status === "ok" && trip.route && (
-          <>
-            <span className="text-[15px] font-extrabold text-navy">
-              {fmtMin(trip.route.minutes)} · {fmtKm(trip.route.km)}
-              {trip.route.leaveAt && (
-                <span className="font-semibold text-muted-foreground">
-                  {" "}
-                  · leave at {trip.route.leaveAt}
-                </span>
-              )}
-            </span>
-            {trip.route.legs && (
-              <button
-                type="button"
-                aria-expanded={steps}
-                onClick={() => setSteps(!steps)}
-                className={cn(textBtn, "self-start text-[13px]")}
-              >
-                {steps
-                  ? "Hide the steps ▴"
-                  : `Steps: ${trip.route.legs
-                      .filter((l) => !l.walk)
-                      .map((l) => l.label)
-                      .join(", ")} ▾`}
-              </button>
-            )}
-            {trip.route.legs && steps && (
-              <ol className="flex flex-col gap-0.5 text-navy">
-                {trip.route.legs.map((l, i) => (
-                  <li key={i}>
-                    <b>{l.label}</b> · {fmtMin(l.minutes)}
-                    {!l.walk && l.to ? ` · to ${l.to}` : ""}
-                  </li>
-                ))}
-              </ol>
-            )}
-            <span className="text-[11.5px] text-muted-foreground">
-              {trip.route.credit}
-            </span>
-          </>
-        )}
-      </div>
-    </MapSheet>
-  )
+  const tripSheet = trip && <TripSheet t={trips} />
   // the card for the tapped pin — the same on the small map and the big one; a route replaces it
   const card = trip ? (
     tripSheet
