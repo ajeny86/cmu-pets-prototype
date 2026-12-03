@@ -63,7 +63,7 @@ export function ClueSays({ children, state = "hello", className }: { children: R
   return (
     <div className={cn("flex items-end gap-2", className)}>
       <Clue state={state} width={64} alt="Clue" className="shrink-0" />
-      <div className="max-w-[min(100%,560px)] rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] whitespace-pre-line text-navy shadow-soft">
+      <div className="max-w-[min(100%,560px)] rounded-[22px] rounded-bl-md bg-white speech-left px-4 py-3 text-[15px] leading-[21px] whitespace-pre-line text-navy shadow-soft">
         {children}
       </div>
     </div>

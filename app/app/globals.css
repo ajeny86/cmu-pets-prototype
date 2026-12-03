@@ -229,3 +229,33 @@
   outline: 3px solid rgb(16 40 139 / 0.35);
   outline-offset: -3px;
 }
+
+/* speech bubbles in the chats: a tail at the bottom corner, like speech in a comic.
+   Clue's replies (white) point left, the owner's own words (navy) point right; the tail takes the bubble's colour,
+   and the shadow is drawn around bubble and tail together. */
+.speech-left,
+.speech-right {
+  position: relative;
+}
+.speech-left {
+  box-shadow: none;
+  filter: drop-shadow(0 6px 14px rgb(16 40 139 / 0.1));
+}
+.speech-left::after,
+.speech-right::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  background: inherit;
+  pointer-events: none;
+}
+.speech-left::after {
+  left: -9px;
+  clip-path: path("M18 0 Q17 13 0 18 L18 18 Z");
+}
+.speech-right::after {
+  right: -9px;
+  clip-path: path("M0 0 Q1 13 18 18 L0 18 Z");
+}

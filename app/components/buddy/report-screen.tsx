@@ -269,7 +269,7 @@ function DraftChooser({
           priority
           className="shrink-0"
         />
-        <p className="mb-3 max-w-[420px] rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft">
+        <p className="speech-left mb-3 max-w-[420px] rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft">
           {text}
         </p>
       </div>
@@ -485,7 +485,7 @@ function SameReport({ d }: { d: LostDraft }) {
   return (
     <div ref={ref} className="flex items-end gap-2" role="status">
       <Clue state="thinking" width={56} alt="Clue" className="shrink-0" />
-      <div className="mb-1 flex max-w-[460px] flex-col gap-2.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[14.5px] leading-[20px] text-navy shadow-soft">
+      <div className="speech-left mb-1 flex max-w-[460px] flex-col gap-2.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[14.5px] leading-[20px] text-navy shadow-soft">
         <p>{text}</p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -574,7 +574,7 @@ function ReportCard({
         </button>
       </div>
       {open && (
-        <div className="flex max-h-[62svh] flex-col gap-3 overflow-y-auto pb-3 md:max-h-[calc(100svh-180px)]">
+        <div className="-mx-3 flex max-h-[62svh] flex-col gap-3 overflow-y-auto px-3 pb-3 md:max-h-[calc(100svh-180px)]">
           <PhotoRow d={d} />
           <ReportFields d={d} />
           <div className="flex items-center justify-between">
@@ -874,7 +874,7 @@ function Conversation({
       {busy && (
         <p
           role="status"
-          className="flex max-w-[min(90%,520px)] items-center gap-2.5 self-start rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft"
+          className="speech-left flex max-w-[min(90%,520px)] items-center gap-2.5 self-start rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft"
         >
           <Spinner className="size-5 text-pink-ink" />
           Loading your photo… Please wait, I’m looking at it — it can take up to
@@ -962,7 +962,7 @@ function ClueMessage({
     <ReadButton speaking={speaking} onRead={() => onRead(readText)} />
   )
   const bubble = (
-    <div className="relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
+    <div className="speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p className="whitespace-pre-line">
         {/* stays a link until they sign in, even after later answers */}
         {m.data?.signIn && !getState().profile ? (
@@ -1006,7 +1006,7 @@ function ClueMessage({
   if (m.data?.benefits)
     return (
       <div className="flex flex-col gap-2">
-        <div className="relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
+        <div className="speech-left relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
           <b className="text-[16.5px] leading-[22px]">
             Here’s what we can do together:
           </b>
@@ -1135,13 +1135,13 @@ function MyMessage({ m }: { m: ConvoMsg }) {
   const [open, setOpen] = useState(false)
   if (!m.voice)
     return (
-      <p className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
+      <p className="speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
         {m.text}
       </p>
     )
   return (
     <div className="flex max-w-[80%] flex-col items-end gap-1 self-end">
-      <span className="rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] text-white">
+      <span className="speech-right rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] text-white">
         Voice message · {fmtSec(m.voice)}
       </span>
       <button

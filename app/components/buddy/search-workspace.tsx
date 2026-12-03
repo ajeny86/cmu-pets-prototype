@@ -2606,7 +2606,7 @@ function AskClue(p: ToolProps) {
               m.from === "me" ? (
                 <p
                   key={m.id}
-                  className="max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white"
+                  className="speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white"
                 >
                   {m.text}
                 </p>
@@ -2786,7 +2786,7 @@ function Bubble({
   // Clue speaking: a bubble as wide as what he says — not a full-width white bar, which reads as a field to type
   // in; the read-aloud button sits in line with the words
   const bubble = (
-    <div className="flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
+    <div className="speech-left flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p className="py-[7px] whitespace-pre-line">
         {!a ? (
           text
