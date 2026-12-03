@@ -1994,6 +1994,9 @@ function suggestions(d: LostDraft, g: Groups): WorkspaceTool[] {
 /** Tools that are sections of this page: Clue scrolls to them instead of opening a copy in the chat. */
 const ON_PAGE = new Set<WorkspaceTool>(["map", "help", "steps"])
 
+const STEPS_RE =
+  /next step|what (should|can|do) i do|where (do|should) i (start|begin)|checklist|to-?do|my steps/i
+
 const INTENTS: [WorkspaceTool, RegExp][] = [
   [
     "recheck",
@@ -2007,10 +2010,7 @@ const INTENTS: [WorkspaceTool, RegExp][] = [
     /\bvets?\b|veterinar|shelter|clinic|pet ?shops?|put up|associations?/i,
   ],
   ["map", /\bmap\b|sighting|nearby reports?|explore|around/i],
-  [
-    "steps",
-    /next step|what (should|can|do) i do|checklist|to-?do|advice|tips?/i,
-  ],
+  ["steps", STEPS_RE],
   ["edit", /\bedit\b|change|update|correct|fix|description|add (a )?photo/i],
   ["publish", /\bpublish/i],
   ["matches", /\bmatch|potential|new reports?|check\b/i],
@@ -2021,12 +2021,11 @@ const REPLY: Record<WorkspaceTool, string> = {
   saved: "Here are the matches you saved.",
   map: "Everything found and spotted nearby is on the map, under Nearby — tap an animal there to see it.",
   share:
-    "I’ll prepare a post from your report — you check it and choose what contact to show.",
+    "Here’s your missing pet post, made from your report — square, for feeds, stories and chats. Check the contact on it, then share it or save it.",
   poster:
-    "I’ll make a poster from your report. A phone number is needed so people on the street can call.",
+    "Here’s your A4 poster, made from your report — ready to save and print. Check the contact on it first: people on the street will call it.",
   help: "Vets, shelters and pet shops near where your pet went missing are on the map, under Nearby — tap one for directions.",
-  steps:
-    "Your steps are at the top of this page — start with the one marked “Do this first” and tick what you’ve done.",
+  steps: "Here’s what to do next.",
   edit: "You can change anything in your report — it updates the same report, not a new one.",
   recheck:
     "Your report changed — I can check for matches using the updated information.",
@@ -2253,12 +2252,8 @@ function AskClue(p: ToolProps) {
       if (typed) push({ from: "clue", text: REPLY[tool] })
       return p.onTool(tool)
     }
-    if (
-      tool === "share" ||
-      tool === "poster" ||
-      tool === "edit" ||
-      tool === "publish"
-    ) {
+    // the post and the poster are made right in the chat; editing and publishing have their own screens
+    if (tool === "edit" || tool === "publish") {
       p.onTool(tool)
       // a tapped suggestion just opens it — no echo in the chat
       if (!typed) return
@@ -2366,7 +2361,24 @@ function AskClue(p: ToolProps) {
   }, [checkedAt])
   /** Carries out what was asked: the list, one animal on the map, a route, a message to whoever has it, a tool. */
   const act = async (a: WsAsk, t: string, afterCheck = false) => {
-    if (a.action === "tool" && a.tool) return ask(a.tool, t, true)
+    // "what should I do?": the steps themselves, in the answer — never "look at the top of the page"
+    if (
+      (a.action === "answer" || a.action === "tool") &&
+      (a.tool === "steps" || STEPS_RE.test(t))
+    )
+      return say(...stepsAnswer())
+    if (a.action === "tool" && a.tool) {
+      const printed = /poster|print|\ba4\b|flyer|leaflet/i.test(t)
+      const social =
+        /social|instagram|facebook|whats ?app|feed|stor(y|ies)|\bpost\b/i.test(
+          t
+        )
+      if (a.tool === "poster" && social && !printed)
+        return ask("share", t, true)
+      if (a.tool === "share" && printed && !social)
+        return ask("poster", t, true)
+      return ask(a.tool, t, true)
+    }
     if (a.action === "answer")
       return say(
         a.reply ??
@@ -2571,9 +2583,12 @@ function AskClue(p: ToolProps) {
                       after={() => setOpen(false)}
                     />
                   )}
-                  {m.tool && m.id === lastTool && (
-                    <ToolInChat tool={m.tool} {...p} />
-                  )}
+                  {m.tool &&
+                    (m.id === lastTool ||
+                      m.tool === "share" ||
+                      m.tool === "poster") && (
+                      <ToolInChat tool={m.tool} {...p} />
+                    )}
                 </div>
               )
             )}
@@ -2736,8 +2751,8 @@ function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
       {label}
     </Button>
   )
-  if (tool === "share") return btn("Prepare my post", () => p.onTool("share"))
-  if (tool === "poster") return btn("Create poster", () => p.onTool("poster"))
+  if (tool === "share") return <PostInChat format="post" />
+  if (tool === "poster") return <PostInChat format="poster" />
   if (tool === "edit")
     return btn("Edit my report", () => router.push(REPORT_PATH), "outline")
   if (tool === "publish")
@@ -2881,24 +2896,24 @@ const PrintIcon = () => (
 type Pic = { blob: Blob; url: string }
 
 /** Both pictures, redrawn from the report and the contact whenever they change. */
-function usePictures(card: string) {
+function usePictures(card: string, only?: PostFormat) {
   const [pics, setPics] = useState<Partial<Record<PostFormat, Pic>>>({})
   const urls = useRef<string[]>([])
   useEffect(() => {
     let live = true
     const t = setTimeout(async () => {
       try {
-        const [post, poster] = await Promise.all([
-          drawMissingPost(JSON.parse(card), "post"),
-          drawMissingPost(JSON.parse(card), "poster"),
-        ])
+        const formats: PostFormat[] = only ? [only] : ["post", "poster"]
+        const blobs = await Promise.all(
+          formats.map((f) => drawMissingPost(JSON.parse(card), f))
+        )
         if (!live) return
         urls.current.forEach((u) => URL.revokeObjectURL(u))
-        const next = {
-          post: { blob: post, url: URL.createObjectURL(post) },
-          poster: { blob: poster, url: URL.createObjectURL(poster) },
-        }
-        urls.current = [next.post.url, next.poster.url]
+        const next: Partial<Record<PostFormat, Pic>> = {}
+        formats.forEach((f, i) => {
+          next[f] = { blob: blobs[i], url: URL.createObjectURL(blobs[i]) }
+        })
+        urls.current = Object.values(next).map((x) => x.url)
         setPics(next)
       } catch {}
     }, 200)
@@ -2906,12 +2921,12 @@ function usePictures(card: string) {
       live = false
       clearTimeout(t)
     }
-  }, [card])
+  }, [card, only])
   return pics
 }
 
-/** The report as a square social media post and a printable A4 poster: one contact form, both pictures made from it. */
-function Announcement({ onClose }: { onClose: () => void }) {
+/** The contact shown on the post and the poster, and what you can do with the pictures: share, save, print. */
+function usePost(only?: PostFormat) {
   const s = useBuddy()
   const d = s.draft
   const x = d.search
@@ -2923,7 +2938,6 @@ function Announcement({ onClose }: { onClose: () => void }) {
   )
   const [email, setEmail] = useState(x?.postEmail || "")
   const [tried, setTried] = useState(false)
-  const [openFormat, setOpenFormat] = useState<PostFormat | null>(null)
   const ph = phone.trim()
   const em = email.trim()
   const phoneOk = !ph || /^\+?[\d\s()-]{7,}$/.test(ph)
@@ -2940,7 +2954,7 @@ function Announcement({ onClose }: { onClose: () => void }) {
       [shown.phone, shown.email].filter(Boolean).join(" · ") ||
       "[your phone or email]",
   })
-  const pics = usePictures(JSON.stringify(postCard(d, shown)))
+  const pics = usePictures(JSON.stringify(postCard(d, shown)), only)
 
   const keep = (printed: boolean) =>
     update((st) => {
@@ -2996,6 +3010,181 @@ function Announcement({ onClose }: { onClose: () => void }) {
     keep(true)
     printImage(pics.poster!.url)
   }
+  return {
+    name,
+    setName,
+    phone,
+    setPhone,
+    email,
+    setEmail,
+    ph,
+    em,
+    tried,
+    phoneOk,
+    emailOk,
+    valid,
+    pics,
+    share,
+    save,
+    print,
+  }
+}
+
+/** In Clue's chat: just the one asked for — the square social media post (share, save) or the A4 poster (save,
+    print) — with the contact on it, changed right there. */
+function PostInChat({ format }: { format: PostFormat }) {
+  const k = usePost(format)
+  const [edit, setEdit] = useState(!k.valid)
+  const isPost = format === "post"
+  const pic = k.pics[format]
+  const pill =
+    "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] font-bold transition-colors disabled:opacity-50"
+  const main = cn(pill, "bg-navy text-white hover:bg-navy/90")
+  const second = cn(pill, "bg-white text-navy shadow-soft hover:bg-tint")
+  const on = [k.name.trim(), k.ph, k.em].filter(Boolean).join(" · ")
+  const small = cn(inputCls, "h-11 text-[14px]")
+  return (
+    <div className="flex flex-col gap-3 pl-1">
+      {pic ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a picture drawn on this device (blob: URL)
+        <img
+          src={pic.url}
+          alt={isPost ? "Social media post preview" : "A4 poster preview"}
+          className={cn(
+            "rounded-[14px] shadow-soft",
+            isPost
+              ? "aspect-square w-[min(100%,300px)]"
+              : "aspect-[1240/1754] w-[min(100%,240px)]"
+          )}
+        />
+      ) : (
+        <div
+          className={cn(
+            "grid place-items-center rounded-[14px] bg-tint text-xs text-muted-foreground",
+            isPost
+              ? "aspect-square w-[min(100%,300px)]"
+              : "aspect-[1240/1754] w-[min(100%,240px)]"
+          )}
+        >
+          …
+        </div>
+      )}
+      {edit ? (
+        <div className="flex max-w-[320px] flex-col gap-2">
+          <input
+            value={k.name}
+            onChange={(e) => k.setName(e.target.value)}
+            placeholder="Your name — first name is enough"
+            autoComplete="given-name"
+            aria-label="Contact name"
+            className={small}
+            aria-invalid={k.tried && !k.name.trim()}
+          />
+          <input
+            type="tel"
+            value={k.phone}
+            onChange={(e) => k.setPhone(e.target.value)}
+            placeholder={isPost ? "Phone number (optional)" : "Phone number"}
+            autoComplete="tel"
+            aria-label="Phone number"
+            className={small}
+            aria-invalid={(k.tried && !k.ph && !k.em) || !k.phoneOk}
+          />
+          <input
+            type="email"
+            value={k.email}
+            onChange={(e) => k.setEmail(e.target.value)}
+            placeholder="Email (optional)"
+            autoComplete="email"
+            aria-label="Email"
+            className={small}
+            aria-invalid={(k.tried && !k.ph && !k.em) || !k.emailOk}
+          />
+          <span className="text-xs font-semibold text-magenta">
+            Everyone who sees it will see this contact.
+          </span>
+        </div>
+      ) : (
+        <p className="text-[13px] text-muted-foreground">
+          Contact on it: <b className="text-navy">{on}</b> ·{" "}
+          <button
+            type="button"
+            onClick={() => setEdit(true)}
+            className={cn(textBtn, "text-[13px]")}
+          >
+            Change
+          </button>
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {isPost ? (
+          <>
+            <button
+              type="button"
+              onClick={k.share}
+              disabled={!pic}
+              className={main}
+            >
+              <ShareIcon />
+              Share
+            </button>
+            <button
+              type="button"
+              onClick={() => k.save("post")}
+              disabled={!pic}
+              className={second}
+            >
+              <SaveIcon />
+              Save
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => k.save("poster")}
+              disabled={!pic}
+              className={main}
+            >
+              <SaveIcon />
+              Save A4
+            </button>
+            <button
+              type="button"
+              onClick={k.print}
+              disabled={!pic}
+              className={second}
+            >
+              <PrintIcon />
+              Print
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The report as a square social media post and a printable A4 poster: one contact form, both pictures made from it. */
+function Announcement({ onClose }: { onClose: () => void }) {
+  const {
+    name,
+    setName,
+    phone,
+    setPhone,
+    email,
+    setEmail,
+    ph,
+    em,
+    tried,
+    phoneOk,
+    emailOk,
+    pics,
+    share,
+    save,
+    print,
+  } = usePost()
+  const [openFormat, setOpenFormat] = useState<PostFormat | null>(null)
   const pill =
     "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] font-bold transition-colors disabled:opacity-50"
   const main = cn(pill, "bg-navy text-white hover:bg-navy/90")
