@@ -12,7 +12,7 @@ import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 import { SERVICES } from "@/lib/demo-data"
 import { SEARCH, openSearch } from "@/lib/lost-search"
-import { petStatus, startLost, type PetStatus } from "@/lib/pet-status"
+import { lostPathFor, petStatus, type PetStatus } from "@/lib/pet-status"
 import { getState, update, useBuddy, useHydrated, type BuddyState, type MyPet } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
@@ -161,7 +161,7 @@ function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRo
         tone: "magenta",
         title: `${p.name}’s lost report isn’t published`,
         text: "Add when and where, and it goes on the search map.",
-        action: { label: "Continue", onClick: () => (startLost(p), router.push("/lost-found/lost/report")) },
+        action: { label: "Continue", onClick: () => router.push(lostPathFor(p)) },
       })
     if (!p.chip.trim() && chipMatters(p.species))
       rows.push({ key: `c-${p.id}`, tone: "navy", title: `Add ${p.name}’s microchip number`, text: "It helps vets and shelters find you if your pet gets lost.", action: { label: "Add", href: `/pets/${p.id}?edit=1` } })
@@ -324,8 +324,7 @@ function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
         <Button
           className="self-start"
           onClick={() => {
-            startLost(p)
-            router.push("/lost-found/lost/report")
+            router.push(lostPathFor(p))
           }}
         >
           Continue the report
@@ -468,8 +467,7 @@ export function PetProfile({ id }: { id: string }) {
     ["Home area", [p.city, "private"].filter(Boolean).join(" · ")],
   ]
   const markLost = () => {
-    startLost(p)
-    router.push("/lost-found/lost/report")
+    router.push(lostPathFor(p))
   }
   const care = (
     <section className="flex flex-col gap-3">

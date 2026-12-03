@@ -10,7 +10,7 @@ import { ADOPTION } from "@/lib/demo-data"
 import { markReportChosen } from "@/lib/drafts"
 import { backPath, REPORT_PATH } from "@/lib/guide"
 import { SEARCH, openSearch, searchStatus } from "@/lib/lost-search"
-import { startLost } from "@/lib/pet-status"
+import { lostPathFor } from "@/lib/pet-status"
 import { resetAll, signUp, uid, update, useBuddy, useHydrated, type MyPet, type Profile } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
@@ -151,8 +151,7 @@ export function MyPets() {
   const [adding, setAdding] = useState(false)
   const lostButton = (p: MyPet) => {
     // the pet's lost report, filled in from its profile: only when and where are asked
-    startLost(p)
-    router.push("/lost-found/lost/report")
+    router.push(lostPathFor(p))
   }
   const favs = ADOPTION.filter((a) => s.favourites.includes(a.id))
   return (

@@ -392,6 +392,22 @@ function lastSeenText(d: LostDraft) {
 
 const OPEN_REPORT = "buddy:open-report"
 
+/** Published or not, at a glance: green once the report is out on the map, an outline while it isn't. */
+function PublishTag({ d }: { d: LostDraft }) {
+  return d.submitted ? (
+    <Badge variant="other" className="text-[11px]">
+      Published
+    </Badge>
+  ) : (
+    <Badge
+      variant="outline"
+      className="border-magenta bg-transparent text-[11px] text-magenta"
+    >
+      Not published
+    </Badge>
+  )
+}
+
 function ReportSummary({
   d,
   onShare,
@@ -442,12 +458,10 @@ function ReportSummary({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="lost" className="text-[11px]">
-              Lost {sp}
-            </Badge>
             <b className="text-[16px] font-extrabold">
               {d.pet?.trim() || `Your ${sp}`}
             </b>
+            <PublishTag d={d} />
           </span>
           {looks.length > 0 && (
             <span className="text-[13.5px] leading-[18px] text-navy">
@@ -1338,9 +1352,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={60} />
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="flex flex-wrap gap-1">
-                <Badge variant="lost" className="text-[11px]">
-                  Lost {sp ?? "pet"}
-                </Badge>
+                <PublishTag d={d} />
               </span>
               <b className="text-[14.5px] leading-[18px]">
                 {d.pet?.trim() || `Your ${sp ?? "pet"}`}
