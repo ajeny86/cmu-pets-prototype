@@ -141,7 +141,7 @@ export function Chat() {
             <p
               className={cn(
                 "rounded-[20px] px-3.5 py-2.5 text-[14px] leading-[19px] whitespace-pre-line",
-                m.from === "me" ? "rounded-br-md bg-navy text-white" : "rounded-bl-md bg-white text-navy shadow-soft"
+                m.from === "me" ? "speech-right rounded-br-md bg-navy text-white" : "speech-left rounded-bl-md bg-white text-navy shadow-soft"
               )}
             >
               {m.text}
