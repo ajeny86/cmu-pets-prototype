@@ -437,8 +437,13 @@ export function Outdated() {
 
 /* ---------- one match ---------- */
 
-function ContactForm({ m, onSent }: { m: SearchMatch; onSent: () => void }) {
+function ContactForm({ m, scroll, onSent }: { m: SearchMatch; scroll?: boolean; onSent: () => void }) {
   const s = useBuddy()
+  const ref = useRef<HTMLFormElement>(null)
+  // opened by Clue ("contact the finder"): bring the form into view
+  useEffect(() => {
+    if (scroll) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [scroll])
   const d = s.draft
   const [name, setName] = useState(d.search?.contactName || s.profile?.name || "")
   const [email, setEmail] = useState(field(d, "email").v || s.profile?.email || "")
@@ -448,7 +453,9 @@ function ContactForm({ m, onSent }: { m: SearchMatch; onSent: () => void }) {
   const who = finderWord(m.card.kind)
   return (
     <form
-      className="flex flex-col gap-3 border-t border-line pt-5"
+      ref={ref}
+      id="contact"
+      className="flex flex-col gap-3 scroll-mt-24 border-t border-line pt-5"
       onSubmit={(e) => {
         e.preventDefault()
         setTried(true)
@@ -508,10 +515,10 @@ function Point({ kind, children }: { kind: "yes" | "no" | "unknown"; children: R
   )
 }
 
-export function MatchDetails({ matchKey }: { matchKey: string }) {
+export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: string; contact?: boolean }) {
   const { s, d, ready, router } = useOpenSearch()
   const dismiss = useDismiss()
-  const [contact, setContact] = useState(false)
+  const [contact, setContact] = useState(asked)
   const home = useFromHome()
   // a stored match, or a report opened from the map that AI didn't suggest (compared on the spot)
   const m = matchFor(s, d, matchKey, d.lostPin)
@@ -658,7 +665,7 @@ export function MatchDetails({ matchKey }: { matchKey: string }) {
             </button>
           </div>
         )}
-        {contact && m.status !== "contacted" && <ContactForm m={m} onSent={() => setContact(false)} />}
+        {contact && m.status !== "contacted" && <ContactForm m={m} scroll={asked} onSent={() => setContact(false)} />}
         {m.status === "contacted" && m.contact && <Contacted m={m} published={!!d.submitted} />}
         <p className="text-xs text-muted-foreground">Clue can only suggest a match. Only you can tell whether it’s your pet — a vet can confirm it by scanning the microchip.</p>
       </div>

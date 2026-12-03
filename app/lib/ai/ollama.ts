@@ -121,3 +121,26 @@ export async function ollamaLookAt(imageBase64: string, signal?: AbortSignal): P
     colour: str(raw.colour) || null,
   }
 }
+
+/** One request on the search screen → one action as JSON (lib/workspace-ask). Throws if Ollama can't answer. */
+export async function ollamaJson(system: string, user: string, schema: object, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(`${OLLAMA_URL}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: OLLAMA_MODEL,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      stream: false,
+      think: false,
+      format: schema,
+      options: { temperature: 0 },
+    }),
+    signal,
+  })
+  if (!res.ok) throw new Error(`Ollama ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`)
+  const j = (await res.json()) as { message?: { content?: string } }
+  return JSON.parse(j.message?.content || "{}")
+}
