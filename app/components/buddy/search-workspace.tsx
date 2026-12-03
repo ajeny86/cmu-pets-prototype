@@ -122,15 +122,27 @@ export function SearchWorkspace() {
 
   // a published report keeps being checked for new matches (never a report the owner changed but didn't re-check)
   const auto = useRef(false)
+  // one check at a time: Clue, asked about lookalikes before any check, waits for this one
+  const running = useRef<Promise<void> | null>(null)
+  const check = () => {
+    if (running.current) return running.current
+    setChecking(true)
+    const now = getState().draft
+    running.current = findPotentialMatches(now, now.lostPin ?? center)
+      .then((found) => saveSearchResult(found))
+      .catch(() => saveSearchResult(null, "Matching failed"))
+      .finally(() => {
+        running.current = null
+        setChecking(false)
+      })
+    return running.current
+  }
   useEffect(() => {
     if (!ready || !center || auto.current || !needsAutoCheck(getState().draft))
       return
     auto.current = true
-    setChecking(true)
-    findPotentialMatches(getState().draft, getState().draft.lostPin ?? center)
-      .then((found) => saveSearchResult(found))
-      .catch(() => saveSearchResult(null, "Matching failed"))
-      .finally(() => setChecking(false))
+    check()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map's centre is known
   }, [ready, center])
 
   if (!ready) return null
@@ -154,7 +166,7 @@ export function SearchWorkspace() {
         .getElementById(`ws-${t}`)
         ?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
-  const tools = { d, s, base, groups, onTool: open }
+  const tools = { d, s, base, groups, onTool: open, checking, check }
 
   return (
     <div className="flex flex-col gap-5 pb-20 md:pb-24">
@@ -224,6 +236,9 @@ type ToolProps = {
   base: LatLng | null
   groups: Groups
   onTool: (t: WorkspaceTool) => void
+  /** A check for matches running now, and Clue's way to start one (or wait for the one running). */
+  checking?: boolean
+  check?: () => Promise<void>
 }
 
 /* ---------- title area: publication and search status are separate facts ---------- */
@@ -2004,12 +2019,12 @@ const INTENTS: [WorkspaceTool, RegExp][] = [
 const REPLY: Record<WorkspaceTool, string> = {
   matches: "Here are your potential matches.",
   saved: "Here are the matches you saved.",
-  map: "The map is on this page, under Nearby — I’ve scrolled to it. Tap a found or spotted animal to see it.",
+  map: "Everything found and spotted nearby is on the map, under Nearby — tap an animal there to see it.",
   share:
     "I’ll prepare a post from your report — you check it and choose what contact to show.",
   poster:
     "I’ll make a poster from your report. A phone number is needed so people on the street can call.",
-  help: "Vets, shelters and pet shops are on this page, under Nearby — I’ve scrolled to them.",
+  help: "Vets, shelters and pet shops near where your pet went missing are on the map, under Nearby — tap one for directions.",
   steps:
     "Your steps are at the top of this page — start with the one marked “Do this first” and tick what you’ve done.",
   edit: "You can change anything in your report — it updates the same report, not a new one.",
@@ -2216,9 +2231,14 @@ function AskClue(p: ToolProps) {
     })
   const ask = (tool: WorkspaceTool, said?: string, typed = false) => {
     if (ON_PAGE.has(tool)) {
-      // it's already on the page: go there; Clue only answers when asked in words
-      if (typed) push({ from: "clue", text: REPLY[tool] })
-      else setOpen(false)
+      // asked in words: Clue answers in the chat and the page stays where it is; a link in the answer goes there
+      if (typed) {
+        if (tool === "steps") return say(...stepsAnswer())
+        return say(REPLY[tool].replace("your pet", name), {
+          onMap: tool === "map" ? "the map" : "on the map",
+        })
+      }
+      setOpen(false)
       if (tool === "steps") window.dispatchEvent(new Event("buddy:open-steps"))
       setTimeout(
         () =>
@@ -2252,6 +2272,35 @@ function AskClue(p: ToolProps) {
   }
   const say = (text: string, more: Partial<WorkspaceMsg> = {}) =>
     push({ from: "clue", text, ...more })
+  /** "What should I do first?": the next step itself, the two after it, and its button when it has one. */
+  const stepsAnswer = (): [string, Partial<WorkspaceMsg>] => {
+    const left = nextSteps(d, groups.fresh.length).filter((x) => !x.done)
+    if (!left.length)
+      return [
+        `You’ve done every step on your list. Keep an eye on new potential matches — I check for animals that look like ${name} and tell you when one comes up.`,
+        {},
+      ]
+    const [first, ...rest] = left
+    const then = rest
+      .slice(0, 2)
+      .map((x) => x.text.charAt(0).toLowerCase() + x.text.slice(1))
+    const tool =
+      first.tool === "share" ||
+      first.tool === "poster" ||
+      first.tool === "publish"
+        ? first.tool
+        : undefined
+    return [
+      `Start with this: ${first.text.charAt(0).toLowerCase() + first.text.slice(1)}.` +
+        (then.length ? ` Then ${then.join(", and then ")}.` : "") +
+        " You can tick what you’ve done under Your steps.",
+      tool
+        ? { tool }
+        : first.tool === "help" || first.tool === "map"
+          ? { onMap: "on the map" }
+          : {},
+    ]
+  }
   /** "Build me a route to …": finds the place (or takes where the pet was last seen) and draws the route, or asks how
       you're going and puts the spot on the map. */
   const routeTo = async (
@@ -2305,8 +2354,18 @@ function AskClue(p: ToolProps) {
     : `I haven’t checked for animals that look like ${name} yet. Let’s check now — it takes a few seconds.`
   const sayNone = (text = noneYet) =>
     say(text, checked ? {} : { tool: "recheck" })
+  // asked about lookalikes before any check (or during one): answered once the check is done, with what it found
+  const waiting = useRef<{ a: WsAsk; t: string } | null>(null)
+  const [checkedAt, setCheckedAt] = useState(0)
+  useEffect(() => {
+    const w = waiting.current
+    if (!w || !checkedAt) return
+    waiting.current = null
+    void act(w.a, w.t, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finished check
+  }, [checkedAt])
   /** Carries out what was asked: the list, one animal on the map, a route, a message to whoever has it, a tool. */
-  const act = async (a: WsAsk, t: string) => {
+  const act = async (a: WsAsk, t: string, afterCheck = false) => {
     if (a.action === "tool" && a.tool) return ask(a.tool, t, true)
     if (a.action === "answer")
       return say(
@@ -2320,6 +2379,23 @@ function AskClue(p: ToolProps) {
       (a.place || a.lastSeen || !looks.length)
     )
       return routeTo(a.place ?? "", a.lastSeen, a.mode)
+    if (!looks.length && p.check && !afterCheck && (!checked || p.checking)) {
+      say(
+        p.checking
+          ? `I’m checking for animals that look like ${name} right now — one moment.`
+          : `I haven’t checked for animals that look like ${name} yet — checking now, it takes a few seconds.`
+      )
+      waiting.current = { a, t }
+      setThinking(true)
+      await p.check()
+      setThinking(false)
+      return setCheckedAt(Date.now())
+    }
+    if (!looks.length && afterCheck && !checked)
+      return say(
+        `I couldn’t check for animals that look like ${name} just now. Try again in a moment.`,
+        { tool: "recheck" }
+      )
     if (!looks.length)
       return sayNone(
         a.action === "contact" && checked
