@@ -2705,22 +2705,15 @@ function AskClue(p: ToolProps) {
           setV("")
         }}
       >
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-label={open ? "Hide Clue’s answers" : "Show Clue’s answers"}
-          className="shrink-0 cursor-pointer"
-        >
-          <Clue state="hello" width={40} alt="" />
-        </button>
+        {/* the user's own line: no Clue here, and a placeholder in the user's words — tapping it opens the answers */}
         <input
           value={v}
           onChange={(e) => setV(e.target.value)}
           onFocus={() => setOpen(true)}
-          placeholder="How can I help?"
+          onClick={() => setOpen(true)}
+          placeholder="Ask Clue a question…"
           aria-label="Ask Clue"
-          className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]"
+          className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3]"
         />
         <MicButton value={v} onText={setV} />
         <Button
@@ -2764,8 +2757,8 @@ function Bubble({
       {at >= 0 ? link.words : link.label}
     </button>
   )
-  // Clue speaking: a bubble as wide as what he says, with Clue beside it — not a full-width white bar, which reads
-  // as a field to type in; the read-aloud button sits in line with the words
+  // Clue speaking: a bubble as wide as what he says — not a full-width white bar, which reads as a field to type
+  // in; the read-aloud button sits in line with the words
   const bubble = (
     <div className="flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
       <p className="py-[7px] whitespace-pre-line">
@@ -2790,13 +2783,7 @@ function Bubble({
       />
     </div>
   )
-  if (!hero)
-    return (
-      <div className="flex items-end gap-1.5">
-        <Clue state="hello" width={34} alt="" className="mb-0.5 shrink-0" />
-        {bubble}
-      </div>
-    )
+  if (!hero) return bubble
   return (
     <div className="flex items-end gap-2">
       <Clue
