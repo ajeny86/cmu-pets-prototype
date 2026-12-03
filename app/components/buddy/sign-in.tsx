@@ -2,36 +2,195 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useState } from "react"
 
-import { signUp } from "@/lib/store"
+import { markReportChosen } from "@/lib/drafts"
+import { backPath, REPORT_PATH } from "@/lib/guide"
+import { TEST_OWNER, TEST_PET, TEST_PET_PIP, signInTestAccount } from "@/lib/pet-status"
+import { signUp, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
+import { Clue } from "@/components/buddy/clue"
+import { AiNote } from "@/components/buddy/kit"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 
-/** Demo sign-in: signs in to the demo account. It doesn't fill in any open report — that only happens when the user asks. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+/** Test account for trying the app quickly: the test owner Alex Demo with Max. Not a secret — there is no server. */
+const TEST = { email: TEST_OWNER.email, password: "1" }
+
+/** "maria.silva@…" → "Maria": a first name for the demo account until the profile has one. */
+const nameFrom = (email: string) => {
+  const w = email.split("@")[0].split(/[._\-+0-9]/).find(Boolean) ?? "Member"
+  return w[0].toUpperCase() + w.slice(1).toLowerCase()
+}
+
+/** The Google "G", as Google asks it to be shown on a sign-in button. */
+function GoogleG() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  )
+}
+
+/**
+ * Sign in (spec: Header — Sign in): email and password, or Google.
+ * There is no server yet (decided 2026-12-02), so nothing is checked or sent: email sign-in opens the account on
+ * this device, and Google says plainly that it comes with the server instead of pretending to work.
+ */
 export function SignIn() {
+  const s = useBuddy()
   const router = useRouter()
+  const hydrated = useHydrated()
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [show, setShow] = useState(false)
+  const [tried, setTried] = useState(false)
+  const [google, setGoogle] = useState(false)
+
+  if (hydrated && s.profile)
+    return (
+      <div className="flex flex-col gap-4 pt-2">
+        <BackLink href="/">Home</BackLink>
+        <AiNote title="✓  You’re signed in">
+          Signed in as {s.profile.name}. <Link href="/profile" className="underline">Open your profile</Link>
+        </AiNote>
+      </div>
+    )
+
+  const emailOk = EMAIL.test(email.trim())
+  const ready = emailOk && password.length > 0
+  const enter = (name: string, mail: string) => {
+    if (mail === TEST.email) signInTestAccount()
+    else signUp({ name, email: mail, phone: "", city: "Lisbon" }, false)
+    toast(`Welcome back, ${mail === TEST.email ? TEST_OWNER.name : name}`)
+    const next = backPath("/")
+    if (next.startsWith(REPORT_PATH)) markReportChosen() // back to the report they were on: no "continue or new?"
+    router.push(next)
+  }
+
   return (
     <div className="flex flex-col gap-4 pt-2">
       <BackLink href="/">Home</BackLink>
-      <PageTitle title="Sign in">Welcome back. Your pets, reports and drafts are kept in your account.</PageTitle>
-      <Button
-        className="self-start"
-        onClick={() => {
-          signUp({ name: "Demo member", email: "member@example.com", phone: "+351 900 000 000", city: "Lisbon" })
-          toast("Signed in")
-          router.push("/")
-        }}
-      >
-        Sign in to the demo account
-      </Button>
-      <p className="text-xs text-muted-foreground">Demo: sign-in is simulated on this device, no password is asked.</p>
-      <p className="text-sm">
-        New to buddy?{" "}
-        <Link href="/signup" className="font-bold text-navy underline">
-          Create account
-        </Link>
-      </p>
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8">
+        <div className="flex flex-col gap-3">
+          <Clue state="hello" width={120} />
+          <PageTitle title="Sign in">Welcome back. Your pets, reports and drafts are kept in your account.</PageTitle>
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <form
+            className="flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault()
+              setTried(true)
+              if (!ready) return
+              const mail = email.trim().toLowerCase()
+              // the test account comes with Max, so "Mark as lost" can be tried straight away
+              enter(nameFrom(mail), mail)
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="si-email">Email</Label>
+              <Input
+                id="si-email"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                placeholder="name@example.com"
+                value={email}
+                aria-invalid={tried && !emailOk}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              {tried && !emailOk && <span className="text-xs font-semibold text-destructive">Enter an email like name@example.com</span>}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="si-password">Password</Label>
+              <div className="relative">
+                <Input
+                  id="si-password"
+                  type={show ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="Your password"
+                  value={password}
+                  aria-invalid={tried && !password}
+                  className="pr-16"
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow((v) => !v)}
+                  aria-pressed={show}
+                  aria-label={show ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-3 my-auto h-8 rounded-full px-2 text-[13px] font-semibold text-navy hover:bg-tint"
+                >
+                  {show ? "Hide" : "Show"}
+                </button>
+              </div>
+              {tried && !password && <span className="text-xs font-semibold text-destructive">Enter your password</span>}
+            </div>
+
+            <Button type="submit" className="mt-1">
+              Sign in
+            </Button>
+
+            <div className="flex items-center gap-3 text-xs font-semibold text-muted-foreground" aria-hidden="true">
+              <span className="h-px flex-1 bg-border" />
+              or
+              <span className="h-px flex-1 bg-border" />
+            </div>
+
+            <Button type="button" variant="secondary" onClick={() => setGoogle(true)} aria-describedby={google ? "si-google-note" : undefined}>
+              <GoogleG />
+              Continue with Google
+            </Button>
+            {google && (
+              <p id="si-google-note" role="status" className="text-xs text-muted-foreground">
+                Google sign-in needs the buddy server, which isn’t ready yet. For now, sign in with your email.
+              </p>
+            )}
+          </form>
+
+          <p className="text-sm">
+            New to buddy?{" "}
+            <Link
+              href="/signup"
+              className="font-bold text-navy underline"
+              // keep "?next=…", so a new account also comes back to the page that sent them
+              onClick={(e) => {
+                e.preventDefault()
+                router.push(`/signup${window.location.search}`)
+              }}
+            >
+              Create account
+            </Link>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Test account: <span className="font-semibold text-navy">{TEST.email}</span>, password{" "}
+            <span className="font-semibold text-navy">{TEST.password}</span> — {TEST_OWNER.name} with {TEST_PET.name}, a {TEST_PET.breed.toLowerCase()}, and {TEST_PET_PIP.name}, a {TEST_PET_PIP.breed.toLowerCase()}.{" "}
+            <button
+              type="button"
+              className="font-semibold text-navy underline"
+              onClick={() => {
+                setEmail(TEST.email)
+                setPassword(TEST.password)
+                setTried(false)
+              }}
+            >
+              Fill it in
+            </button>
+          </p>
+          <p className="text-xs text-muted-foreground">Demo: there is no server yet, so the password isn’t checked and nothing leaves this device.</p>
+        </div>
+      </div>
     </div>
   )
 }

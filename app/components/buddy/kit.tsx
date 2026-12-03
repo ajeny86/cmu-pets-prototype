@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
+import { usePhotoBusy, whilePhotoLoads } from "@/lib/photo-busy"
 import { dismissToast, useToast } from "@/lib/toast"
 import { useDictation } from "@/lib/ai/speech"
 import { Button } from "@/components/ui/button"
@@ -310,16 +311,17 @@ export function PhotoPicker({
   variant = "default",
   className,
 }: {
-  onFile: (f: File) => void
+  onFile: (f: File) => void | Promise<void>
   label?: string
   variant?: "default" | "outline"
   className?: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
+  const busy = usePhotoBusy()
   return (
     <>
-      <Button type="button" variant={variant} className={className} onClick={() => ref.current?.click()}>
-        📷 {label}
+      <Button type="button" variant={variant} className={className} disabled={busy} aria-busy={busy} onClick={() => ref.current?.click()}>
+        {busy ? <Spinner /> : "📷"} {busy ? "Loading photo…" : label}
       </Button>
       <input
         ref={ref}
@@ -328,11 +330,28 @@ export function PhotoPicker({
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0]
-          if (f) onFile(f)
           e.target.value = ""
+          if (f) void whilePhotoLoads(() => onFile(f))
         }}
       />
     </>
+  )
+}
+
+/** A small turning ring for "loading" — plain CSS, so it keeps turning while the photo is read. */
+export function Spinner({ className }: { className?: string }) {
+  return <span aria-hidden className={cn("inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent", className)} />
+}
+
+/** "Loading your photo…" while a photo is being loaded and read; nothing otherwise. */
+export function PhotoLoading({ className }: { className?: string }) {
+  const busy = usePhotoBusy()
+  if (!busy) return null
+  return (
+    <p role="status" className={cn("flex items-center gap-2 text-[13px] leading-[18px] font-semibold text-pink-ink", className)}>
+      <Spinner />
+      Loading your photo — please wait, it can take up to half a minute.
+    </p>
   )
 }
 

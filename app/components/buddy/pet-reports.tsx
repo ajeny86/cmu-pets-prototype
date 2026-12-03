@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { cn } from "@/lib/utils"
-import { AREAS, type PetReport, type Status } from "@/lib/lost-pets/db"
+import { whereText, type PetReport, type Status } from "@/lib/lost-pets/db"
 import { STATUS_LABEL, reportPath, whenText } from "@/lib/lost-pets/query"
 import { Badge } from "@/components/ui/badge"
 
@@ -21,9 +21,14 @@ export function StatusBadge({ status }: { status: Status }) {
 export function ReportCard({ r }: { r: PetReport }) {
   return (
     <Link href={reportPath(r)} className="flex items-start gap-3 rounded-card bg-frost p-3.5 shadow-soft transition-shadow hover:shadow-[0_10px_26px_rgb(16_40_139/0.12)]">
-      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-tint text-2xl" aria-hidden>
-        {EMOJI[r.species]}
-      </span>
+      {r.photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- small static photo from public/
+        <img src={r.photo} alt="" loading="lazy" className="size-12 shrink-0 rounded-full object-cover" />
+      ) : (
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-tint text-2xl" aria-hidden>
+          {EMOJI[r.species]}
+        </span>
+      )}
       <span className="flex min-w-0 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-1.5">
           <StatusBadge status={r.status} />
@@ -36,7 +41,7 @@ export function ReportCard({ r }: { r: PetReport }) {
           {r.name ? ` · “${r.name}”` : ""}
         </b>
         <span className="text-[13px] leading-[18px] text-muted-foreground">
-          {r.place}, {AREAS[r.area].name} · {r.description}
+          {whereText(r)} · {r.description}
         </span>
       </span>
     </Link>

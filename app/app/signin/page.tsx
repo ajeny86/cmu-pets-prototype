@@ -5,10 +5,10 @@ import { Screen } from "@/components/buddy/screen"
 
 export const metadata: Metadata = { title: "Sign in" }
 
-/* Sign in for an existing user (spec: Header — Sign in). Demo: no password, nothing leaves this device. */
+/* Sign in for an existing user (spec: Header — Sign in): email and password, or Google. No server yet: nothing leaves this device. */
 export default function SignInPage() {
   return (
-    <Screen>
+    <Screen width="wide">
       <SignIn />
     </Screen>
   )

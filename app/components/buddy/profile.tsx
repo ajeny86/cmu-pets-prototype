@@ -1,0 +1,599 @@
+"use client"
+
+/* Owner profile (/profile) and pet profile (/pets/[id]) — the structure of the animal-hub wireframes
+   (09 User Profile, 10–12 Pet Profile default / expanded / lost), in buddy's style: content straight on the page,
+   thin lines between rows, no boxes inside boxes. Desktop: account menu on the left. Phone: a row of pills on top.
+   Only real data from this device is shown — no invented vaccines, visits or bookings. */
+
+import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
+import { useEffect, useState } from "react"
+
+import { cn } from "@/lib/utils"
+import { SERVICES } from "@/lib/demo-data"
+import { SEARCH, openSearch } from "@/lib/lost-search"
+import { petStatus, startLost, type PetStatus } from "@/lib/pet-status"
+import { getState, update, useBuddy, useHydrated, type BuddyState, type MyPet } from "@/lib/store"
+import { toast } from "@/lib/toast"
+import { Clue } from "@/components/buddy/clue"
+import { PetForm, ProfileForm } from "@/components/buddy/account"
+import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
+import { careKind, careProducts, careServices, careTabs, chipMatters } from "@/lib/pet-care"
+import { CountBadge, noteCount } from "@/components/buddy/app-header"
+import { CompleteDialog, MatchList, navyBtn, textBtn, whiteBtn } from "@/components/buddy/lost-search"
+import { BackLink, PageTitle } from "@/components/buddy/page-title"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+
+const day = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+const petLine = (p: MyPet) => [p.breed || p.species, p.colour].filter(Boolean).join(" · ")
+
+/* ---------- account menu ---------- */
+
+function AccountNav({ s }: { s: BuddyState }) {
+  const path = usePathname()
+  const item = (href: string, on: boolean) =>
+    cn(
+      "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-semibold text-navy transition-colors hover:bg-tint",
+      on && "bg-navy text-white hover:bg-navy"
+    )
+  return (
+    <nav aria-label="Account" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:sticky md:top-24 md:mx-0 md:self-start md:overflow-visible md:px-0">
+      <ul className="flex w-max gap-1.5 *:shrink-0 md:w-auto md:flex-col md:gap-1">
+        <li>
+          <Link href="/profile" className={item("/profile", path === "/profile")} aria-current={path === "/profile" ? "page" : undefined}>
+            <span className="md:flex-1">My profile</span>
+            <CountBadge n={noteCount(s)} />
+          </Link>
+        </li>
+        <li className="hidden px-3.5 pt-3 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase md:block">My pets</li>
+        {s.pets.map((p) => {
+          const href = `/pets/${p.id}`
+          const lost = petStatus(s, p).kind === "lost"
+          return (
+            <li key={p.id}>
+              <Link href={href} className={item(href, path === href)} aria-current={path === href ? "page" : undefined}>
+                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={28} className="rounded-full" />
+                <span className="flex flex-col leading-tight">
+                  {p.name}
+                  <span className={cn("hidden text-[11.5px] font-normal md:block", path === href ? "text-white/80" : "text-muted-foreground")}>{p.breed || p.species}</span>
+                </span>
+                {lost && (
+                  <Badge variant="lost" className="text-[10px]">
+                    Lost
+                  </Badge>
+                )}
+                <CountBadge n={noteCount(s, p.id)} className="md:ml-auto" />
+              </Link>
+            </li>
+          )
+        })}
+        <li>
+          <Link href="/pets" className={item("/pets", false)}>
+            + Add pet
+          </Link>
+        </li>
+        <li className="hidden md:mt-3 md:block">
+          <Link href="/pets" className={item("/pets", path === "/pets")}>
+            Reports & requests
+          </Link>
+        </li>
+        <li className="hidden md:block">
+          <Link href="/settings" className={item("/settings", false)}>
+            Settings
+          </Link>
+        </li>
+      </ul>
+    </nav>
+  )
+}
+
+function AccountLayout({ s, children }: { s: BuddyState; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-5 pt-2 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-10">
+      <AccountNav s={s} />
+      <div className="flex min-w-0 flex-col gap-7">{children}</div>
+    </div>
+  )
+}
+
+/* ---------- rows: "what needs your attention", events ---------- */
+
+type Row = { key: string; tone: "magenta" | "navy" | "teal"; title: string; text: string; action?: { label: string; href?: string; onClick?: () => void } }
+
+const DOT = { magenta: "bg-magenta", navy: "bg-navy", teal: "bg-teal" }
+
+function Rows({ rows, empty, show = 3 }: { rows: Row[]; empty: React.ReactNode; show?: number }) {
+  const [all, setAll] = useState(false)
+  if (!rows.length) return <p className="text-sm text-muted-foreground">{empty}</p>
+  const list = all ? rows : rows.slice(0, show)
+  return (
+    <div className="flex flex-col">
+      <ul className="flex flex-col">
+        {list.map((r) => (
+          <li key={r.key} className="flex flex-col gap-2 border-b border-line py-3.5 first:pt-1 last:border-0 sm:flex-row sm:items-center sm:gap-4">
+            <span className={cn("mt-1.5 hidden size-2.5 shrink-0 self-start rounded-full sm:block", DOT[r.tone])} aria-hidden />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="flex items-center gap-2 text-[15px] leading-5 text-navy">
+                <span className={cn("size-2 shrink-0 rounded-full sm:hidden", DOT[r.tone])} aria-hidden />
+                {r.title}
+              </b>
+              <span className="text-[13px] leading-[18px] text-muted-foreground">{r.text}</span>
+            </span>
+            {r.action &&
+              (r.action.href ? (
+                <Link href={r.action.href} onClick={r.action.onClick} className={cn(whiteBtn, "h-10 self-start px-4 text-[13.5px] sm:self-center")}>
+                  {r.action.label}
+                </Link>
+              ) : (
+                <Button variant="outline" size="sm" className="self-start sm:self-center" onClick={r.action.onClick}>
+                  {r.action.label}
+                </Button>
+              ))}
+          </li>
+        ))}
+      </ul>
+      {rows.length > show && (
+        <button type="button" className={cn(textBtn, "self-start pt-1")} onClick={() => setAll((v) => !v)} aria-expanded={all}>
+          {all ? "Show less" : `+ ${rows.length - show} more`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** What needs the owner's attention, from what is really on this device. */
+function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRouter>): Row[] {
+  const rows: Row[] = []
+  for (const p of pets) {
+    const st = petStatus(s, p)
+    if (st.kind === "lost" && st.newMatches > 0)
+      rows.push({
+        key: `m-${p.id}`,
+        tone: "magenta",
+        title: `${st.newMatches} potential match${st.newMatches > 1 ? "es" : ""} for ${p.name}`,
+        text: "Found or spotted animals that look like your pet — check them in the search workspace.",
+        action: { label: "Review", href: SEARCH.workspace, onClick: () => openSearch(st.id) },
+      })
+    if (st.kind === "draft")
+      rows.push({
+        key: `d-${p.id}`,
+        tone: "magenta",
+        title: `${p.name}’s lost report isn’t published`,
+        text: "Add when and where, and it goes on the search map.",
+        action: { label: "Continue", onClick: () => (startLost(p), router.push("/lost-found/lost/report")) },
+      })
+    if (!p.chip.trim() && chipMatters(p.species))
+      rows.push({ key: `c-${p.id}`, tone: "navy", title: `Add ${p.name}’s microchip number`, text: "It helps vets and shelters find you if your pet gets lost.", action: { label: "Add", href: `/pets/${p.id}?edit=1` } })
+    if (!p.photo)
+      rows.push({ key: `p-${p.id}`, tone: "navy", title: `Add a photo of ${p.name}`, text: "A photo makes a lost report much easier to recognise.", action: { label: "Add", href: `/pets/${p.id}?edit=1` } })
+  }
+  return rows
+}
+
+/* ---------- owner profile ---------- */
+
+function Avatar({ name, photo }: { name: string; photo?: string }) {
+  const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()
+  if (photo)
+    // eslint-disable-next-line @next/next/no-img-element -- the owner's own picture, any size
+    return <img src={photo} alt="" className="size-[72px] shrink-0 rounded-full object-cover shadow-[0_0_0_3px_#fff] md:size-24" />
+  return (
+    <span className="grid size-[72px] shrink-0 place-items-center rounded-full bg-[#dfe5fa] text-2xl font-extrabold text-navy shadow-[0_0_0_3px_#fff] md:size-24 md:text-3xl" aria-hidden>
+      {initials || "?"}
+    </span>
+  )
+}
+
+export function OwnerProfile() {
+  const s = useBuddy()
+  const router = useRouter()
+  const hydrated = useHydrated()
+  const [editing, setEditing] = useState(false)
+  if (!hydrated) return null
+  if (!s.profile)
+    return (
+      <div className="flex flex-col items-center gap-4 pt-6 text-center">
+        <Clue state="empty" width={140} />
+        <PageTitle title="Profile">You’re browsing as a guest.</PageTitle>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Link href="/signin" className={whiteBtn}>
+            Sign in
+          </Link>
+          <Link href="/signup" className={navyBtn}>
+            Create account
+          </Link>
+        </div>
+      </div>
+    )
+  const me = s.profile
+  const events: Row[] = s.requests.map((r) => ({
+    key: r.id,
+    tone: "teal",
+    title: r.title,
+    text: `${r.kind === "visit" ? "Visit request" : "Booking request"} · sent ${day(r.at)} · waiting for an answer`,
+  }))
+  return (
+    <AccountLayout s={s}>
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-4">
+          <Avatar name={me.name} photo={me.photo} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-h1 leading-tight">{me.name}</h1>
+            <span className="text-sm break-all text-navy">{me.email}</span>
+            <span className="text-sm text-muted-foreground">{[me.phone, me.city].filter(Boolean).join(" · ") || "No phone or city yet"}</span>
+          </div>
+        </div>
+        <Button variant="outline" size="sm" className="self-start sm:ml-auto sm:self-center" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+          {editing ? "Close" : "Edit profile"}
+        </Button>
+      </header>
+      {editing && (
+        <ProfileForm
+          key={me.email}
+          initial={me}
+          cta="Save changes"
+          submit={(p) => {
+            update((st) => void (st.profile = p))
+            setEditing(false)
+            toast("Profile saved")
+          }}
+        />
+      )}
+
+      <section className="flex flex-col gap-3">
+        <SectionTitle action={<Link href="/pets" className={textBtn}>+ Add pet</Link>}>My pets</SectionTitle>
+        {!s.pets.length ? (
+          <p className="text-sm text-muted-foreground">
+            No pets yet. <Link href="/pets" className="font-bold text-navy underline">Add your pet</Link> — then one tap marks it as lost.
+          </p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
+            {s.pets.map((p) => {
+              const st = petStatus(s, p)
+              return (
+                <li key={p.id}>
+                  <Link href={`/pets/${p.id}`} className="group flex flex-col items-start gap-1.5">
+                    <span className="relative">
+                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={104} className="rounded-full" />
+                      {st.kind === "lost" && (
+                        <Badge variant="lost" className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[11px]">
+                          Lost
+                        </Badge>
+                      )}
+                    </span>
+                    <b className="pt-1 text-base font-extrabold text-navy">{p.name}</b>
+                    <span className="text-[13px] leading-[18px] text-muted-foreground">{petLine(p)}</span>
+                    <span className="text-[13px] font-bold text-navy group-hover:underline">View profile →</span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <SectionTitle>What needs your attention</SectionTitle>
+        <Rows rows={attention(s, s.pets, router)} empty="All good — nothing needs your attention right now." />
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <SectionTitle>Upcoming</SectionTitle>
+        <Rows
+          rows={events}
+          empty={
+            <>
+              No bookings yet. Visits and services you request in <Link href="/services" className="font-bold text-navy underline">Services & Care</Link> show up here.
+            </>
+          }
+        />
+      </section>
+
+      <Button
+        variant="outline"
+        className="self-start"
+        onClick={() => {
+          update((st) => void (st.profile = null))
+          toast("Signed out — your pets and reports stay on this device")
+          router.push("/")
+        }}
+      >
+        Sign out
+      </Button>
+    </AccountLayout>
+  )
+}
+
+/* ---------- pet profile ---------- */
+
+type Tab = ReturnType<typeof careTabs>[number]
+
+/** The alarm: a lost pet's state in the Lost tag's colour, so it can't be missed, with the one thing to do next. */
+function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
+  const router = useRouter()
+  const [closing, setClosing] = useState(false)
+  if (st.kind === "home") return null
+  if (st.kind === "draft")
+    return (
+      <section className="flex flex-col gap-3 rounded-[22px] bg-pink p-4 text-navy md:p-5" aria-live="polite">
+        <b className="text-[19px] leading-6 font-extrabold">Continue and publish {p.name}’s report?</b>
+        <p className="text-[14px] leading-5">
+          Most of it is already filled in from {p.name}’s profile. Clue only asks what’s missing — where and when — then the report goes on the search map.
+        </p>
+        <Button
+          className="self-start"
+          onClick={() => {
+            startLost(p)
+            router.push("/lost-found/lost/report")
+          }}
+        >
+          Continue the report
+        </Button>
+      </section>
+    )
+  return (
+    <section className="flex flex-col gap-3 rounded-[22px] bg-pink p-4 text-navy md:p-5" aria-live="polite">
+      <span className="self-start rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-pink-ink">On the search map since {day(st.since)}</span>
+      <b className="text-[19px] leading-6 font-extrabold">
+        {st.newMatches ? `${st.newMatches} new potential match${st.newMatches > 1 ? "es" : ""} for ${p.name}` : `We’re looking for ${p.name}`}
+      </b>
+      <p className="text-[14px] leading-5">
+        {st.newMatches ? "Check them below or on the map." : "Every new found and spotted report is compared with yours."}
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={navyBtn}>
+          Open the search & map
+        </Link>
+        <Button
+          variant="green"
+          onClick={() => {
+            openSearch(st.id)
+            setClosing(true)
+          }}
+        >
+          {p.name} is back home
+        </Button>
+      </div>
+      <CompleteDialog open={closing} onClose={() => setClosing(false)} />
+    </section>
+  )
+}
+
+/** The lost pet's potential matches, best first, right on its profile — the same rows as in the search. */
+function PetMatches({ p, st }: { p: MyPet; st: Exclude<PetStatus, { kind: "home" }> }) {
+  const s = useBuddy()
+  // the match rows act on the open report: open this pet's one
+  useEffect(() => {
+    if (getState().draft.id !== st.id) openSearch(st.id)
+  }, [st.id])
+  const rep = s.draft.id === st.id ? s.draft : (s.drafts.find((x) => x.id === st.id) ?? s.reports.find((r) => r.id === st.id)?.draft)
+  const all = (rep?.search?.matches ?? []).filter((m) => m.status !== "dismissed").sort((a, b) => a.rank - b.rank)
+  const show = all.slice(0, 3)
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <SectionTitle>Potential matches</SectionTitle>
+        {all.length > 0 && (
+          <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={textBtn}>
+            {all.length > show.length ? `All ${all.length} on the map →` : "See on the map →"}
+          </Link>
+        )}
+      </div>
+      {show.length ? (
+        <MatchList matches={show} />
+      ) : (
+        <p className="text-sm leading-5 text-muted-foreground">
+          {st.kind === "draft"
+            ? `Animals found or spotted that could be ${p.name} show up here once the report has where and when.`
+            : `No potential matches yet. We’ll show them here as soon as someone reports an animal like ${p.name}.`}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function TabBody({ tab, p }: { tab: Tab; p: MyPet }) {
+  if (tab === "Vaccinations")
+    return (
+      <p className="text-sm leading-5 text-muted-foreground">
+        No vaccinations recorded for {p.name} on this device yet.{" "}
+        <Link href={`/services/${SERVICES.find((x) => x.topic === "Vaccinations")?.id ?? ""}`} className="font-bold text-navy underline">
+          Find a vet for vaccinations
+        </Link>
+      </p>
+    )
+  if (tab === "Health")
+    return (
+      <p className="text-sm leading-5 text-muted-foreground">
+        No health records yet. Features we know: {p.traits || "none added"}.{" "}
+        <Link href={`/services/${SERVICES.find((x) => x.topic === "Vet visit")?.id ?? ""}`} className="font-bold text-navy underline">
+          {careKind(p.species) === "other" ? "Book a vet for exotic pets" : "Book a vet visit"}
+        </Link>
+      </p>
+    )
+  const items =
+    tab === "Products"
+      ? careProducts(p.species).map((x) => ({ id: x.id, href: `/shop/${x.id}`, icon: x.emoji, title: x.title, meta: `${x.cat} · ${x.size} · ${x.price}` }))
+      : careServices(p.species).map((x) => ({ id: x.id, href: `/services/${x.id}`, icon: "✚", title: x.title, meta: `${x.topic} · ${x.meta}` }))
+  return (
+    <ul className="flex flex-col">
+      {items.map((x) => (
+        <li key={x.id} className="border-b border-line last:border-0">
+          <Link href={x.href} className="flex items-center gap-3 py-3 hover:opacity-80">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint text-lg" aria-hidden>
+              {x.icon}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <b className="text-[14.5px] text-navy">{x.title}</b>
+              <span className="truncate text-[12.5px] text-muted-foreground">{x.meta}</span>
+            </span>
+            <span className="text-navy" aria-hidden>
+              →
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function PetProfile({ id }: { id: string }) {
+  const s = useBuddy()
+  const router = useRouter()
+  const hydrated = useHydrated()
+  const [editing, setEditing] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("edit"))
+  const [tab, setTab] = useState<Tab>("Vaccinations")
+  if (!hydrated) return null
+  const p = s.pets.find((x) => x.id === id)
+  if (!p)
+    return (
+      <div className="flex flex-col gap-4 pt-2">
+        <BackLink href="/profile">My profile</BackLink>
+        <PageTitle title="Pet not found">This pet isn’t saved on this device.</PageTitle>
+        <Link href="/pets" className={cn(navyBtn, "self-start")}>
+          My pets
+        </Link>
+      </div>
+    )
+  const st = petStatus(s, p)
+  const lost = st.kind !== "home"
+  const tabs: readonly Tab[] = careTabs(p.species)
+  const shown = tabs.includes(tab) ? tab : tabs[0]
+  const facts: [string, string][] = [
+    ["Animal", [p.species, p.breed].filter(Boolean).join(" · ")],
+    ["Colour", p.colour],
+    ["Microchip", p.chip || (chipMatters(p.species) ? "Not recorded" : "")],
+    ["Features", p.traits],
+    ["Home area", [p.city, "private"].filter(Boolean).join(" · ")],
+  ]
+  const markLost = () => {
+    startLost(p)
+    router.push("/lost-found/lost/report")
+  }
+  const care = (
+    <section className="flex flex-col gap-3">
+      <div role="tablist" aria-label={`${p.name}’s care`} className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+        {tabs.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={shown === t}
+            onClick={() => setTab(t)}
+            className={cn(
+              "h-9 shrink-0 cursor-pointer rounded-full px-4 text-[14px] font-semibold text-navy transition-colors hover:bg-tint",
+              shown === t && "bg-navy text-white hover:bg-navy"
+            )}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={shown}>
+        <TabBody tab={shown} p={p} />
+      </div>
+    </section>
+  )
+  return (
+    <AccountLayout s={s}>
+      <BackLink href="/profile">My profile</BackLink>
+      {/* lost: a smaller photo next to the name, so the alarm below is on the first screen of a phone */}
+      <header className={cn("-mt-3 flex gap-5 md:flex-row md:items-end", lost ? "flex-row items-center gap-4" : "flex-col")}>
+        {lost ? (
+          p.photo ? (
+            // eslint-disable-next-line @next/next/no-img-element -- local photos, often data: URLs from the camera
+            <img src={p.photo} alt="" className="h-auto w-[140px] shrink-0 self-start rounded-[20px] md:w-[240px] md:rounded-[24px]" />
+          ) : (
+            <PetPhoto emoji={speciesEmoji(p.species)} size={112} className="shrink-0 rounded-[20px]" />
+          )
+        ) : (
+          p.photo ? (
+            // the whole photo in its own shape: a long gecko or dachshund isn't cut to a square
+            // eslint-disable-next-line @next/next/no-img-element -- local photos, often data: URLs from the camera
+            <img src={p.photo} alt="" className="h-auto max-h-[420px] w-full max-w-[480px] rounded-[24px] object-contain object-left md:w-[320px]" />
+          ) : (
+            <PetPhoto emoji={speciesEmoji(p.species)} size={200} className="aspect-square h-auto! w-full! max-w-[320px] rounded-[24px] md:w-[200px]!" />
+          )
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <Badge variant={lost ? "lost" : "other"} className="text-xs">
+              {st.kind === "lost" ? "Lost" : st.kind === "draft" ? "Lost · not published" : "At home"}
+            </Badge>
+            <h1 className="text-h1 leading-tight">{p.name}</h1>
+            <span className="text-sm text-muted-foreground">{petLine(p)}</span>
+          </div>
+          {!lost && (
+            <>
+              <Button className="self-start" onClick={markLost}>
+                Mark as lost
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Mark as lost fills in a report from this profile. Clue only asks where and when — then it goes on the search map.
+              </p>
+            </>
+          )}
+        </div>
+      </header>
+
+      {/* a lost pet: finding them comes first — the alarm, then the matches */}
+      {st.kind !== "home" && (
+        <>
+          <StatusBand p={p} st={st} />
+          <PetMatches p={p} st={st} />
+        </>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between gap-3">
+          <SectionTitle>About {p.name}</SectionTitle>
+          <button type="button" className={textBtn} onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+            {editing ? "Close" : "Edit"}
+          </button>
+        </div>
+        {editing ? (
+          <PetForm
+            initial={p}
+            onCancel={() => setEditing(false)}
+            onSave={(next) => {
+              update((x) => void (x.pets = x.pets.map((y) => (y.id === p.id ? { ...next, id: p.id } : y))))
+              setEditing(false)
+              toast(`${next.name} saved`)
+            }}
+          />
+        ) : (
+          <dl className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13.5px] leading-[19px]">
+            {facts
+              .filter(([, v]) => v)
+              .map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="font-bold text-navy">{k}</dt>
+                  <dd className={cn("text-navy", v === "Not recorded" && "text-muted-foreground")}>{v}</dd>
+                </div>
+              ))}
+          </dl>
+        )}
+      </section>
+
+      {lost ? (
+        // health and care still there, but folded away: while the pet is lost, finding them is what matters
+        <details className="group flex flex-col gap-3">
+          <summary className={cn(textBtn, "list-none")}>
+            <span className="group-open:hidden">Show health & care ▾</span>
+            <span className="hidden group-open:inline">Hide health & care ▴</span>
+          </summary>
+          <div className="pt-3">{care}</div>
+        </details>
+      ) : (
+        <>
+          <section className="flex flex-col gap-2">
+            <SectionTitle>What needs your attention</SectionTitle>
+            <Rows rows={attention(s, [p], router)} empty={`All good — nothing needs your attention for ${p.name}.`} />
+          </section>
+          {care}
+        </>
+      )}
+    </AccountLayout>
+  )
+}

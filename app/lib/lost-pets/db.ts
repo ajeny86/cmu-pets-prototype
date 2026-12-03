@@ -3,6 +3,7 @@
    Read by lib/lost-pets/query.ts → the AI connector (/api/mcp), the REST API (/api/lost-pets) and /lost-found/reports. */
 
 import type { LatLng } from "@/lib/ai/engine"
+import { DEMO_LISBON } from "@/lib/lost-pets/demo-lisbon"
 
 export type Species = "dog" | "cat" | "bird" | "rabbit" | "other"
 export type Size = "small" | "medium" | "large"
@@ -36,6 +37,10 @@ export type PetReport = {
   description: string
   /** Where the animal is now (found reports). */
   now: string | null
+  /** The reporter's photo (a file in public/), when there is one. */
+  photo?: string | null
+  /** Test dataset this report came from, so the whole set can be found and removed. */
+  dataset?: string
 }
 
 /** Neighbourhoods the demo knows, with an approximate centre and other spellings (Russian). */
@@ -55,12 +60,24 @@ export const AREAS = {
   alvalade: { name: "Alvalade", city: "Lisbon", ll: [38.7517, -9.1408], aka: "Алваладе" },
   benfica: { name: "Benfica", city: "Lisbon", ll: [38.7506, -9.2003], aka: "Бенфика" },
   "parque-das-nacoes": { name: "Parque das Nações", city: "Lisbon", ll: [38.7681, -9.0947], aka: "Парк наций|Парке-даш-Насоеш|Парк Наций" },
+  ajuda: { name: "Ajuda", city: "Lisbon", ll: [38.7071, -9.1984], aka: "Ажуда" },
+  areeiro: { name: "Areeiro", city: "Lisbon", ll: [38.7425, -9.1335], aka: "Арейру|Арейро" },
+  marvila: { name: "Marvila", city: "Lisbon", ll: [38.7448, -9.106], aka: "Марвила" },
+  campolide: { name: "Campolide", city: "Lisbon", ll: [38.7307, -9.1627], aka: "Камполиде|Камполиди" },
+  "santa-maria-maior": { name: "Santa Maria Maior", city: "Lisbon", ll: [38.7114, -9.1352], aka: "Санта-Мария-Майор|Санта Мария Майор" },
+  "sao-vicente": { name: "São Vicente", city: "Lisbon", ll: [38.7172, -9.1265], aka: "Сан-Висенте|Сан Висенте" },
+  "santo-antonio": { name: "Santo António", city: "Lisbon", ll: [38.7206, -9.146], aka: "Санту-Антониу|Санто Антонио" },
+  lumiar: { name: "Lumiar", city: "Lisbon", ll: [38.77, -9.16], aka: "Лумиар" },
+  carnide: { name: "Carnide", city: "Lisbon", ll: [38.76, -9.187], aka: "Карниде|Карниди" },
   ribeira: { name: "Ribeira", city: "Porto", ll: [41.1406, -8.6131], aka: "Рибейра" },
   boavista: { name: "Boavista", city: "Porto", ll: [41.1579, -8.6291], aka: "Боавишта|Боависта" },
 } satisfies Record<string, { name: string; city: string; ll: LatLng; aka: string }>
 
 export type AreaKey = keyof typeof AREAS
 
-/** The reports. Empty for now: the demo animals were removed — real reports go here.
-    The old demo set is in git history (commit 1e03ec0) if it's ever needed again. */
-export const REPORTS: PetReport[] = []
+/** The reports: the imported Lisbon test set (lib/lost-pets/demo-lisbon.ts). Real reports go here too.
+    The older demo set is in git history (commit 1e03ec0) if it's ever needed again. */
+export const REPORTS: PetReport[] = [...DEMO_LISBON]
+
+/** "Rossio, Baixa" — or just the area when a report only gives the area (no landmark, no exact spot). */
+export const whereText = (r: Pick<PetReport, "place" | "area">) => (r.place ? `${r.place}, ${AREAS[r.area].name}` : `${AREAS[r.area].name} (area only)`)

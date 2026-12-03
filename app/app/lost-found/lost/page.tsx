@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { MemberChoice } from "@/components/buddy/lost-flow"
 import { Screen } from "@/components/buddy/screen"
 
-export const metadata: Metadata = { title: "Already a member?" }
+export const metadata: Metadata = { title: "I lost my pet" }
 
 /* 10 · Already a member? (Figma 461:1443) */
 export default function Page() {

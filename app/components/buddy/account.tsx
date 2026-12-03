@@ -4,14 +4,18 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
-import { applyProfile, cap, field, freshDraft, petLabel } from "@/lib/ai/story"
+import { cap, field, petLabel } from "@/lib/ai/story"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
 import { ADOPTION } from "@/lib/demo-data"
+import { markReportChosen } from "@/lib/drafts"
+import { backPath, REPORT_PATH } from "@/lib/guide"
 import { SEARCH, openSearch, searchStatus } from "@/lib/lost-search"
+import { startLost } from "@/lib/pet-status"
 import { resetAll, signUp, uid, update, useBuddy, useHydrated, type MyPet, type Profile } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { AiNote, PetPhoto, PhotoPicker, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
+import { AiNote, PetPhoto, PhotoLoading, PhotoPicker, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
+import { usePhotoBusy } from "@/lib/photo-busy"
 import { PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -27,7 +31,7 @@ function TextInput({ id, label, value, onChange, type = "text", placeholder }: {
   )
 }
 
-function ProfileForm({ initial, submit, cta }: { initial: Profile; submit: (p: Profile) => void; cta: string }) {
+export function ProfileForm({ initial, submit, cta }: { initial: Profile; submit: (p: Profile) => void; cta: string }) {
   const [p, setP] = useState(initial)
   const set = (k: keyof Profile) => (v: string) => setP({ ...p, [k]: v })
   const valid = p.name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)
@@ -81,7 +85,9 @@ export function SignUp() {
           submit={(p) => {
             signUp(p, demoPet)
             toast(`Welcome, ${p.name}!`)
-            router.push("/pets")
+            const next = backPath("/pets")
+            if (next.startsWith(REPORT_PATH)) markReportChosen()
+            router.push(next)
           }}
         />
         <label className="flex items-center gap-2 text-sm">
@@ -93,9 +99,10 @@ export function SignUp() {
   )
 }
 
-function PetForm({ onSave, onCancel }: { onSave: (p: MyPet) => void; onCancel: () => void }) {
-  const [p, setP] = useState<MyPet>({ id: uid(), name: "", species: "", breed: "", colour: "", traits: "", chip: "", city: "", home: "Saved in your profile · private", photo: "" })
+export function PetForm({ initial, onSave, onCancel }: { initial?: MyPet; onSave: (p: MyPet) => void; onCancel: () => void }) {
+  const [p, setP] = useState<MyPet>(initial ?? { id: uid(), name: "", species: "", breed: "", colour: "", traits: "", chip: "", city: "", home: "Saved in your profile · private", photo: "" })
   const [note, setNote] = useState<string | null>(null)
+  const busy = usePhotoBusy()
   const set = (k: keyof MyPet) => (v: string) => setP((x) => ({ ...x, [k]: v }))
   return (
     <div className="flex flex-col gap-3 rounded-card bg-white p-4 shadow-soft md:p-6">
@@ -115,7 +122,7 @@ function PetForm({ onSave, onCancel }: { onSave: (p: MyPet) => void; onCancel: (
               setNote(r.kind ? `✧ Looks like a ${r.kind.toLowerCase()}${r.breed ? ` (${r.breed})` : ""} — check the details` : "✧ Couldn’t read the photo — add the details yourself")
             }}
           />
-          {note && <span className="text-xs font-semibold text-pink-ink">{note}</span>}
+          {busy ? <PhotoLoading /> : note && <span className="text-xs font-semibold text-pink-ink">{note}</span>}
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -143,12 +150,9 @@ export function MyPets() {
   const router = useRouter()
   const [adding, setAdding] = useState(false)
   const lostButton = (p: MyPet) => {
-    // a fresh report from this pet's profile
-    update((st) => {
-      st.currentReport = null
-      st.draft = applyProfile(freshDraft(), p, st.profile?.phone || st.profile?.email || "").draft
-    })
-    router.push("/lost-found/lost/quick")
+    // the pet's lost report, filled in from its profile: only when and where are asked
+    startLost(p)
+    router.push("/lost-found/lost/report")
   }
   const favs = ADOPTION.filter((a) => s.favourites.includes(a.id))
   return (
@@ -176,10 +180,11 @@ export function MyPets() {
           {s.pets.map((p) => (
             <div key={p.id} className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft md:bg-white">
               <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={64} />
-              <div className="min-w-0 flex-1">
+              <Link href={`/pets/${p.id}`} className="min-w-0 flex-1">
                 <b className="block text-base font-extrabold">{p.name}</b>
                 <span className="block truncate text-xs text-muted-foreground">{[p.species, p.breed, p.colour].filter(Boolean).join(" · ")}</span>
-              </div>
+                <span className="text-xs font-semibold text-navy underline">View profile</span>
+              </Link>
               <div className="flex flex-col gap-1.5">
                 <Button size="sm" className="bg-pink text-white shadow-none hover:bg-pink hover:brightness-105" onClick={() => lostButton(p)}>
                   Lost
@@ -246,47 +251,6 @@ export function MyPets() {
           </ul>
         </section>
       )}
-    </div>
-  )
-}
-
-export function ProfilePage() {
-  const s = useBuddy()
-  const router = useRouter()
-  const hydrated = useHydrated()
-  if (!hydrated) return null
-  if (!s.profile)
-    return (
-      <div className="flex flex-col items-center gap-4 pt-6 text-center">
-        <Clue state="empty" width={140} />
-        <PageTitle title="Profile">You’re browsing as a guest.</PageTitle>
-        <Link href="/signup" className="inline-flex h-12 items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white">
-          Create account
-        </Link>
-      </div>
-    )
-  return (
-    <div className="flex flex-col gap-4">
-      <PageTitle title="Profile">Your account and contact details.</PageTitle>
-      <ProfileForm
-        key={s.profile.email}
-        initial={s.profile}
-        cta="Save changes"
-        submit={(p) => {
-          update((st) => void (st.profile = p))
-          toast("Profile saved")
-        }}
-      />
-      <Button
-        variant="outline"
-        onClick={() => {
-          update((st) => void (st.profile = null))
-          toast("Signed out — your pets and reports stay on this device")
-          router.push("/")
-        }}
-      >
-        Sign out
-      </Button>
     </div>
   )
 }

@@ -5,16 +5,17 @@ import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 
 import { CITY_LL, type LatLng } from "@/lib/ai/engine"
-import { cap, counts, field, petLabel, setField, type LostDraft } from "@/lib/ai/story"
+import { cap, counts, field, petLabel, reportProgress, setField, type FieldKey, type LostDraft } from "@/lib/ai/story"
 import { DEFAULT_CENTER, fmtKm, kmBetween, nearestPlaces } from "@/lib/demo-data"
 import { sightings } from "@/lib/match"
-import { SEARCH } from "@/lib/lost-search"
-import { signInDemo } from "@/lib/guide"
-import { currentReport, useBuddy } from "@/lib/store"
+import { SEARCH, publishSearch } from "@/lib/lost-search"
+import { signInPath } from "@/lib/guide"
+import { lostPathFor, petStatus } from "@/lib/pet-status"
+import { currentReport, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { AiNote, LinkCard, PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
-import { centerFor, Pill, Progress, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
+import { centerFor, Pill, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -38,11 +39,38 @@ function useCenter(d: LostDraft) {
 export function MemberChoice() {
   const s = useBuddy()
   const router = useRouter()
-  const signIn = () => {
-    signInDemo()
-    toast("Signed in · your pet’s details are added from your profile")
-    router.push("/lost-found/lost/quick")
-  }
+  const hydrated = useHydrated()
+  // signed in with saved pets: no member question — pick the pet, its profile fills the report
+  if (hydrated && s.profile && s.pets.length)
+    return (
+      <div className="flex flex-col gap-4 pt-2">
+        <BackLink href="/lost-found">Lost & Found</BackLink>
+        <PageTitle title="Which pet is missing?">I’m sorry. Pick your pet — I’ll fill in the report from their profile, so you only add when and where.</PageTitle>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {s.pets.map((p) => {
+            const lost = petStatus(s, p).kind === "lost"
+            return (
+              <LinkCard
+                key={p.id}
+                dark
+                onClick={() => router.push(lostPathFor(p))}
+                tag={<PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={44} className="rounded-full" />}
+                title={p.name}
+                description={lost ? "Already on the search map — open the search" : [p.species, p.breed, p.colour].filter(Boolean).join(" · ")}
+              />
+            )
+          })}
+          <LinkCard
+            href="/lost-found/lost/report"
+            tag={<Badge variant="other" className="text-xs">other</Badge>}
+            title="Another animal"
+            description="Not in your profile. Tell Clue what happened — by voice or text."
+          />
+        </div>
+      </div>
+    )
+  // to the sign-in page; back here afterwards, where the member picks the pet that is missing
+  const signIn = () => router.push(signInPath("/lost-found/lost"))
   return (
     <div className="flex flex-col gap-4 pt-2">
       <BackLink href="/lost-found">Lost & Found</BackLink>
@@ -53,7 +81,7 @@ export function MemberChoice() {
           onClick={signIn}
           tag={<Badge variant="lost" className="text-xs">Yes</Badge>}
           title={s.profile ? `Continue as ${s.profile.name}` : "Sign in · Lost button"}
-          description="Your pet’s name, photo, chip and home area fill in automatically. Just add when and where."
+          description="Your pet’s name, photo and the details in its profile fill in automatically. Just add when and where."
         />
         <LinkCard
           href="/lost-found/lost/report"
@@ -62,41 +90,7 @@ export function MemberChoice() {
           description="No account needed. Tell the AI Guide what happened — by voice or text."
         />
       </div>
-      <p className="text-xs text-muted-foreground">Demo: sign-in is simulated on this device, no password is asked.</p>
-    </div>
-  )
-}
-
-/* ---------- 13 · Member · Lost button (when + where only) ---------- */
-export function QuickReport() {
-  const s = useBuddy()
-  const router = useRouter()
-  const d = s.draft
-  const pet = s.pets[0]
-  const timeSet = !!field(d, "time").v
-  return (
-    <div className="flex flex-col gap-4">
-      <PageTitle title="Report your pet as lost">Your profile details are already in the report.</PageTitle>
-      <Progress d={d} />
-      <AiNote>
-        I’ve added {pet ? `${pet.name}’s` : "your pet’s"} photo, chip and home area from your profile. I only need two things: when and where.
-      </AiNote>
-      <div className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft md:bg-white">
-        <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={64} />
-        <div className="min-w-0">
-          <b className="block text-base font-extrabold">{petLabel(d)}</b>
-          <span className="block text-xs text-muted-foreground">{[field(d, "species").v, d.photoBreed, field(d, "chip").v].filter(Boolean).join(" · ")}</span>
-        </div>
-        <Link href="/lost-found/lost/report" className="ml-auto shrink-0 text-xs font-semibold underline">
-          Edit all
-        </Link>
-      </div>
-      <SectionTitle>When did you last see {petLabel(d)}?</SectionTitle>
-      <ReportFields d={d} keys={["time"]} />
-      <Button disabled={!timeSet} onClick={() => router.push("/lost-found/lost/location")}>
-        Next: where ↓
-      </Button>
-      {!pet && <p className="text-xs text-muted-foreground">No pet saved in your profile yet — add one in My pets.</p>}
+      <p className="text-xs text-muted-foreground">Signing in opens the sign-in page; you come back here to pick your pet.</p>
     </div>
   )
 }
@@ -129,13 +123,22 @@ export function LocationStep() {
     })
   )
   const missing = counts(d).missing
-  // "Search for my pet": the report stays a saved draft — nothing is published
-  const submit = () => router.push(SEARCH.searching)
-  const okToSubmit = !!(chosen || d.lostPin || city) && missing === 0
+  // Started from a pet's profile ("Mark as lost") by a member: publish on the search map, then search.
+  // Otherwise "Search for my pet": the report stays a saved draft — nothing is published.
+  const publishNow = !!(d.fromPet && s.profile?.email)
+  const submit = () => {
+    if (publishNow && s.profile) {
+      publishSearch(s.profile.email)
+      toast(`${petLabel(d)} is marked as lost — the report is on the map`)
+    }
+    router.push(SEARCH.searching)
+  }
+  // anything else matching needs that is still empty (e.g. a dog's size) is asked right here, not after a bounce
+  const still = reportProgress(d).missing.filter((k) => k !== "location" && k !== "photo") as FieldKey[]
+  const okToSubmit = !!(chosen || d.lostPin || city) && missing === 0 && reportProgress(d).ready
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title="Let’s find the right place">One step at a time. An approximate area is okay.</PageTitle>
-      <Progress d={d} />
       <AiNote>
         {said
           ? `You said “${said}”. Pick the right place, or mark the exact spot where you last saw ${petLabel(d)}.`
@@ -204,15 +207,24 @@ export function LocationStep() {
       <p className="text-xs text-muted-foreground">
         {chosen ? `Selected: ${chosen}` : "Possible places · none selected"} {missing ? `· ${missing} required detail${missing > 1 ? "s" : ""} still missing in the report` : ""}
       </p>
+      {still.length > 0 && (
+        <>
+          <SectionTitle>One more thing before the search</SectionTitle>
+          <ReportFields d={d} keys={still} />
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button variant="green" disabled={!okToSubmit} onClick={submit}>
-          Search for my pet
+          {publishNow ? "Publish on the map & search" : "Search for my pet"}
         </Button>
-        <Button variant="outline" onClick={() => router.push(s.profile ? "/lost-found/lost/quick" : "/lost-found/lost/report")}>
+        <Button variant="outline" onClick={() => router.push("/lost-found/lost/report")}>
           Back to the report
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">Your home area stays private. Only the lost location is shown publicly.</p>
+      <p className="text-xs text-muted-foreground">
+        {publishNow ? `Publishing puts ${petLabel(d)}’s report on the buddy search map, so people who find or see ${petLabel(d)} can recognise it. ` : ""}
+        Your home area and email stay private. Only the lost location is shown publicly.
+      </p>
     </div>
   )
 }
