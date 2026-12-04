@@ -102,7 +102,7 @@ export function ArrowRightIcon({ size = 20, ...p }: IconProps) {
 /* Topic icons (Home · "Or explore by topic") */
 export function SearchTopicIcon({ size = 28, ...p }: IconProps) {
   return (
-    <svg {...svg(size, p)} {...line} stroke="#10288b">
+    <svg {...line} stroke="#10288b" {...svg(size, p)}>
       <circle cx="10.5" cy="10.5" r="6" fill="#e6ebfb" />
       <path d="M15 15l4.5 4.5" />
     </svg>
@@ -111,7 +111,7 @@ export function SearchTopicIcon({ size = 28, ...p }: IconProps) {
 
 export function HeartTopicIcon({ size = 28, ...p }: IconProps) {
   return (
-    <svg {...svg(size, p)} {...line} stroke="#a524b6">
+    <svg {...line} stroke="#a524b6" {...svg(size, p)}>
       <path fill="#fce3fe" d="M12 19.5s-7.2-4.4-7.2-10a4.1 4.1 0 0 1 7.2-2.7 4.1 4.1 0 0 1 7.2 2.7c0 5.6-7.2 10-7.2 10z" />
     </svg>
   )
@@ -119,7 +119,7 @@ export function HeartTopicIcon({ size = 28, ...p }: IconProps) {
 
 export function CareTopicIcon({ size = 28, ...p }: IconProps) {
   return (
-    <svg {...svg(size, p)} {...line} stroke="#00594d">
+    <svg {...line} stroke="#00594d" {...svg(size, p)}>
       <rect x="4" y="7.5" width="16" height="12" rx="3" fill="#def3e7" />
       <path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M12 10.8v5.4M9.3 13.5h5.4" />
     </svg>
@@ -128,7 +128,7 @@ export function CareTopicIcon({ size = 28, ...p }: IconProps) {
 
 export function BagTopicIcon({ size = 28, ...p }: IconProps) {
   return (
-    <svg {...svg(size, p)} {...line} stroke="#5241c0">
+    <svg {...line} stroke="#5241c0" {...svg(size, p)}>
       <path fill="#ebe8ff" d="M5.5 8.5h13l-1 10.5a1.6 1.6 0 0 1-1.6 1.5H8.1a1.6 1.6 0 0 1-1.6-1.5z" />
       <path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" />
     </svg>

@@ -50,11 +50,14 @@ export function AskPill({
   placeholder = "Tell me what you need…",
   className,
   onSend,
+  examples = true,
 }: {
   placeholder?: string
   className?: string
   /** Instead of Clue's routing (other pages). */
   onSend?: (text: string) => void
+  /** "Try asking me" with example questions under the box (phones); the tablet and desktop Home goes without. */
+  examples?: boolean
 }) {
   const router = useRouter()
   const [v, setV] = useState("")
@@ -103,7 +106,7 @@ export function AskPill({
         </Button>
       </form>
       {ask && <ClueAsks plan={ask} onDone={() => setAsk(null)} />}
-      {!onSend && (
+      {!onSend && examples && (
         <div className="flex flex-col gap-2">
           <span className="text-[13px] font-bold text-navy">Try asking me</span>
           <div className="flex flex-wrap gap-2">

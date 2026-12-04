@@ -161,6 +161,9 @@ function AccountMenu() {
               <CountBadge n={noteCount(s, p.id)} />
             </Link>
           ))}
+          <Link role="menuitem" href="/pets" className={item}>
+            My pets
+          </Link>
           <Link role="menuitem" href="/settings" className={item}>
             Settings
           </Link>
