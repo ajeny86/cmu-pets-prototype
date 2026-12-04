@@ -129,11 +129,26 @@ export function AskPill({
     with × in the corner"). It never scrolls away. Folded, it is only Clue in the corner saying "Questions? Tap me" — no
     long empty box across the page. Tapping him unfolds the message box and his panel above it (his hello, what to try,
     his question when a message could mean two things); × or Esc folds it back. `className` places the unfolded box. */
-export function ClueDock({ placeholder = "Ask Clue a question…", className }: { placeholder?: string; className?: string }) {
+export function ClueDock({
+  placeholder = "Ask Clue a question…",
+  className,
+  inMenu = false,
+}: {
+  placeholder?: string
+  className?: string
+  /** Tablet and computer: Clue stands in the page's menu on the left (`ClueInMenu`), not in the corner. */
+  inMenu?: boolean
+}) {
   const router = useRouter()
   const [v, setV] = useState("")
   const [open, setOpen] = useState(false)
   const [ask, setAsk] = useState<Exclude<Plan, { kind: "go" }> | null>(null)
+  // Clue in the menu opens this box
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener(OPEN_CLUE, show)
+    return () => window.removeEventListener(OPEN_CLUE, show)
+  }, [])
   useEffect(() => {
     if (!open) return
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
@@ -160,7 +175,10 @@ export function ClueDock({ placeholder = "Ask Clue a question…", className }: 
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask Clue a question"
-        className="group fixed right-3 bottom-[calc(92px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2))]"
+        className={cn(
+          "group fixed right-3 bottom-[calc(92px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2))]",
+          inMenu && "md:hidden"
+        )}
       >
         <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
           {/* says what to do with him: tap on a phone or tablet, click on a computer */}
@@ -238,6 +256,28 @@ export function ClueDock({ placeholder = "Ask Clue a question…", className }: 
         </form>
       </div>
     </div>
+  )
+}
+
+const OPEN_CLUE = "buddy:open-clue"
+
+/** Tablet and computer: Clue in the page's menu on the left, under Settings — bigger than in the corner, saying what to
+    do with him. Tapping him opens `ClueDock`'s message box and answers. */
+export function ClueInMenu({ className }: { className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => window.dispatchEvent(new Event(OPEN_CLUE))}
+      aria-label="Ask Clue a question"
+      className={cn("group flex cursor-pointer flex-col items-start gap-2 px-4", className)}
+    >
+      <span className="speech-left rounded-[18px] rounded-bl-md bg-white px-4 py-2.5 text-[15px] leading-[19px] font-bold text-navy shadow-[0_4px_14px_rgb(16_40_139/0.08)] transition-colors group-hover:bg-tint lg:text-[16px]">
+        <span className="lg:hidden">Questions? Tap me</span>
+        <span className="hidden lg:inline">Questions? Click me</span>
+      </span>
+      <Clue state="hello" width={120} alt="" className="drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 lg:hidden" />
+      <Clue state="hello" width={156} alt="" className="hidden drop-shadow-[0_12px_20px_rgb(91_75_196/0.24)] transition-transform group-hover:-translate-y-0.5 lg:block" />
+    </button>
   )
 }
 
