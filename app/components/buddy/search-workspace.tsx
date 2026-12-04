@@ -2919,6 +2919,12 @@ function AskClue(p: ToolProps) {
     panel.addEventListener("wheel", onWheel, { passive: false })
     return () => panel.removeEventListener("wheel", onWheel)
   }, [open])
+  useEffect(() => {
+    if (!open) return
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
+    window.addEventListener("keydown", esc)
+    return () => window.removeEventListener("keydown", esc)
+  }, [open])
   const lastTool = [...chat]
     .reverse()
     .find((m) => m.tool && !ON_PAGE.has(m.tool))?.id
@@ -3235,8 +3241,37 @@ function AskClue(p: ToolProps) {
   const chip =
     "cursor-pointer rounded-full bg-periwinkle/25 px-3 py-1.5 text-[13px] font-bold text-navy hover:bg-periwinkle/40"
 
+  // folded, Clue waits in the corner and says what to do with him; tapping him opens the line and his answers
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Ask Clue a question"
+        className="group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))]"
+      >
+        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
+          {/* tap on a phone or tablet, click on a computer */}
+          <span className="lg:hidden">Questions? Tap me</span>
+          <span className="hidden lg:inline">Questions? Click me</span>
+        </span>
+        <Clue
+          state="hello"
+          width={72}
+          alt=""
+          className="drop-shadow-[0_8px_14px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:hidden"
+        />
+        <Clue
+          state="hello"
+          width={92}
+          alt=""
+          className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block"
+        />
+      </button>
+    )
+
   return (
-    // a computer: on the right, level with the page's right edge, with a caption and Clue looking over the line
+    // open: Clue's answers above the line; on a computer on the right, level with the page's right edge
     <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] lg:left-auto lg:mx-0 lg:w-[460px]">
       {open && (
         <div
@@ -3372,28 +3407,7 @@ function AskClue(p: ToolProps) {
           </div>
         </div>
       )}
-      {/* folded: a small Clue beside the line (not in it) says whose line this is; tapping him opens the answers */}
       <div className="relative flex items-center gap-2">
-        {!open && (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Show Clue’s answers"
-            className="shrink-0 cursor-pointer lg:hidden"
-          >
-            <Clue state="hello" width={46} alt="" />
-          </button>
-        )}
-        {!open && (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Show Clue’s answers"
-            className="absolute right-8 bottom-[calc(100%-22px)] -z-10 hidden cursor-pointer lg:block"
-          >
-            <Clue state="hello" width={104} alt="" />
-          </button>
-        )}
         <form
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift lg:rounded-[32px] lg:p-2 lg:pl-3"
           onSubmit={(e) => {
@@ -3408,8 +3422,7 @@ function AskClue(p: ToolProps) {
           <input
             value={v}
             onChange={(e) => setV(e.target.value)}
-            onFocus={() => setOpen(true)}
-            onClick={() => setOpen(true)}
+            autoFocus
             placeholder="Ask Clue a question…"
             aria-label="Ask Clue"
             className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3] lg:h-12 lg:text-[16px]"
