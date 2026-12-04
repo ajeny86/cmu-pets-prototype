@@ -42,7 +42,7 @@ function AccountNav({ s }: { s: BuddyState }) {
       on && "bg-navy text-white hover:bg-navy"
     )
   return (
-    <nav aria-label="Account" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:sticky md:top-24 md:mx-0 md:self-start md:overflow-visible md:px-0">
+    <nav aria-label="Account" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:sticky md:top-24 md:z-20 md:mx-0 md:self-start md:overflow-visible md:px-0">
       <ul className="flex w-max gap-1.5 *:shrink-0 md:w-auto md:flex-col md:gap-1">
         <li>
           <Link href="/profile" className={item("/profile", path === "/profile")} aria-current={path === "/profile" ? "page" : undefined}>
