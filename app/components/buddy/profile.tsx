@@ -515,7 +515,7 @@ export function PetProfile({ id }: { id: string }) {
   const lost = st.kind !== "home"
   const tabs: readonly Tab[] = careTabs(p.species)
   const shown = tabs.includes(tab) ? tab : tabs[0]
-  // the four facts of the mockup, each on a tinted plate in Home's topic colours
+  // the four facts of the mockup
   const facts: [string, string][] = [
     ["Microchip", p.chip || (chipMatters(p.species) ? "Not recorded" : "")],
     ["Colour", p.colour],
@@ -623,24 +623,19 @@ export function PetProfile({ id }: { id: string }) {
         </>
       )}
 
-      {/* the facts, each on its own tinted plate: two by two on a phone, in one row from 1024 px */}
+      {/* the facts as a plain list: the name of each on the left, what we know on the right — no plates, no lines */}
       {!editing && (
-        <ul aria-label={`About ${p.name}`} className={cn("grid grid-cols-2 gap-2.5 md:gap-4", shownFacts.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
-          {shownFacts.map(([k, v], i) => (
-              <li
-                key={k}
-                className={cn(
-                  "flex min-w-0 flex-col gap-0.5 rounded-[20px] px-4 py-3 shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] md:gap-1 md:rounded-[24px] md:px-5 md:py-4",
-                  PLATE[i % PLATE.length]
-                )}
-              >
-                <b className="text-[14.5px] leading-[19px] font-extrabold text-navy md:text-[18px] md:leading-6">{k}</b>
-                <span className={cn("line-clamp-2 text-[13px] leading-[18px] md:text-[15.5px] md:leading-[21px]", v === "Not recorded" ? "text-muted-foreground" : "text-sub")} title={v}>
-                  {v}
-                </span>
-              </li>
+        <section className="flex flex-col gap-2 md:gap-3">
+          <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]">About {p.name}</SectionTitle>
+          <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[14.5px] leading-[20px] md:grid-cols-[150px_minmax(0,1fr)] md:gap-y-3 md:text-[17px] md:leading-[24px]">
+            {shownFacts.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="font-bold text-navy">{k}</dt>
+                <dd className={v === "Not recorded" ? "text-muted-foreground" : "text-sub"}>{v}</dd>
+              </div>
             ))}
-        </ul>
+          </dl>
+        </section>
       )}
 
       {lost ? (
