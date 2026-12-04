@@ -264,19 +264,24 @@ const OPEN_CLUE = "buddy:open-clue"
 /** Tablet and computer: Clue in the page's menu on the left, under Settings — bigger than in the corner, saying what to
     do with him. Tapping him opens `ClueDock`'s message box and answers. */
 export function ClueInMenu({ className }: { className?: string }) {
+  // the bubble hangs at his side, a little below his mouth, its tail pointing up at it: "Questions?" and, under it,
+  // "Tap me" / "Click me" underlined like a link
   return (
     <button
       type="button"
       onClick={() => window.dispatchEvent(new Event(OPEN_CLUE))}
       aria-label="Ask Clue a question"
-      className={cn("group flex cursor-pointer flex-col items-start gap-2 px-4", className)}
+      className={cn("group relative block w-fit cursor-pointer px-2 text-left", className)}
     >
-      <span className="speech-left rounded-[18px] rounded-bl-md bg-white px-4 py-2.5 text-[15px] leading-[19px] font-bold text-navy shadow-[0_4px_14px_rgb(16_40_139/0.08)] transition-colors group-hover:bg-tint lg:text-[16px]">
-        <span className="lg:hidden">Questions? Tap me</span>
-        <span className="hidden lg:inline">Questions? Click me</span>
+      <Clue state="hello" width={112} alt="" className="drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 lg:hidden" />
+      <Clue state="hello" width={140} alt="" className="hidden drop-shadow-[0_12px_20px_rgb(91_75_196/0.24)] transition-transform group-hover:-translate-y-0.5 lg:block" />
+      <span className="speech-left speech-up absolute top-[50%] left-[calc(87%+8px)] flex flex-col rounded-[18px] rounded-tl-sm bg-white px-3.5 py-2 text-[15px] leading-[19px] font-bold whitespace-nowrap text-navy transition-colors group-hover:bg-tint lg:text-[16px] lg:leading-5">
+        Questions?
+        <span className="underline decoration-2 underline-offset-[3px] group-hover:text-pink-ink">
+          <span className="lg:hidden">Tap me</span>
+          <span className="hidden lg:inline">Click me</span>
+        </span>
       </span>
-      <Clue state="hello" width={120} alt="" className="drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 lg:hidden" />
-      <Clue state="hello" width={156} alt="" className="hidden drop-shadow-[0_12px_20px_rgb(91_75_196/0.24)] transition-transform group-hover:-translate-y-0.5 lg:block" />
     </button>
   )
 }
