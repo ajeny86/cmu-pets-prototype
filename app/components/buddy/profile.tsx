@@ -625,8 +625,6 @@ export function PetProfile({ id }: { id: string }) {
 
       {/* the facts as one soft lilac plate (the banner colour of My profile) with a plain list in it: the name of each
           on the left, what we know on the right — no lines, nothing boxed inside */}
-      {/* a thin line between sections, as on the other pages; never between items inside one */}
-      {!editing && <hr className="border-0 border-t border-line" />}
       {!editing && (
         <section className="flex flex-col gap-2 rounded-[24px] bg-[#efedfc] px-5 py-4 shadow-[0_12px_32px_rgb(16_40_139/0.06)] md:gap-3 md:rounded-[28px] md:px-7 md:py-6">
           <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]">About {p.name}</SectionTitle>
@@ -643,8 +641,6 @@ export function PetProfile({ id }: { id: string }) {
 
       {lost ? (
         // health and care still there, but folded away: while the pet is lost, finding them is what matters
-        <>
-          <hr className="border-0 border-t border-line" />
         <details className="group flex flex-col gap-3">
           <summary className={cn(textBtn, "list-none")}>
             <span className="group-open:hidden">Show health & care ▾</span>
@@ -652,11 +648,9 @@ export function PetProfile({ id }: { id: string }) {
           </summary>
           <div className="pt-3">{care}</div>
         </details>
-        </>
       ) : (
         <>
           {/* what needs doing, in the Lost tag's soft tint with its magenta heading; nothing to do → no band */}
-          {todo.length > 0 && <hr className="border-0 border-t border-line" />}
           {todo.length > 0 && (
             <section className="flex flex-col gap-3 rounded-[24px] bg-lost-soft px-5 py-4 md:gap-4 md:rounded-[28px] md:px-7 md:py-5" aria-label="Needs your attention">
               <h2 className="text-[19px] leading-6 font-extrabold tracking-[-0.4px] text-magenta md:text-[24px] md:leading-[30px]">Needs your attention</h2>
@@ -682,7 +676,6 @@ export function PetProfile({ id }: { id: string }) {
               </ul>
             </section>
           )}
-          <hr className="border-0 border-t border-line" />
           {care}
         </>
       )}
