@@ -51,8 +51,8 @@ export default function HomePage() {
 }
 
 /** Tablet and desktop: the banner. Clue sits on its bottom edge and says hello: the bubble starts beside his head, at
-    the height of his mouth, clear of his ear and the yellow rays. On an upright tablet he stands under the text, from
-    1024 px beside it. */
+    the height of his mouth, clear of his ear and the yellow rays. On an upright tablet he comes between the title and
+    the message box, as on the phone; from 1024 px he stands beside them. */
 function Hero() {
   return (
     // the banner's own picture (soft lilac waves); the gradient under it fills its rounded corners
@@ -60,8 +60,10 @@ function Hero() {
       className="relative isolate overflow-hidden rounded-[36px] bg-cover bg-center px-10 pt-10 shadow-[0_12px_32px_rgb(16_40_139/0.06)] xl:rounded-[48px] xl:px-14 xl:pt-12"
       style={{ backgroundImage: "url(/assets/home/hero-bg.webp), linear-gradient(120deg, #f3f1fd 0%, #e9e6fb 55%, #e3dffa 100%)" }}
     >
-      <div className="grid items-end gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-6 xl:gap-4">
-        <div className="lg:pb-10 xl:pb-14">
+      {/* upright tablet, as on the phone: the title, Clue saying hello, then the message box;
+          from 1024 px Clue stands on the right beside both */}
+      <div className="grid [grid-template-areas:'text'_'clue'_'ask'] lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:[grid-template-areas:'text_clue'_'ask_clue'] xl:gap-x-4">
+        <div className="[grid-area:text]">
           <h1 className="text-display md:text-[46px] md:leading-[48px] md:tracking-[-1.6px] xl:text-[62px] xl:leading-[64px] xl:tracking-[-2.2px] min-[1440px]:text-[66px] min-[1440px]:leading-[68px] min-[1440px]:tracking-[-2.4px]">
             How can we
             <br />
@@ -70,15 +72,12 @@ function Hero() {
           <p className="mt-3 text-[16px] leading-[22px] text-sub xl:mt-4 xl:text-[20px] xl:leading-[26px]">
             Find, report and care for pets — all in one place.
           </p>
-          <div className="mt-6 max-w-[580px] xl:mt-9">
-            <AskPill className="xl:min-h-[68px] xl:pl-7" />
-          </div>
         </div>
 
         {/* the bubble hangs off Clue's right side (left 96 %, bottom 46 % of his picture); the padding on the right
             keeps room for it */}
-        <div className="justify-self-center pt-12 pr-[236px] lg:justify-self-end xl:pr-[318px]">
-          <div className="relative">
+        <div className="justify-self-start pt-12 pr-[236px] [grid-area:clue] lg:self-end lg:justify-self-end xl:pr-[318px]">
+          <div className="relative w-fit">
             <Clue state="hello" width={200} alt="" className="block drop-shadow-[0_14px_18px_rgb(91_75_196/0.18)] xl:hidden" />
             <Clue state="hello" width={296} alt="" priority className="hidden drop-shadow-[0_16px_22px_rgb(91_75_196/0.2)] xl:block" />
             <div className="speech-left speech-clue absolute bottom-[46%] left-[96%] z-10 w-[244px] rounded-[28px] rounded-bl-none bg-white px-6 pt-5 pb-6 xl:w-[330px] xl:rounded-[36px] xl:rounded-bl-none xl:px-9 xl:pt-8 xl:pb-9">
@@ -90,6 +89,10 @@ function Hero() {
               </p>
             </div>
           </div>
+        </div>
+
+        <div className="mt-6 max-w-[580px] pb-10 [grid-area:ask] xl:mt-9 xl:pb-14">
+          <AskPill className="xl:min-h-[68px] xl:pl-7" />
         </div>
       </div>
     </section>
