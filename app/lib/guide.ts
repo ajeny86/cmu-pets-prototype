@@ -98,6 +98,8 @@ export type Plan =
   | { kind: "which-pet"; text: string; pets: { id: string; name: string }[] }
   /** "Check my report" with several: which one — a published search or a draft? */
   | { kind: "which-report"; reports: { id: string; label: string; draft: boolean }[] }
+  /** "Take me to the shop": Clue answers with a link to that part of the site. */
+  | { kind: "link"; path: string | null; label: string }
   /** A change to the owner's own details (a pet's name, home area, phone): Clue asks before making it. */
   | EditPlan
 
@@ -108,7 +110,14 @@ export function planMessage(typed: string, petId?: string): Plan {
   if (edit) return edit
   // "open Max's profile", "my profile", "настройки": straight there
   const page = pageFor(typed)
-  if (page) return { kind: "go", path: page }
+  if (page) {
+    // a fresh start there: no "You asked: …" left over from an earlier message
+    if (page.path)
+      update((s) => {
+        s.query = null
+      })
+    return { kind: "link", ...page }
+  }
   const { text, fixes, intent } = understand(typed)
   if (fixes.length) toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
   // "I want to check my report": the report they have — never a new one
@@ -147,23 +156,71 @@ export function planMessage(typed: string, petId?: string): Plan {
   return { kind: "go", path: "/where-to" }
 }
 
-const OPEN = /\b(open|show|go to|take me to|view|see|check)\b|открой|откр|покажи|перейди|зайди|хочу (открыть|посмотреть|перейти|зайти)|посмотреть/i
+// (\b doesn't see Cyrillic letters as word characters, so Russian words are matched as stems)
+/** "take me to", "where is", "отправь меня", "открой", "дай ссылку": asking to be shown a part of the site. */
+const NAV =
+  /\b(open|show|go( to)?|take me|send me|bring me|get me|link|navigate|switch to|where('s| is| are| can i find| do i find| to find)|how (do|can) i (get|go|find))\b|отправ|перейд|перейти|открой|открыть|покажи|показать|где\s|ссылк|веди|направь|хочу в\s|хочу на\s|зайти|зайди|попасть|раздел/i
 const PAGE_WORD = /\b(profile|page|card|details|info)\b|профил|профайл|анкет|страниц|карточк/i
-const LOST_WORD = /\b(lost|missing|ran away|run away|escaped)\b|потерял|пропал|сбежал|убежал|потерял/i
+const LOST_WORD = /\b(lost|missing|ran away|run away|escaped)\b|потерял|пропал|сбежал|убежал/i
 
-/** A page of the app asked for by name: a pet's profile ("open Max", "профиль Макса"), the owner's profile,
-    settings, the list of pets. Null for anything else — a lost pet ("Max is lost") goes to his report instead. */
-function pageFor(text: string): string | null {
+/** The site's sections by the words people use for them, in English and Russian. First match wins. */
+const SECTIONS: { re: RegExp; path: string; label: string; member?: boolean }[] = [
+  { re: /lost\s*(&|and|n)\s*found|потеряшк|бюро находок|раздел\S* (потерян|найден)/i, path: "/lost-found", label: "Lost & Found" },
+  { re: /\b(cart|basket)\b|корзин/i, path: "/shop/cart", label: "your cart" },
+  { re: /\badopt(ion|ing)?\b|усынов|приют|взять (собак|кошк|кот|щен|питомц)/i, path: "/adoption", label: "Adoption" },
+  {
+    re: /\b(services?|care|vets?|veterinar\w*|groom\w*|clinic|walkers?|sitters?|boarding)\b|ветеринар|ветклиник|клиник|груминг|грумер|услуг|уход|выгул|передерж/i,
+    path: "/services",
+    label: "Services & Care",
+  },
+  { re: /\b(shop|store|buy|food|toys?|treats?)\b|магазин|купить|корм|игрушк|лакомств/i, path: "/shop", label: "the Shop" },
+  { re: /\bsettings\b|настройк/i, path: "/settings", label: "Settings" },
+  { re: /\badd (a |my |new )*pet\b|добав\S* (питомц|животн|собак|кошк)/i, path: "/pets", label: "Add a pet" },
+  { re: /\b(my )?(profile|account)\b|профил|профайл|аккаунт|личн\S* кабинет/i, path: "/profile", label: "My profile", member: true },
+  { re: /\bmy pets\b|мо(и|их) (питомц|животн)/i, path: "/profile", label: "your pets", member: true },
+  { re: /\b(sign|log) ?in\b|войти|вход/i, path: "/signin", label: "Sign in" },
+  { re: /\b(sign ?up|register|create (an )?account)\b|регистрац|зарегистр/i, path: "/signup", label: "Create account" },
+  { re: /\bhome( ?page)?\b|main page|главн|домой/i, path: "/", label: "Home" },
+]
+
+/** Parts people may ask for that the site doesn't have yet: Clue says they're still being built. */
+const COMING: { re: RegExp; label: string }[] = [
+  { re: /\b(favou?rites?|wishlist|saved items)\b|избранн|понравивш/i, label: "Favourites" },
+  { re: /\b(orders?|order history|purchases|deliver\w*)\b|заказ|покупк|доставк/i, label: "Orders" },
+  { re: /\b(messages|inbox)\b|сообщени|переписк/i, label: "Messages" },
+  { re: /\b(help|faq|support|questions page)\b|помощ|поддержк|частые вопросы|faq/i, label: "Help & FAQ" },
+  { re: /\b(contacts?|contact us)\b|контакт|связаться/i, label: "Contact us" },
+  { re: /\babout( us| buddy)?\b|о нас|о компании|о сайте/i, label: "About buddy" },
+  { re: /\b(blog|news|articles?|tips)\b|блог|новост|стать/i, label: "Articles & tips" },
+  { re: /\b(community|forum|events?|meetups?)\b|сообществ|форум|событи|мероприят|встреч/i, label: "Community & events" },
+  { re: /\b(payments?|billing|wallet|subscription)\b|оплат|платеж|подписк/i, label: "Payments" },
+  { re: /\b(privacy|terms|policy|cookies)\b|конфиденциальн|политик|услови[яй] использования/i, label: "Privacy & terms" },
+  { re: /\b(training|trainers?|insurance|passport)\b|дрессир|страхов|паспорт/i, label: "That page" },
+]
+
+/** A part of the site asked for by name — "take me to the shop", "где ветеринары?", "open Max's profile", or just
+    "настройки": Clue answers with a link to it. Null for anything else; a lost pet ("Max is lost") goes to his
+    report instead. */
+function pageFor(text: string): { path: string | null; label: string } | null {
   const s = getState()
-  if (LOST_WORD.test(text)) return null
-  const opening = OPEN.test(text)
+  const words = text.trim().split(/\s+/).length
+  const asking = NAV.test(text)
   const pet = s.pets.find((p) => p.name && mentionsName(text, p.name))
-  if (pet && (opening || PAGE_WORD.test(text)) && text.trim().split(/\s+/).length <= 8) return `/pets/${pet.id}`
-  if (!opening && text.trim().split(/\s+/).length > 4) return null
-  if (/\bmy (profile|account|details)\b|\bprofile\b|мой (профиль|профайл|аккаунт)|мою (анкету|страницу)|\bпрофиль\b|\bпрофайл\b/i.test(text) && !pet)
-    return s.profile ? "/profile" : "/signin"
-  if (/\bsettings\b|настройк/i.test(text)) return "/settings"
-  if (/\bmy pets\b|мои(х)? (питомц|животн)/i.test(text)) return s.pets.length ? "/profile" : "/pets"
+  if (pet && !LOST_WORD.test(text) && (asking || PAGE_WORD.test(text) || words <= 2) && words <= 8)
+    return { path: `/pets/${pet.id}`, label: `${pet.name}’s profile` }
+  // only when asked to go somewhere, or the message is just the name of the place ("Shop", "настройки")
+  if (!asking && words > 3) return null
+  for (const x of SECTIONS) {
+    if (!x.re.test(text)) continue
+    if (x.path !== "/lost-found" && LOST_WORD.test(text)) return null
+    if (x.member && !s.profile) return { path: "/signin", label: "Sign in" }
+    return { path: x.path, label: x.label }
+  }
+  // asked for, but not built yet — or "the … page / section" the site doesn't have
+  if (!asking && words > 2) return null
+  const soon = COMING.find((x) => x.re.test(text))
+  if (soon) return { path: null, label: soon.label }
+  if (asking && /\b(page|section|tab)\b|страниц|раздел|вкладк/i.test(text) && !LOST_WORD.test(text)) return { path: null, label: "That page" }
   return null
 }
 

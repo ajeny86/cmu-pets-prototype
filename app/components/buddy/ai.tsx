@@ -326,7 +326,11 @@ function ClueAsks({ plan, onDone, onAsk }: { plan: Ask; onDone: () => void; onAs
     onDone()
   }
   const question =
-    plan.kind === "edit" || plan.kind === "edit-open" || plan.kind === "edit-need"
+    plan.kind === "link"
+      ? plan.path
+        ? `Here’s ${plan.label}.`
+        : `${plan.label === "That page" ? "That page" : `The ${plan.label} page`} is still in development — it’s coming soon. Meanwhile I can take you to Lost & Found, Adoption, Services & Care or the Shop.`
+      : plan.kind === "edit" || plan.kind === "edit-open" || plan.kind === "edit-need"
       ? plan.question
       : plan.kind === "rename-which"
       ? plan.name
@@ -345,7 +349,15 @@ function ClueAsks({ plan, onDone, onAsk }: { plan: Ask; onDone: () => void; onAs
       <div className="flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy shadow-soft">
         <p>{question}</p>
         <div className="flex flex-wrap gap-2">
-          {plan.kind === "edit" ? (
+          {plan.kind === "link" ? (
+            // the link itself: one tap, no searching the site. A page still in development: no link
+            plan.path ? (
+              <Button size="sm" className="gap-1.5" onClick={() => plan.path && go(plan.path)}>
+                Open {plan.label}
+                <ArrowRightIcon size={16} />
+              </Button>
+            ) : null
+          ) : plan.kind === "edit" ? (
             <>
               <Button size="sm" onClick={() => change(plan.op)}>
                 {plan.yes}
