@@ -707,11 +707,9 @@ function PhotoButton({
         aria-busy={busy}
         onClick={() => ref.current?.click()}
       >
+        {/* while a photo loads only Clue's message shows a spinner — one, not three */}
         {busy ? (
-          <>
-            <Spinner />
-            Loading photo…
-          </>
+          "Loading photo…"
         ) : (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
@@ -924,7 +922,7 @@ function Conversation({
       {busy && (
         <p
           role="status"
-          className="speech-left flex max-w-[min(90%,520px)] items-center gap-2.5 self-start rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft"
+          className="speech-left flex max-w-[min(90%,520px)] items-center gap-2.5 self-start rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft lg:ml-[214px] lg:px-6 lg:py-4 lg:text-[17px] lg:leading-[25px]"
         >
           <Spinner className="size-5 text-pink-ink" />
           Loading your photo… Please wait, I’m looking at it — it can take up to
@@ -998,7 +996,7 @@ function ClueMessage({
   d: LostDraft
   /** a computer: the hello also lists what Clue can do (the next message then only asks) */
   withHelp?: boolean
-  /** a computer: this is what to do next — outlined in lilac, its first sentence bigger */
+  /** a computer: this is what to do next — its first sentence bigger */
   asking?: boolean
   speaking: boolean
   onRead: (text: string) => void
@@ -1023,8 +1021,8 @@ function ClueMessage({
       className={cn(
         "speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft",
         DESK_BUBBLE,
-        m.data?.hero ? "speech-desk-hello" : "speech-desk-plain",
-        asking && DESK_ASKING
+        // a computer: the hello's tail points at Clue beside it; the others keep the tail at the bottom corner
+        m.data?.hero ? "speech-desk-hello" : "lg:rounded-bl-md"
       )}
     >
       <ClueName />
@@ -1053,7 +1051,7 @@ function ClueMessage({
       )}
       {help.length > 0 && (
         <div className="mt-3 hidden flex-col gap-3 lg:flex">
-          <b className="text-[26px] leading-[32px] font-extrabold tracking-[-0.6px]">
+          <b className="text-[18px] leading-[24px] font-bold">
             Here’s how I can help
           </b>
           <ul className="flex flex-col gap-2">
@@ -1067,7 +1065,7 @@ function ClueMessage({
                   height={52}
                   className="shrink-0"
                 />
-                <b className="text-[18px] leading-[24px]">{b.wide}</b>
+                <span className="text-[17px] leading-[25px]">{b.wide}</span>
               </li>
             ))}
           </ul>
@@ -1104,12 +1102,12 @@ function ClueMessage({
       <div className="flex flex-col gap-2 lg:gap-4">
         <div
           className={cn(
-            "speech-left speech-desk-plain relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft lg:max-w-none",
+            "speech-left relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft lg:max-w-none",
             DESK_BUBBLE,
             DESK_INDENT,
             // a computer: the list is in the hello above, so with nothing to ask this bubble isn't shown
             !m.text && "lg:hidden",
-            asking && DESK_ASKING
+            "lg:rounded-bl-md"
           )}
         >
           <ClueName />
@@ -1178,10 +1176,8 @@ const DESK_INDENT = "lg:ml-[214px]"
 const DESK_BUBBLE =
   "lg:gap-1 lg:rounded-[26px] lg:py-4 lg:pr-16 lg:pl-6 lg:text-[17px] lg:leading-[25px]"
 
-/** The question waiting for an answer, on a computer: a thin lilac outline (the tabs' colour) — seen, not shouting. */
-const DESK_ASKING = "lg:outline-2 lg:outline-[#b584fd]"
-
-/** …and its first sentence is what to do, a little bigger; the rest explains, in plain text. */
+/** The question waiting for an answer, on a computer: its first sentence is what to do, a little bigger and bold; the
+    rest explains, in plain text. */
 function AskingText({ text }: { text: string }) {
   // the first sentence, or what comes before " — "; the rest on its own line
   const dash = text.indexOf(" — ")
@@ -1781,17 +1777,14 @@ export function InputBar({
             disabled={busy}
             onClick={() => photo.current?.click()}
           >
-            {busy ? (
-              <Spinner className="size-5 text-navy" />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- small static icon
-              <img
-                src="/assets/icons/camera.svg"
-                alt=""
-                width={22}
-                height={22}
-              />
-            )}
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            <img
+              src="/assets/icons/camera.svg"
+              alt=""
+              width={22}
+              height={22}
+              className={busy ? "opacity-40" : undefined}
+            />
           </Button>
           <input
             ref={photo}
