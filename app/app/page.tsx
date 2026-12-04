@@ -7,8 +7,8 @@ import { TopicCard, TopicTile } from "@/components/buddy/topic-tile"
 
 /* 01 · Home (Figma 461:461). Three layouts:
    - phone (< 768 px): the Figma screen — title, Clue's greeting, the message box, "Try asking me", four small tiles;
-   - tablet (768–1279 px) and desktop (≥ 1280 px): a lilac banner with the title, the message box and Clue saying hello,
-     then four big topic cards — two by two on an upright tablet, in one row from 1024 px. */
+   - tablet (768–1279 px) and desktop (≥ 1280 px): a lilac banner with the title, the message box, "Try asking me" and
+     Clue saying hello, then four big topic cards — two by two on an upright tablet, in one row from 1024 px. */
 export default function HomePage() {
   return (
     <Screen width="wide" className="xl:max-w-[1240px]">
@@ -70,16 +70,16 @@ function Hero() {
             Find, report and care for pets — all in one place.
           </p>
           <div className="mt-6 max-w-[580px] xl:mt-9">
-            <AskPill examples={false} className="xl:min-h-[68px] xl:pl-7" />
+            <AskPill className="xl:min-h-[68px] xl:pl-7" />
           </div>
         </div>
 
         <div className="flex flex-col items-end xl:flex-row xl:items-start">
-          <div className="speech-left relative z-10 order-first mb-2 max-w-[230px] rounded-[26px] bg-white px-5 pt-4 pb-[18px] xl:order-last xl:mt-28 xl:-ml-8 xl:max-w-[270px] xl:px-6 xl:pt-5 xl:pb-6">
-            <h2 className="text-[20px] leading-[24px] font-extrabold tracking-[-0.5px] text-navy xl:text-[26px] xl:leading-[30px]">
+          <div className="speech-left relative z-10 order-first mb-2 max-w-[270px] rounded-[28px] bg-white px-7 pt-6 pb-7 xl:order-last xl:mt-24 xl:-ml-14 xl:max-w-[330px] xl:rounded-[32px] xl:px-9 xl:pt-8 xl:pb-9">
+            <h2 className="text-[24px] leading-[28px] font-extrabold tracking-[-0.6px] text-navy xl:text-[30px] xl:leading-[34px] xl:tracking-[-0.8px]">
               Hi! I’m <em className="text-pink-ink not-italic">Clue</em>.
             </h2>
-            <p className="mt-1.5 text-[14px] leading-[19px] text-sub xl:mt-2 xl:text-[16.5px] xl:leading-[23px]">
+            <p className="mt-3 text-[15px] leading-[23px] text-sub xl:mt-4 xl:text-[17px] xl:leading-[27px]">
               I’ll help you find the right information step by step.
             </p>
           </div>

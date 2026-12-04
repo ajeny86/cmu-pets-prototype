@@ -50,14 +50,11 @@ export function AskPill({
   placeholder = "Tell me what you need…",
   className,
   onSend,
-  examples = true,
 }: {
   placeholder?: string
   className?: string
   /** Instead of Clue's routing (other pages). */
   onSend?: (text: string) => void
-  /** "Try asking me" with example questions under the box (phones); the tablet and desktop Home goes without. */
-  examples?: boolean
 }) {
   const router = useRouter()
   const [v, setV] = useState("")
@@ -106,16 +103,16 @@ export function AskPill({
         </Button>
       </form>
       {ask && <ClueAsks plan={ask} onDone={() => setAsk(null)} />}
-      {!onSend && examples && (
+      {!onSend && (
         <div className="flex flex-col gap-2">
-          <span className="text-[13px] font-bold text-navy">Try asking me</span>
+          <span className="text-[13px] font-bold text-navy xl:text-[15px]">Try asking me</span>
           <div className="flex flex-wrap gap-2">
             {TRY.map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => send(t)}
-                className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint"
+                className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint xl:px-[18px] xl:py-2.5 xl:text-[15px]"
               >
                 {t}
               </button>

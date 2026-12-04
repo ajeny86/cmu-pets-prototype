@@ -43,14 +43,14 @@ export function TopicTile({ href, icon, title, subtitle, tone, className }: Topi
 }
 
 const topicCardTone = {
-  navy: "bg-[linear-gradient(160deg,#dfe6fb_0%,#e9edfc_100%)]",
-  pink: "bg-[linear-gradient(160deg,#f8dcfb_0%,#fbeafd_100%)]",
-  green: "bg-[linear-gradient(160deg,#d3eedf_0%,#e6f5ec_100%)]",
-  lilac: "bg-[linear-gradient(160deg,#e3ddfc_0%,#eeeafd_100%)]",
+  navy: "card-lost-found",
+  pink: "card-adoption",
+  green: "card-services",
+  lilac: "card-shop",
 } as const
 
-/** Topic card on the tablet and desktop Home: big icon, title, a line under it and an arrow; a soft wave of light
-    runs along the bottom. */
+/** Topic card on the tablet and desktop Home: big icon, title, a line under it and an arrow, on the topic's own
+    picture (a soft gradient with a wave of colour along the bottom, public/assets/home/card-*.webp). */
 export function TopicCard({
   href,
   icon,
@@ -62,10 +62,9 @@ export function TopicCard({
   return (
     <Link
       href={href}
+      style={{ backgroundImage: `url(/assets/home/${topicCardTone[tone]}.webp)` }}
       className={cn(
-        "group relative isolate flex min-h-[168px] flex-col overflow-hidden rounded-[28px] p-6 shadow-[0_8px_22px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.7)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgb(16_40_139/0.11),inset_0_1px_0_rgb(255_255_255/0.7)] xl:min-h-[236px] xl:p-7",
-        "after:absolute after:inset-x-[-20%] after:bottom-[-58%] after:-z-10 after:h-[95%] after:rounded-[50%] after:bg-white/45",
-        topicCardTone[tone],
+        "group relative flex min-h-[196px] flex-col overflow-hidden rounded-[28px] bg-[length:100%_100%] p-6 shadow-[0_8px_22px_rgb(16_40_139/0.07)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgb(16_40_139/0.11)] lg:min-h-[176px] xl:min-h-[236px] xl:p-7",
         className
       )}
     >
