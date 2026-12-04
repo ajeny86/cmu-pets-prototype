@@ -87,14 +87,17 @@ export function RecentActivity() {
 
   if (!mine.length && !matches.length && !found.length) return null
   return (
-    <section className="mt-8 flex flex-col gap-4">
-      <SectionTitle action={<Link href="/pets" className="text-[13px] font-semibold text-muted-foreground hover:underline">See all →</Link>}>
+    <section className="mt-8 flex flex-col gap-4 xl:mt-12">
+      <SectionTitle
+        className="md:[&>h2]:text-[26px] md:[&>h2]:leading-[30px] xl:[&>h2]:text-[32px] xl:[&>h2]:leading-[36px]"
+        action={<Link href="/pets" className="text-[13px] font-semibold text-muted-foreground hover:underline md:text-[16px]">See all →</Link>}
+      >
         Reports
       </SectionTitle>
       {/* the newest lost report is always visible; any others fold under it */}
       {mine.length > 0 && (
         <div className="flex flex-col gap-2.5">
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 md:gap-3">
             {(more ? mine : mine.slice(0, 1)).map((i) => (
               <Row key={i.id} i={i} onDelete={i.del} />
             ))}
@@ -141,28 +144,28 @@ function Fold({ title, count, note, children }: { title: string; count: number; 
           ▾
         </span>
       </button>
-      {open && <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">{children}</div>}
+      {open && <div className="grid grid-cols-1 gap-2.5 md:gap-3">{children}</div>}
     </div>
   )
 }
 
 function Row({ i, onDelete }: { i: Item; onDelete?: () => void }) {
   return (
-    <article className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft hover:shadow-lift md:bg-white">
-      <Link href={i.href} onClick={i.pick} className="flex min-w-0 flex-1 items-center gap-3">
-        <PetPhoto src={i.photo} emoji={i.emoji} size={52} />
+    <article className="flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft hover:shadow-lift md:gap-5 md:rounded-[26px] md:bg-white md:px-6 md:py-4">
+      <Link href={i.href} onClick={i.pick} className="flex min-w-0 flex-1 items-center gap-3 md:gap-6">
+        <PetPhoto src={i.photo} emoji={i.emoji} size={52} className="md:h-[72px]! md:w-[92px]! md:rounded-[18px] xl:h-[84px]! xl:w-[110px]!" />
         <span className="min-w-0">
-          <b className="block truncate text-sm font-extrabold first-letter:uppercase">{i.title}</b>
-          <span className="block truncate text-xs text-muted-foreground">{i.meta}</span>
+          <b className="block truncate text-sm font-extrabold first-letter:uppercase md:text-[19px] md:leading-[24px] xl:text-[22px] xl:leading-[28px]">{i.title}</b>
+          <span className="block truncate text-xs text-muted-foreground md:mt-0.5 md:text-[15px] xl:text-[17px]">{i.meta}</span>
         </span>
       </Link>
       {i.notMine && (
-        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-muted-foreground underline-offset-2 hover:text-navy hover:underline" onClick={i.notMine}>
+        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-muted-foreground underline-offset-2 hover:text-navy hover:underline md:self-center md:text-[15px]" onClick={i.notMine}>
           Not my pet
         </button>
       )}
       {onDelete && (
-        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-magenta underline-offset-2 hover:underline" onClick={onDelete}>
+        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-magenta underline-offset-2 hover:underline md:self-center md:text-[16px]" onClick={onDelete}>
           Delete
         </button>
       )}
