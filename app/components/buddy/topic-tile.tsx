@@ -5,14 +5,14 @@ import { cn } from "@/lib/utils"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 
 const topicTileVariants = cva(
-  "flex min-h-[70px] items-center gap-2.5 rounded-[20px] py-[13px] pr-2.5 pl-3 text-left shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px hover:shadow-[0_10px_22px_rgb(16_40_139/0.1),inset_0_1px_0_rgb(255_255_255/0.65)] [&>svg]:shrink-0",
+  "flex min-h-[70px] items-center gap-2.5 rounded-[20px] bg-[length:100%_100%] py-[13px] pr-2.5 pl-3 text-left shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px hover:shadow-[0_10px_22px_rgb(16_40_139/0.1),inset_0_1px_0_rgb(255_255_255/0.65)] [&>svg]:shrink-0",
   {
     variants: {
       tone: {
-        navy: "bg-topic-navy",
-        pink: "bg-topic-pink",
-        green: "bg-topic-green",
-        lilac: "bg-topic-lilac",
+        navy: "bg-topic-navy bg-[url(/assets/home/card-lost-found.webp)]",
+        pink: "bg-topic-pink bg-[url(/assets/home/card-adoption.webp)]",
+        green: "bg-topic-green bg-[url(/assets/home/card-services.webp)]",
+        lilac: "bg-topic-lilac bg-[url(/assets/home/card-shop.webp)]",
       },
     },
     defaultVariants: { tone: "navy" },
@@ -27,7 +27,7 @@ type TopicTileProps = VariantProps<typeof topicTileVariants> & {
   className?: string
 }
 
-/** Tinted tile on Home · "Or explore by topic". */
+/** Tile on the phone Home · "Or explore by topic", on the same wave pictures as the big cards. */
 export function TopicTile({ href, icon, title, subtitle, tone, className }: TopicTileProps) {
   return (
     <Link href={href} className={cn(topicTileVariants({ tone }), className)}>
