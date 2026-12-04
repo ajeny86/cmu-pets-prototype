@@ -16,6 +16,8 @@ import { lostPathFor, petStatus, type PetStatus } from "@/lib/pet-status"
 import { getState, update, useBuddy, useHydrated, type BuddyState, type MyPet } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
+import { ClueDock } from "@/components/buddy/ai"
+import { ArrowRightIcon, PlusIcon, ProfileIcon, SettingsIcon } from "@/components/buddy/icons"
 import { PetForm, ProfileForm } from "@/components/buddy/account"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { careKind, careProducts, careServices, careTabs, chipMatters } from "@/lib/pet-care"
@@ -32,9 +34,11 @@ const petLine = (p: MyPet) => [p.breed || p.species, p.colour].filter(Boolean).j
 
 function AccountNav({ s }: { s: BuddyState }) {
   const path = usePathname()
+  // a phone: a row of pills on top. Tablet and computer: a menu on the left — My profile, the pets with their photos,
+  // Add pet, then Reports & requests and Settings under a line
   const item = (href: string, on: boolean) =>
     cn(
-      "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-semibold text-navy transition-colors hover:bg-tint",
+      "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-semibold text-navy transition-colors hover:bg-tint md:gap-3 md:px-4 md:py-2.5 md:text-[16px] md:font-bold",
       on && "bg-navy text-white hover:bg-navy"
     )
   return (
@@ -42,21 +46,23 @@ function AccountNav({ s }: { s: BuddyState }) {
       <ul className="flex w-max gap-1.5 *:shrink-0 md:w-auto md:flex-col md:gap-1">
         <li>
           <Link href="/profile" className={item("/profile", path === "/profile")} aria-current={path === "/profile" ? "page" : undefined}>
+            <ProfileIcon size={22} className="hidden md:block" />
             <span className="md:flex-1">My profile</span>
             <CountBadge n={noteCount(s)} />
           </Link>
         </li>
-        <li className="hidden px-3.5 pt-3 pb-1 text-xs font-bold tracking-wide text-muted-foreground uppercase md:block">My pets</li>
+        <li className="hidden px-4 pt-5 pb-1 text-[13px] font-bold tracking-wide text-sub uppercase md:block">My pets</li>
         {s.pets.map((p) => {
           const href = `/pets/${p.id}`
           const lost = petStatus(s, p).kind === "lost"
           return (
             <li key={p.id}>
               <Link href={href} className={item(href, path === href)} aria-current={path === href ? "page" : undefined}>
-                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={28} className="rounded-full" />
+                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={28} className="rounded-full md:hidden" />
+                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={44} className="hidden rounded-full md:grid" />
                 <span className="flex flex-col leading-tight">
                   {p.name}
-                  <span className={cn("hidden text-[11.5px] font-normal md:block", path === href ? "text-white/80" : "text-muted-foreground")}>{p.breed || p.species}</span>
+                  <span className={cn("hidden text-[13.5px] font-normal md:block", path === href ? "text-white/80" : "text-sub")}>{p.breed || p.species}</span>
                 </span>
                 {lost && (
                   <Badge variant="lost" className="text-[10px]">
@@ -69,17 +75,19 @@ function AccountNav({ s }: { s: BuddyState }) {
           )
         })}
         <li>
-          <Link href="/pets" className={item("/pets", false)}>
-            + Add pet
+          <Link href="/pets" className={cn(item("/pets", false), "md:mt-2 md:w-fit md:bg-white/85 md:px-5 md:shadow-[0_4px_12px_rgb(16_40_139/0.07)] md:hover:bg-white")}>
+            <PlusIcon size={18} className="hidden md:block" />
+            <span className="md:hidden">+ </span>Add pet
           </Link>
         </li>
-        <li className="hidden md:mt-3 md:block">
+        <li className="hidden md:mt-5 md:block md:border-t md:border-line md:pt-4">
           <Link href="/pets" className={item("/pets", path === "/pets")}>
             Reports & requests
           </Link>
         </li>
         <li className="hidden md:block">
           <Link href="/settings" className={item("/settings", false)}>
+            <SettingsIcon size={22} />
             Settings
           </Link>
         </li>
@@ -90,7 +98,7 @@ function AccountNav({ s }: { s: BuddyState }) {
 
 function AccountLayout({ s, children }: { s: BuddyState; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-5 pt-2 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-10">
+    <div className="flex flex-col gap-5 pt-2 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-10">
       <AccountNav s={s} />
       <div className="flex min-w-0 flex-col gap-7">{children}</div>
     </div>
@@ -114,15 +122,15 @@ function Rows({ rows, empty, show = 3 }: { rows: Row[]; empty: React.ReactNode; 
           <li key={r.key} className="flex flex-col gap-2 border-b border-line py-3.5 first:pt-1 last:border-0 sm:flex-row sm:items-center sm:gap-4">
             <span className={cn("mt-1.5 hidden size-2.5 shrink-0 self-start rounded-full sm:block", DOT[r.tone])} aria-hidden />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <b className="flex items-center gap-2 text-[15px] leading-5 text-navy">
+              <b className="flex items-center gap-2 text-[15px] leading-5 text-navy md:text-[18px] md:leading-6">
                 <span className={cn("size-2 shrink-0 rounded-full sm:hidden", DOT[r.tone])} aria-hidden />
                 {r.title}
               </b>
-              <span className="text-[13px] leading-[18px] text-muted-foreground">{r.text}</span>
+              <span className="text-[13px] leading-[18px] text-muted-foreground md:text-[15px] md:leading-[21px] md:text-sub">{r.text}</span>
             </span>
             {r.action &&
               (r.action.href ? (
-                <Link href={r.action.href} onClick={r.action.onClick} className={cn(whiteBtn, "h-10 self-start px-4 text-[13.5px] sm:self-center")}>
+                <Link href={r.action.href} onClick={r.action.onClick} className={cn(whiteBtn, "h-10 self-start px-4 text-[13.5px] sm:self-center md:h-11 md:px-6 md:text-[15px]")}>
                   {r.action.label}
                 </Link>
               ) : (
@@ -173,13 +181,16 @@ function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRo
 
 /* ---------- owner profile ---------- */
 
+/** The pets' plates take Home's topic tints in turn. */
+const PLATE = ["bg-topic-navy", "bg-topic-pink", "bg-topic-green", "bg-topic-lilac"]
+
 function Avatar({ name, photo }: { name: string; photo?: string }) {
   const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()
   if (photo)
     // eslint-disable-next-line @next/next/no-img-element -- the owner's own picture, any size
-    return <img src={photo} alt="" className="size-[72px] shrink-0 rounded-full object-cover shadow-[0_0_0_3px_#fff] md:size-24" />
+    return <img src={photo} alt="" className="size-[72px] shrink-0 rounded-full object-cover shadow-[0_0_0_3px_#fff] md:size-28 md:shadow-[0_0_0_4px_#fff,0_10px_24px_rgb(16_40_139/0.14)] lg:size-[136px]" />
   return (
-    <span className="grid size-[72px] shrink-0 place-items-center rounded-full bg-[#dfe5fa] text-2xl font-extrabold text-navy shadow-[0_0_0_3px_#fff] md:size-24 md:text-3xl" aria-hidden>
+    <span className="grid size-[72px] shrink-0 place-items-center rounded-full bg-[#dfe5fa] text-2xl font-extrabold text-navy shadow-[0_0_0_3px_#fff] md:size-28 md:text-4xl lg:size-[136px]" aria-hidden>
       {initials || "?"}
     </span>
   )
@@ -215,16 +226,19 @@ export function OwnerProfile() {
   }))
   return (
     <AccountLayout s={s}>
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-4">
+      {/* a phone: calm — the photo, the name, the details. Tablet and computer: on the soft lilac banner of Home */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center md:rounded-[36px] md:bg-[#efedfc] md:bg-[url(/assets/home/hero-bg.webp)] md:bg-cover md:bg-center md:px-8 md:py-8 md:shadow-[0_12px_32px_rgb(16_40_139/0.06)] lg:px-10 lg:py-9">
+        <div className="flex items-center gap-4 md:gap-7">
           <Avatar name={me.name} photo={me.photo} />
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-h1 leading-tight">{me.name}</h1>
-            <span className="text-sm break-all text-navy">{me.email}</span>
-            <span className="text-sm text-muted-foreground">{[me.phone, me.city].filter(Boolean).join(" · ") || "No phone or city yet"}</span>
+          <div className="flex min-w-0 flex-col gap-1 md:gap-1.5">
+            <h1 className="text-h1 leading-tight md:text-[34px] md:leading-[38px] md:tracking-[-1px] lg:text-[46px] lg:leading-[50px] lg:tracking-[-1.4px]">{me.name}</h1>
+            <span className="text-sm break-all text-navy md:text-[17px] md:font-bold">{me.email}</span>
+            <span className="text-sm text-muted-foreground md:text-[16px] md:text-sub">{[me.phone, me.city].filter(Boolean).join(" · ") || "No phone or city yet"}</span>
           </div>
         </div>
-        <Button variant="outline" size="sm" className="self-start sm:ml-auto sm:self-center" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+        <Button variant="outline" size="sm" className="self-start sm:ml-auto sm:self-center md:h-12 md:gap-2 md:self-start md:bg-white md:px-6 md:text-[16px]" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+          <img src="/assets/edit.svg" alt="" width={18} height={18} className="hidden md:block" />
           {editing ? "Close" : "Edit profile"}
         </Button>
       </header>
@@ -241,30 +255,54 @@ export function OwnerProfile() {
         />
       )}
 
-      <section className="flex flex-col gap-3">
-        <SectionTitle action={<Link href="/pets" className={textBtn}>+ Add pet</Link>}>My pets</SectionTitle>
+      <section className="flex flex-col gap-3 md:gap-5">
+        <SectionTitle
+          className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]"
+          action={
+            <Link href="/pets" className={cn(textBtn, "md:flex md:items-center md:gap-1.5 md:text-[16px]")}>
+              <PlusIcon size={18} className="hidden md:block" />
+              <span className="md:hidden">+ </span>Add pet
+            </Link>
+          }
+        >
+          My pets
+        </SectionTitle>
         {!s.pets.length ? (
           <p className="text-sm text-muted-foreground">
             No pets yet. <Link href="/pets" className="font-bold text-navy underline">Add your pet</Link> — then one tap marks it as lost.
           </p>
         ) : (
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
-            {s.pets.map((p) => {
+          // one tinted plate per pet, in the topic colours of Home: small tiles on a phone (as on its Home), big ones from
+          // a tablet up — the photo, the name, what it is and "View profile"
+          <ul className="grid grid-cols-2 gap-2.5 md:gap-5">
+            {s.pets.map((p, i) => {
               const st = petStatus(s, p)
               return (
                 <li key={p.id}>
-                  <Link href={`/pets/${p.id}`} className="group flex flex-col items-start gap-1.5">
-                    <span className="relative">
-                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={104} className="rounded-full" />
+                  <Link
+                    href={`/pets/${p.id}`}
+                    className={cn(
+                      "group flex h-full min-h-[70px] items-center gap-2.5 rounded-[20px] p-2.5 shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px md:flex-col md:items-start md:gap-4 md:rounded-[28px] md:p-4 lg:flex-row lg:items-center lg:gap-5 lg:p-5",
+                      PLATE[i % PLATE.length]
+                    )}
+                  >
+                    <span className="relative shrink-0">
+                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={48} className="rounded-[14px] md:hidden" />
+                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={128} className="hidden rounded-[22px] md:grid lg:size-[140px]!" />
                       {st.kind === "lost" && (
-                        <Badge variant="lost" className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[11px]">
+                        <Badge variant="lost" className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 text-[10px] md:text-[11px]">
                           Lost
                         </Badge>
                       )}
                     </span>
-                    <b className="pt-1 text-base font-extrabold text-navy">{p.name}</b>
-                    <span className="text-[13px] leading-[18px] text-muted-foreground">{petLine(p)}</span>
-                    <span className="text-[13px] font-bold text-navy group-hover:underline">View profile →</span>
+                    <span className="flex min-w-0 flex-col gap-0.5 md:gap-1.5">
+                      <b className="truncate text-[14.5px] leading-[18px] font-extrabold tracking-[-0.3px] text-navy md:text-[26px] md:leading-[30px] md:tracking-[-0.6px]">{p.name}</b>
+                      <span className="truncate text-[11.5px] leading-[15px] text-sub md:hidden">{p.breed || p.species}</span>
+                      <span className="hidden text-[15px] leading-[21px] text-sub md:block">{petLine(p)}</span>
+                      <span className="hidden items-center gap-1.5 pt-1 text-[16px] font-bold text-navy group-hover:underline md:flex">
+                        View profile <ArrowRightIcon size={18} />
+                      </span>
+                    </span>
                   </Link>
                 </li>
               )
@@ -273,13 +311,13 @@ export function OwnerProfile() {
         )}
       </section>
 
-      <section className="flex flex-col gap-2">
-        <SectionTitle>What needs your attention</SectionTitle>
+      <section className="flex flex-col gap-2 md:gap-3">
+        <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]">What needs your attention</SectionTitle>
         <Rows rows={attention(s, s.pets, router)} empty="All good — nothing needs your attention right now." />
       </section>
 
-      <section className="flex flex-col gap-2">
-        <SectionTitle>Upcoming</SectionTitle>
+      <section className="flex flex-col gap-2 md:gap-3">
+        <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]">Upcoming</SectionTitle>
         <Rows
           rows={events}
           empty={
@@ -292,7 +330,7 @@ export function OwnerProfile() {
 
       <Button
         variant="outline"
-        className="self-start"
+        className="mb-24 self-start md:mb-28 md:h-12 md:px-6 md:text-[16px]"
         onClick={() => {
           update((st) => void (st.profile = null))
           toast("Signed out — your pets and reports stay on this device")
@@ -301,6 +339,8 @@ export function OwnerProfile() {
       >
         Sign out
       </Button>
+      {/* Clue pinned at the bottom, over the content column — always in view; tap to open his answers */}
+      <ClueDock className="md:right-auto md:left-[calc(50%+126px)] md:mx-0 md:max-w-none md:w-[min(560px,calc(100vw-380px))] md:-translate-x-1/2 lg:left-[calc(50%+145px)] lg:w-[min(680px,calc(100vw-420px))]" />
     </AccountLayout>
   )
 }

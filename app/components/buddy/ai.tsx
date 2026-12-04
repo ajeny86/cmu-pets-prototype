@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -120,6 +120,113 @@ export function AskPill({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Clue pinned at the bottom of a page (Design System v2: "Clue pinned above the tab bar… its answers open in a panel
+    with × in the corner"). It never scrolls away: the message box with Clue peeking over it; tapping the box or Clue
+    opens the panel above — Clue's hello, what to try, and his question when a message could mean two things. */
+export function ClueDock({ placeholder = "Ask Clue a question…", className }: { placeholder?: string; className?: string }) {
+  const router = useRouter()
+  const [v, setV] = useState("")
+  const [open, setOpen] = useState(false)
+  const [ask, setAsk] = useState<Exclude<Plan, { kind: "go" }> | null>(null)
+  useEffect(() => {
+    if (!open) return
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
+    window.addEventListener("keydown", esc)
+    return () => window.removeEventListener("keydown", esc)
+  }, [open])
+  const send = (t = v) => {
+    const text = t.trim()
+    if (!text) {
+      setOpen(true)
+      return
+    }
+    setV("")
+    const p = planMessage(text)
+    if (p.kind === "go") router.push(p.path)
+    else {
+      setAsk(p)
+      setOpen(true)
+    }
+  }
+  return (
+    <div
+      className={cn(
+        "fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6",
+        className
+      )}
+    >
+      {open && (
+        <div role="dialog" aria-label="Clue" className="relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift">
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close"
+            className="absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full text-2xl leading-none text-navy hover:bg-tint"
+          >
+            ×
+          </button>
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-5">
+            <div className="flex items-end gap-2 pr-8">
+              <Clue state="hello" width={52} alt="Clue" className="shrink-0" />
+              <p className="speech-left mb-1 rounded-[20px] rounded-bl-md bg-white px-3.5 py-2.5 text-[14.5px] leading-[20px] text-navy">
+                How can I help? Ask me anything about your pets, a lost or found animal, or care nearby.
+              </p>
+            </div>
+            {ask ? (
+              <ClueAsks plan={ask} onDone={() => (setAsk(null), setOpen(false))} />
+            ) : (
+              <div className="flex flex-col gap-2">
+                <span className="text-[13px] font-bold text-navy">Try asking me</span>
+                <div className="flex flex-wrap gap-2">
+                  {TRY.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => send(t)}
+                      className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint"
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      <div className="relative">
+        {/* Clue looks over the box while it's folded; tapping him opens the panel */}
+        {!open && (
+          <button type="button" onClick={() => setOpen(true)} aria-label="Talk to Clue" className="absolute -top-[54px] right-14 -z-10 cursor-pointer md:-top-[66px]">
+            <Clue state="hello" width={84} alt="" className="md:hidden" />
+            <Clue state="hello" width={104} alt="" className="hidden md:block" />
+          </button>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            send()
+          }}
+          className="flex min-h-14 items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]"
+        >
+          <input
+            value={v}
+            aria-label="Ask Clue"
+            onChange={(e) => setV(e.target.value)}
+            onFocus={() => setOpen(true)}
+            placeholder={placeholder}
+            className="h-10 min-w-0 flex-1 bg-transparent text-base text-navy outline-none placeholder:text-[#767fa3]"
+          />
+          <MicButton value={v} onText={setV} />
+          <Button type="submit" size="icon-sm" aria-label="Send to Clue" className="size-[42px]">
+            <ArrowRightIcon />
+          </Button>
+        </form>
+      </div>
     </div>
   )
 }
