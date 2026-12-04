@@ -284,3 +284,17 @@
     clip-path: path("M16 0 Q9 15 0 19 Q9 22 16 28 Z");
   }
 }
+
+/* Clue under the profile menu: the bubble hangs at his side below his mouth, so its tail grows from the top-left
+   corner and points up at the mouth. */
+.speech-left.speech-up {
+  position: absolute;
+}
+.speech-left.speech-up::after {
+  top: 0;
+  bottom: auto;
+  left: -13px;
+  width: 18px;
+  height: 22px;
+  clip-path: path("M18 3 Q9 3 0 0 Q9 9 18 20 Z");
+}
