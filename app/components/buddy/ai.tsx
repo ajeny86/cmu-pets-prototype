@@ -1,7 +1,7 @@
 "use client"
 
 import Image from "next/image"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button"
 import { Clue } from "@/components/buddy/clue"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import { MicButton } from "@/components/buddy/kit"
-import { goFound, openReport, planMessage, REPORT_PATH, startLostReport, type Plan } from "@/lib/guide"
+import { goFound, openReport, planMessage, REPORT_PATH, saysNo, saysYes, startLostReport, type Plan } from "@/lib/guide"
 import { openDraft } from "@/lib/drafts"
 import { lostPathFor } from "@/lib/pet-status"
-import { applyEdit } from "@/lib/edit-intent"
+import { applyEdit, askNewName, askRename, fillEdit } from "@/lib/edit-intent"
 import { getState } from "@/lib/store"
 import { toast } from "@/lib/toast"
 
@@ -68,6 +68,8 @@ export function AskPill({
     }
     setV("")
     if (onSend) return onSend(text)
+    const a = answerAsk(ask, text)
+    if (a) return setAsk(a.next)
     const p = planMessage(text)
     if (p.kind === "go") router.push(p.path)
     else setAsk(p)
@@ -103,7 +105,7 @@ export function AskPill({
           <ArrowRightIcon />
         </Button>
       </form>
-      {ask && <ClueAsks plan={ask} onDone={() => setAsk(null)} />}
+      {ask && <ClueAsks plan={ask} onDone={() => setAsk(null)} onAsk={setAsk} />}
       {!onSend && (
         <div className="flex flex-col gap-2">
           <span className="text-[13px] font-bold text-navy xl:text-[15px]">Try asking me</span>
@@ -143,6 +145,8 @@ export function ClueDock({
   const [v, setV] = useState("")
   const [open, setOpen] = useState(false)
   const [ask, setAsk] = useState<Exclude<Plan, { kind: "go" }> | null>(null)
+  // on a pet's page, "his name is Bunny" is about that pet
+  const petId = usePathname().match(/^\/pets\/([^/?#]+)/)?.[1]
   useEffect(() => {
     if (!open) return
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
@@ -156,7 +160,14 @@ export function ClueDock({
       return
     }
     setV("")
-    const p = planMessage(text)
+    // an answer to Clue's own question ("yes", the new name, the new town) carries on that conversation
+    const a = answerAsk(ask, text)
+    if (a) {
+      setAsk(a.next)
+      if (!a.next) setOpen(false)
+      return
+    }
+    const p = planMessage(text, petId)
     if (p.kind === "go") router.push(p.path)
     else {
       setAsk(p)
@@ -183,7 +194,7 @@ export function ClueDock({
           </p>
         </div>
         {ask ? (
-          <ClueAsks plan={ask} onDone={() => (setAsk(null), setOpen(false))} />
+          <ClueAsks plan={ask} onDone={() => (setAsk(null), setOpen(false))} onAsk={setAsk} />
         ) : (
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-bold text-navy">Try asking me</span>
@@ -280,7 +291,30 @@ export function ClueDock({
 }
 
 /** Clue asks before going anywhere when the message could mean two things, or matches a draft you have. */
-function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDone: () => void }) {
+type Ask = Exclude<Plan, { kind: "go" }>
+
+/** A typed answer to Clue's question about a change: "yes" makes it, "no" leaves it, a name or a town fills it in
+    (then he asks "yes?" once more). Null when the message isn't an answer — then it's read as a new message. */
+function answerAsk(ask: Ask | null, text: string): { next: Ask | null } | null {
+  if (ask?.kind === "edit") {
+    if (saysYes(text)) {
+      toast(applyEdit(ask.op))
+      return { next: null }
+    }
+    if (saysNo(text)) {
+      toast("OK — I’ve left it as it was.")
+      return { next: null }
+    }
+  }
+  if (ask?.kind === "edit-need") {
+    if (saysNo(text)) return { next: null }
+    const next = fillEdit(ask, text)
+    if (next) return { next }
+  }
+  return null
+}
+
+function ClueAsks({ plan, onDone, onAsk }: { plan: Ask; onDone: () => void; onAsk: (next: Ask) => void }) {
   const router = useRouter()
   const go = (path: string) => {
     onDone()
@@ -292,7 +326,7 @@ function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDon
     onDone()
   }
   const question =
-    plan.kind === "edit" || plan.kind === "edit-open"
+    plan.kind === "edit" || plan.kind === "edit-open" || plan.kind === "edit-need"
       ? plan.question
       : plan.kind === "rename-which"
       ? plan.name
@@ -320,6 +354,11 @@ function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDon
                 No, keep it
               </Button>
             </>
+          ) : plan.kind === "edit-need" ? (
+            // the answer is typed in the line below
+            <Button size="sm" variant="outline" onClick={onDone}>
+              Not now
+            </Button>
           ) : plan.kind === "edit-open" ? (
             // the page may already be open: it hears "buddy:edit" and opens its form
             <Button size="sm" variant="outline" onClick={() => (go(plan.path), window.dispatchEvent(new CustomEvent("buddy:edit", { detail: plan.path })))}>
@@ -332,9 +371,9 @@ function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDon
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  if (plan.name) return change({ op: "pet-name", petId: p.id, name: plan.name })
-                  go(`/pets/${p.id}?edit`)
-                  window.dispatchEvent(new CustomEvent("buddy:edit", { detail: `/pets/${p.id}?edit` }))
+                  // which pet: then Clue asks "yes?" (or the new name) — he never changes it on a tap alone
+                  const next = plan.name ? askRename(p.id, plan.name) : askNewName(p)
+                  if (next) onAsk(next)
                 }}
               >
                 {plan.name ? `${p.name} → ${plan.name}` : p.name}

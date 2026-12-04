@@ -7,6 +7,7 @@ import { readEdit, type EditPlan } from "@/lib/edit-intent"
 import { markReportChosen, onePerPet, openDraft, similarDraft, similarReport } from "@/lib/drafts"
 import { SEARCH, openSearch } from "@/lib/lost-search"
 import { lostPathFor, petForMessage } from "@/lib/pet-status"
+import { mentionsName } from "@/lib/names"
 import { understandMessage } from "@/lib/report/understand"
 import { freshFound, getState, signUp, update } from "@/lib/store"
 import { toast } from "@/lib/toast"
@@ -101,10 +102,13 @@ export type Plan =
   | EditPlan
 
 /** Reads a message from Home and decides what Clue does next. Unclear messages go to "Where to?". */
-export function planMessage(typed: string): Plan {
+export function planMessage(typed: string, petId?: string): Plan {
   // "his name isn't Max, it's Shippy", "I moved to Amadora": a change to the owner's details, read before anything else
-  const edit = readEdit(typed)
+  const edit = readEdit(typed, petId)
   if (edit) return edit
+  // "open Max's profile", "my profile", "настройки": straight there
+  const page = pageFor(typed)
+  if (page) return { kind: "go", path: page }
   const { text, fixes, intent } = understand(typed)
   if (fixes.length) toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
   // "I want to check my report": the report they have — never a new one
@@ -141,6 +145,26 @@ export function planMessage(typed: string): Plan {
     s.pending = text
   })
   return { kind: "go", path: "/where-to" }
+}
+
+const OPEN = /\b(open|show|go to|take me to|view|see|check)\b|открой|откр|покажи|перейди|зайди|хочу (открыть|посмотреть|перейти|зайти)|посмотреть/i
+const PAGE_WORD = /\b(profile|page|card|details|info)\b|профил|профайл|анкет|страниц|карточк/i
+const LOST_WORD = /\b(lost|missing|ran away|run away|escaped)\b|потерял|пропал|сбежал|убежал|потерял/i
+
+/** A page of the app asked for by name: a pet's profile ("open Max", "профиль Макса"), the owner's profile,
+    settings, the list of pets. Null for anything else — a lost pet ("Max is lost") goes to his report instead. */
+function pageFor(text: string): string | null {
+  const s = getState()
+  if (LOST_WORD.test(text)) return null
+  const opening = OPEN.test(text)
+  const pet = s.pets.find((p) => p.name && mentionsName(text, p.name))
+  if (pet && (opening || PAGE_WORD.test(text)) && text.trim().split(/\s+/).length <= 8) return `/pets/${pet.id}`
+  if (!opening && text.trim().split(/\s+/).length > 4) return null
+  if (/\bmy (profile|account|details)\b|\bprofile\b|мой (профиль|профайл|аккаунт)|мою (анкету|страницу)|\bпрофиль\b|\bпрофайл\b/i.test(text) && !pet)
+    return s.profile ? "/profile" : "/signin"
+  if (/\bsettings\b|настройк/i.test(text)) return "/settings"
+  if (/\bmy pets\b|мои(х)? (питомц|животн)/i.test(text)) return s.pets.length ? "/profile" : "/pets"
+  return null
 }
 
 const MY_REPORT =
