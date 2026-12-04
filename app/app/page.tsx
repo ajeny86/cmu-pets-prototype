@@ -50,8 +50,9 @@ export default function HomePage() {
   )
 }
 
-/** Tablet and desktop: the banner. Clue sits on its bottom edge and says hello — above him on a tablet, beside him on
-    a desktop. */
+/** Tablet and desktop: the banner. Clue sits on its bottom edge and says hello: the bubble starts beside his head, at
+    the height of his mouth, clear of his ear and the yellow rays. On an upright tablet he stands under the text, from
+    1024 px beside it. */
 function Hero() {
   return (
     // the banner's own picture (soft lilac waves); the gradient under it fills its rounded corners
@@ -59,9 +60,9 @@ function Hero() {
       className="relative isolate overflow-hidden rounded-[36px] bg-cover bg-center px-10 pt-10 shadow-[0_12px_32px_rgb(16_40_139/0.06)] xl:rounded-[48px] xl:px-14 xl:pt-12"
       style={{ backgroundImage: "url(/assets/home/hero-bg.webp), linear-gradient(120deg, #f3f1fd 0%, #e9e6fb 55%, #e3dffa 100%)" }}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-6 xl:gap-4">
-        <div className="pb-10 xl:pb-14">
-          <h1 className="text-display md:text-[46px] md:leading-[48px] md:tracking-[-1.6px] xl:text-[66px] xl:leading-[68px] xl:tracking-[-2.4px]">
+      <div className="grid items-end gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-6 xl:gap-4">
+        <div className="lg:pb-10 xl:pb-14">
+          <h1 className="text-display md:text-[46px] md:leading-[48px] md:tracking-[-1.6px] xl:text-[62px] xl:leading-[64px] xl:tracking-[-2.2px] min-[1440px]:text-[66px] min-[1440px]:leading-[68px] min-[1440px]:tracking-[-2.4px]">
             How can we
             <br />
             help you today?
@@ -74,17 +75,21 @@ function Hero() {
           </div>
         </div>
 
-        <div className="flex flex-col items-end xl:flex-row xl:items-start">
-          <div className="speech-left relative z-10 order-first mb-2 max-w-[270px] rounded-[28px] bg-white px-7 pt-6 pb-7 xl:order-last xl:mt-24 xl:-ml-14 xl:max-w-[330px] xl:rounded-[32px] xl:px-9 xl:pt-8 xl:pb-9">
-            <h2 className="text-[24px] leading-[28px] font-extrabold tracking-[-0.6px] text-navy xl:text-[30px] xl:leading-[34px] xl:tracking-[-0.8px]">
-              Hi! I’m <em className="text-pink-ink not-italic">Clue</em>.
-            </h2>
-            <p className="mt-3 text-[15px] leading-[23px] text-sub xl:mt-4 xl:text-[17px] xl:leading-[27px]">
-              I’ll help you find the right information step by step.
-            </p>
+        {/* the bubble hangs off Clue's right side (left 96 %, bottom 46 % of his picture); the padding on the right
+            keeps room for it */}
+        <div className="justify-self-center pt-12 pr-[236px] lg:justify-self-end xl:pr-[318px]">
+          <div className="relative">
+            <Clue state="hello" width={200} alt="" className="block drop-shadow-[0_14px_18px_rgb(91_75_196/0.18)] xl:hidden" />
+            <Clue state="hello" width={296} alt="" priority className="hidden drop-shadow-[0_16px_22px_rgb(91_75_196/0.2)] xl:block" />
+            <div className="speech-left speech-clue absolute bottom-[46%] left-[96%] z-10 w-[244px] rounded-[28px] rounded-bl-none bg-white px-6 pt-5 pb-6 xl:w-[330px] xl:rounded-[36px] xl:rounded-bl-none xl:px-9 xl:pt-8 xl:pb-9">
+              <h2 className="text-[22px] leading-[26px] font-extrabold tracking-[-0.6px] text-navy xl:text-[32px] xl:leading-[36px] xl:tracking-[-0.9px]">
+                Hi! I’m <em className="text-pink-ink not-italic">Clue</em>.
+              </h2>
+              <p className="mt-2.5 text-[15px] leading-[22px] text-sub xl:mt-4 xl:text-[19px] xl:leading-[28px]">
+                I’ll help you find the right information step by step.
+              </p>
+            </div>
           </div>
-          <Clue state="hello" width={200} alt="" className="-mr-2 drop-shadow-[0_14px_18px_rgb(91_75_196/0.18)] xl:hidden" />
-          <Clue state="hello" width={330} alt="" priority className="hidden drop-shadow-[0_16px_22px_rgb(91_75_196/0.2)] xl:block" />
         </div>
       </div>
     </section>

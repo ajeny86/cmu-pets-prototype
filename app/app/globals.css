@@ -259,3 +259,15 @@
   right: -9px;
   clip-path: path("M0 0 Q1 13 18 18 L0 18 Z");
 }
+
+/* Clue's hello on the tablet and desktop Home (the supplied bubble picture): it hangs beside Clue's head (placed by
+   app/page.tsx), with a bigger tail that grows out of a square bottom-left corner. */
+.speech-left.speech-clue {
+  position: absolute;
+}
+.speech-left.speech-clue::after {
+  left: -16px;
+  width: 20px;
+  height: 30px;
+  clip-path: path("M16 0 Q15 25 0 30 L20 30 L20 0 Z");
+}
