@@ -271,3 +271,19 @@
   height: 30px;
   clip-path: path("M16 0 Q15 25 0 30 L20 30 L20 0 Z");
 }
+
+/* the lost-pet report on a computer: Clue stands on the left and his hello points at him from beside his mouth;
+   his later bubbles, in a column beside him, have no tail */
+@media (min-width: 1024px) {
+  .speech-left.speech-desk-hello::after {
+    top: 84px;
+    bottom: auto;
+    left: -15px;
+    width: 16px;
+    height: 28px;
+    clip-path: path("M16 0 Q9 15 0 19 Q9 22 16 28 Z");
+  }
+  .speech-left.speech-desk-plain::after {
+    display: none;
+  }
+}
