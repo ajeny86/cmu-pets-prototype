@@ -125,7 +125,7 @@ export function AskPill({
 }
 
 /** Clue pinned at the bottom of a page (Design System v2: "Clue pinned above the tab bar… its answers open in a panel
-    with × in the corner"). It never scrolls away. Folded, it is only Clue in the corner with "Questions? Ask me" — no
+    with × in the corner"). It never scrolls away. Folded, it is only Clue in the corner saying "Questions? Tap me" — no
     long empty box across the page. Tapping him unfolds the message box and his panel above it (his hello, what to try,
     his question when a message could mean two things); × or Esc folds it back. `className` places the unfolded box. */
 export function ClueDock({ placeholder = "Ask Clue a question…", className }: { placeholder?: string; className?: string }) {
@@ -162,7 +162,9 @@ export function ClueDock({ placeholder = "Ask Clue a question…", className }: 
         className="group fixed right-3 bottom-[calc(92px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2))]"
       >
         <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
-          Questions? Ask me
+          {/* says what to do with him: tap on a phone or tablet, click on a computer */}
+          <span className="lg:hidden">Questions? Tap me</span>
+          <span className="hidden lg:inline">Questions? Click me</span>
         </span>
         <Clue state="hello" width={72} alt="" className="drop-shadow-[0_8px_14px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:hidden" />
         <Clue state="hello" width={92} alt="" className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block" />
