@@ -125,8 +125,9 @@ export function AskPill({
 }
 
 /** Clue pinned at the bottom of a page (Design System v2: "Clue pinned above the tab bar… its answers open in a panel
-    with × in the corner"). It never scrolls away: the message box with Clue peeking over it; tapping the box or Clue
-    opens the panel above — Clue's hello, what to try, and his question when a message could mean two things. */
+    with × in the corner"). It never scrolls away. Folded, it is only Clue in the corner with "Questions? Ask me" — no
+    long empty box across the page. Tapping him unfolds the message box and his panel above it (his hello, what to try,
+    his question when a message could mean two things); × or Esc folds it back. `className` places the unfolded box. */
 export function ClueDock({ placeholder = "Ask Clue a question…", className }: { placeholder?: string; className?: string }) {
   const router = useRouter()
   const [v, setV] = useState("")
@@ -152,6 +153,21 @@ export function ClueDock({ placeholder = "Ask Clue a question…", className }: 
       setOpen(true)
     }
   }
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Ask Clue a question"
+        className="group fixed right-3 bottom-[calc(92px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2))]"
+      >
+        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
+          Questions? Ask me
+        </span>
+        <Clue state="hello" width={72} alt="" className="drop-shadow-[0_8px_14px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:hidden" />
+        <Clue state="hello" width={92} alt="" className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block" />
+      </button>
+    )
   return (
     <div
       className={cn(
@@ -159,7 +175,6 @@ export function ClueDock({ placeholder = "Ask Clue a question…", className }: 
         className
       )}
     >
-      {open && (
         <div role="dialog" aria-label="Clue" className="relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift">
           <button
             type="button"
@@ -197,15 +212,7 @@ export function ClueDock({ placeholder = "Ask Clue a question…", className }: 
             )}
           </div>
         </div>
-      )}
       <div className="relative">
-        {/* Clue looks over the box while it's folded; tapping him opens the panel */}
-        {!open && (
-          <button type="button" onClick={() => setOpen(true)} aria-label="Talk to Clue" className="absolute -top-[54px] right-14 -z-10 cursor-pointer md:-top-[66px]">
-            <Clue state="hello" width={84} alt="" className="md:hidden" />
-            <Clue state="hello" width={104} alt="" className="hidden md:block" />
-          </button>
-        )}
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -217,7 +224,7 @@ export function ClueDock({ placeholder = "Ask Clue a question…", className }: 
             value={v}
             aria-label="Ask Clue"
             onChange={(e) => setV(e.target.value)}
-            onFocus={() => setOpen(true)}
+            autoFocus
             placeholder={placeholder}
             className="h-10 min-w-0 flex-1 bg-transparent text-base text-navy outline-none placeholder:text-[#767fa3]"
           />
