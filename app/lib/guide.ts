@@ -3,6 +3,7 @@
 /* Clue's routing: a free-text message → the right part of the app (prototype `#askGuide`). */
 
 import { applyProfile, field, freshDraft, petLabel, understand, type Intent, type LostDraft } from "@/lib/ai/story"
+import { readEdit, type EditPlan } from "@/lib/edit-intent"
 import { markReportChosen, onePerPet, openDraft, similarDraft, similarReport } from "@/lib/drafts"
 import { SEARCH, openSearch } from "@/lib/lost-search"
 import { lostPathFor, petForMessage } from "@/lib/pet-status"
@@ -96,9 +97,14 @@ export type Plan =
   | { kind: "which-pet"; text: string; pets: { id: string; name: string }[] }
   /** "Check my report" with several: which one — a published search or a draft? */
   | { kind: "which-report"; reports: { id: string; label: string; draft: boolean }[] }
+  /** A change to the owner's own details (a pet's name, home area, phone): Clue asks before making it. */
+  | EditPlan
 
 /** Reads a message from Home and decides what Clue does next. Unclear messages go to "Where to?". */
 export function planMessage(typed: string): Plan {
+  // "his name isn't Max, it's Shippy", "I moved to Amadora": a change to the owner's details, read before anything else
+  const edit = readEdit(typed)
+  if (edit) return edit
   const { text, fixes, intent } = understand(typed)
   if (fixes.length) toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
   // "I want to check my report": the report they have — never a new one

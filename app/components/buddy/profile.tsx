@@ -196,11 +196,24 @@ function Avatar({ name, photo }: { name: string; photo?: string }) {
   )
 }
 
+/** Clue's "Edit my profile" while this page is already open: the page opens its form. */
+function useEditRequest(path: string, open: () => void) {
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === path) open()
+    }
+    window.addEventListener("buddy:edit", on)
+    return () => window.removeEventListener("buddy:edit", on)
+  })
+}
+
 export function OwnerProfile() {
   const s = useBuddy()
   const router = useRouter()
   const hydrated = useHydrated()
-  const [editing, setEditing] = useState(false)
+  // ?edit (Clue's "Edit my profile") opens the form straight away
+  const [editing, setEditing] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("edit"))
+  useEditRequest("/profile?edit", () => setEditing(true))
   if (!hydrated) return null
   if (!s.profile)
     return (
@@ -482,6 +495,7 @@ export function PetProfile({ id }: { id: string }) {
   const router = useRouter()
   const hydrated = useHydrated()
   const [editing, setEditing] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("edit"))
+  useEditRequest(`/pets/${id}?edit`, () => setEditing(true))
   const [tab, setTab] = useState<Tab>("Vaccinations")
   if (!hydrated) return null
   const p = s.pets.find((x) => x.id === id)
