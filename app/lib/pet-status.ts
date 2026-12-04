@@ -6,6 +6,7 @@
 import { applyProfile, draftHasContent, field, freshDraft, type ProfilePet } from "@/lib/ai/story"
 import { markReportChosen } from "@/lib/drafts"
 import { SEARCH, openSearch } from "@/lib/lost-search"
+import { mentionsName } from "@/lib/names"
 import { understandMessage } from "@/lib/report/understand"
 import { getState, initialState, uid, update, type BuddyState, type MyPet, type Profile } from "@/lib/store"
 
@@ -65,8 +66,8 @@ export function petForMessage(s: BuddyState, message: string): { kind: "pet"; pe
   const said = understandMessage(freshDraft(), message, null).draft
   const name = field(said, "name").v.trim().toLowerCase()
   const species = (field(said, "species").v || said.species || "").trim().toLowerCase()
-  const text = ` ${message.toLowerCase()} `
-  const byName = s.pets.find((p) => p.name && new RegExp(`[^\\p{L}]${p.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^\\p{L}]`, "u").test(text))
+  // "Max", "Макс", "Макса": the name however it's written
+  const byName = s.pets.find((p) => p.name && mentionsName(message, p.name))
   if (byName) return { kind: "pet", pet: byName }
   if (name) return { kind: "other" }
   const same = species ? s.pets.filter((p) => p.species.toLowerCase().startsWith(species.slice(0, 3))) : s.pets
