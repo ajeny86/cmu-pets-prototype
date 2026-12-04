@@ -416,8 +416,10 @@ function ReportFlow({
     >
       <BackLink href="/lost-found">Lost & Found</BackLink>
       <div>
-        <h1 className="text-h1">Report a lost pet</h1>
-        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground">
+        <h1 className="text-h1 lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px]">
+          Report a lost pet
+        </h1>
+        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground lg:mt-2 lg:text-[18px] lg:leading-[24px] lg:text-sub">
           Create a report and get help to find your pet faster.
         </p>
       </div>
@@ -462,6 +464,21 @@ function ReportFlow({
           <InputBar
             onSend={(text) => act((x) => userSays(x, ctxNow(), text))}
           />
+          {/* a computer: the privacy line sits under the message box (on a phone it follows Clue's first messages) */}
+          {(d.convo ?? []).some((m) => m.data?.benefits) && (
+            <p className="mt-1 hidden items-center justify-center gap-2 text-[15px] text-sub lg:flex">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+              <img
+                src="/assets/icons/lock.svg"
+                alt=""
+                width={20}
+                height={20}
+                className="shrink-0"
+              />
+              Your information and photos stay private and are only used for the
+              search.
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -559,8 +576,8 @@ function ReportCard({
 }) {
   const f = facts(d)
   return (
-    <section className="rounded-[22px] bg-lost-soft px-3.5">
-      <div className="flex items-center gap-3 py-3">
+    <section className="rounded-[22px] bg-lost-soft px-3.5 lg:rounded-[26px] lg:px-7">
+      <div className="flex items-center gap-3 py-3 lg:gap-5 lg:py-4">
         <PetPhoto
           src={d.lostPhoto}
           emoji={speciesEmoji(d.species)}
@@ -568,15 +585,15 @@ function ReportCard({
           className={d.lostPhoto ? undefined : "bg-transparent"}
         />
         <span className="flex min-w-0 flex-1 flex-col">
-          <b className="truncate text-[16px]">
+          <b className="truncate text-[16px] lg:text-[20px] lg:leading-[26px]">
             Your report{d.pet ? `: ${d.pet}` : ""}
           </b>
           {f.length > 0 && (
-            <span className="text-[13px] leading-[17px] font-bold">
+            <span className="text-[13px] leading-[17px] font-bold lg:text-[15px] lg:leading-[21px]">
               {f.join(" · ")}
             </span>
           )}
-          <span className="text-[11.5px] text-muted-foreground">
+          <span className="text-[11.5px] text-muted-foreground lg:text-[14px]">
             {f.length || d.lostPhoto
               ? "Saved automatically"
               : "Nothing added yet"}
@@ -586,10 +603,16 @@ function ReportCard({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="flex cursor-pointer items-center gap-1 self-start text-[13.5px] font-bold"
+          className="flex cursor-pointer items-center gap-1 self-start text-[13.5px] font-bold lg:gap-1.5 lg:self-center lg:text-[17px]"
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-          <img src="/assets/edit.svg" alt="" width={16} height={16} />
+          <img
+            src="/assets/edit.svg"
+            alt=""
+            width={16}
+            height={16}
+            className="lg:size-5"
+          />
           {open ? "Done" : "Edit"}
         </button>
       </div>
@@ -733,12 +756,12 @@ export function ModeSwitch({
   manualLabel?: string
   label?: string
 }) {
-  // a switch: the chosen option is a filled pill (pink for Clue, navy for the form), the other is plain text —
-  // no box around the two
+  // a phone and tablet: a switch — the chosen option is a filled pill (pink for Clue, navy for the form), the other is
+  // plain text, no box around the two. A computer (as in the mockup): two words, the chosen one underlined in lilac.
   const tab =
-    "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold transition-colors"
+    "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold transition-colors lg:flex-none lg:rounded-none lg:border-b-[3px] lg:border-transparent lg:bg-transparent lg:px-3 lg:pt-1 lg:pb-2 lg:text-[18px] lg:text-navy lg:hover:bg-transparent lg:aria-selected:border-[#b584fd]"
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1">
+    <div role="tablist" aria-label={label} className="flex gap-1 lg:gap-8">
       <button
         role="tab"
         type="button"
@@ -749,7 +772,8 @@ export function ModeSwitch({
           mode === "clue" ? "bg-pink text-white" : "text-navy hover:bg-white/60"
         )}
       >
-        ✧ Clue
+        <span className="lg:hidden">✧ Clue</span>
+        <span className="hidden lg:inline">With Clue</span>
       </button>
       <button
         role="tab"
@@ -876,7 +900,7 @@ function Conversation({
   }, [busy])
   return (
     <div className="flex flex-col gap-2 py-1" aria-live="polite">
-      {msgs.map((m) =>
+      {msgs.map((m, i) =>
         m.from === "me" ? (
           <MyMessage key={m.id} m={m} />
         ) : (
@@ -884,6 +908,7 @@ function Conversation({
             key={m.id}
             m={m}
             d={d}
+            withHelp={!!m.data?.hero && !!msgs[i + 1]?.data?.benefits}
             speaking={speaking === m.id}
             onRead={(text) => toggle(m.id, text)}
             onEdit={onEdit}
@@ -957,6 +982,7 @@ export function ReadButton({
 function ClueMessage({
   m,
   d,
+  withHelp,
   speaking,
   onRead,
   onEdit,
@@ -964,6 +990,8 @@ function ClueMessage({
 }: {
   m: ConvoMsg
   d: LostDraft
+  /** a computer: the hello also lists what Clue can do (the next message then only asks) */
+  withHelp?: boolean
   speaking: boolean
   onRead: (text: string) => void
   onEdit: () => void
@@ -981,8 +1009,16 @@ function ClueMessage({
   const read = readText && (
     <ReadButton speaking={speaking} onRead={() => onRead(readText)} />
   )
+  const help = withHelp ? BENEFITS(d.pet || "your pet") : []
   const bubble = (
-    <div className="speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
+    <div
+      className={cn(
+        "speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft",
+        DESK_BUBBLE,
+        m.data?.hero ? "speech-desk-hello" : "speech-desk-plain"
+      )}
+    >
+      <ClueName />
       <p className="whitespace-pre-line">
         {/* stays a link until they sign in, even after later answers */}
         {m.data?.signIn && !getState().profile ? (
@@ -1005,32 +1041,71 @@ function ClueMessage({
           ✓ Saved to your report
         </span>
       )}
+      {help.length > 0 && (
+        <div className="mt-3 hidden flex-col gap-3 lg:flex">
+          <b className="text-[26px] leading-[32px] font-extrabold tracking-[-0.6px]">
+            Here’s how I can help
+          </b>
+          <ul className="flex flex-col gap-2">
+            {help.map((b) => (
+              <li key={b.icon} className="flex items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
+                <img
+                  src={`/assets/icons/${b.icon}.svg`}
+                  alt=""
+                  width={52}
+                  height={52}
+                  className="shrink-0"
+                />
+                <b className="text-[18px] leading-[24px]">{b.wide}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {read}
     </div>
   )
-  // the first message: a big Clue next to it
+  // the first message: a big Clue next to it (a computer: bigger, beside a wide bubble)
   if (m.data?.hero)
     return (
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-2 lg:items-start lg:gap-6">
         <Clue
           state="hello"
           width={140}
           alt="Clue"
           priority
-          className="shrink-0"
+          className="shrink-0 lg:hidden"
         />
-        <div className="mb-3 max-w-[min(100%,420px)]">{bubble}</div>
+        <Clue
+          state="hello"
+          width={DESK_CLUE}
+          alt="Clue"
+          className="hidden shrink-0 lg:block"
+        />
+        <div className="mb-3 max-w-[min(100%,420px)] lg:mb-0 lg:max-w-none lg:min-w-0 lg:flex-1">
+          {bubble}
+        </div>
       </div>
     )
   // what Clue can do, then the photo question — a message in the dialog like the others
   if (m.data?.benefits)
     return (
-      <div className="flex flex-col gap-2">
-        <div className="speech-left relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
-          <b className="text-[16.5px] leading-[22px]">
+      <div className="flex flex-col gap-2 lg:gap-4">
+        <div
+          className={cn(
+            "speech-left speech-desk-plain relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft lg:max-w-none",
+            DESK_BUBBLE,
+            DESK_INDENT,
+            // a computer: the list is in the hello above, so with nothing to ask this bubble isn't shown
+            !m.text && "lg:hidden"
+          )}
+        >
+          <ClueName />
+          <b className="text-[16.5px] leading-[22px] lg:hidden">
             Here’s what we can do together:
           </b>
-          <ul className="flex flex-col gap-2.5">
+          <ul className="flex flex-col gap-2.5 lg:hidden">
             {points.map((b) => (
               <li key={b.icon} className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
@@ -1050,15 +1125,15 @@ function ClueMessage({
               </li>
             ))}
           </ul>
-          {m.text && <p className="font-bold">{m.text}</p>}
+          {m.text && <p className="font-bold lg:-mt-1.5">{m.text}</p>}
           {read}
         </div>
         {!m.done && m.kind === "photo" && (
-          <div className="max-w-[min(90%,520px)]">
+          <div className="max-w-[min(90%,520px)] lg:max-w-none">
             <PhotoChoice m={m} d={d} />
           </div>
         )}
-        <p className="flex max-w-[min(90%,520px)] items-start gap-2 text-[13px] text-muted-foreground">
+        <p className="flex max-w-[min(90%,520px)] items-start gap-2 text-[13px] text-muted-foreground lg:hidden">
           {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
           <img
             src="/assets/icons/lock.svg"
@@ -1074,10 +1149,25 @@ function ClueMessage({
     )
   // later messages: just the bubble — Clue is already shown once at the top of the dialog
   return (
-    <div className="flex flex-col gap-2">
-      <div className="max-w-[min(90%,520px)]">{bubble}</div>
+    <div className={cn("flex flex-col gap-2", DESK_INDENT)}>
+      <div className="max-w-[min(90%,520px)] lg:max-w-none">{bubble}</div>
       {!m.done && <Replies m={m} d={d} onSpot={onSpot} onEdit={onEdit} />}
     </div>
+  )
+}
+
+/* a computer (≥ 1024 px): a big Clue on the left, his messages in a column beside him */
+const DESK_CLUE = 190
+const DESK_INDENT = "lg:ml-[214px]"
+const DESK_BUBBLE =
+  "lg:gap-1 lg:rounded-[26px] lg:py-4 lg:pr-16 lg:pl-6 lg:text-[17px] lg:leading-[25px]"
+
+/** Who is speaking, over each of Clue's bubbles on a computer. */
+function ClueName() {
+  return (
+    <span className="hidden text-[15px] leading-[20px] font-extrabold lg:block">
+      Clue
+    </span>
   )
 }
 

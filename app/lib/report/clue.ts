@@ -38,26 +38,31 @@ export type Ctx = {
 
 export type Stage = "profile" | "photo" | ReqKey | "precision" | "complete"
 
-/** What Clue can do, shown with the first message (icons: public/assets/icons). */
+/** What Clue can do, shown with the first message (icons: public/assets/icons). `wide`: the line on a computer, where
+    the list is shown without the second lines. */
 export const BENEFITS = (pet: string) => [
   {
     icon: "search-found-pets",
     title: "Search found pets",
+    wide: "Search found pets nearby",
     sub: "Check reports of pets found nearby.",
   },
   {
     icon: "add-to-database",
     title: `Add ${pet} to our database`,
+    wide: `Add ${pet} to our database`,
     sub: "Finders can match their pet to yours.",
   },
   {
     icon: "make-a-poster",
     title: "Make a poster",
+    wide: "Create a printable poster",
     sub: "A clear, ready-to-print notice.",
   },
   {
     icon: "post-on-social-media",
     title: "Share on social media",
+    wide: "Make a post for social media",
     sub: "Reach more people around you.",
   },
 ]
