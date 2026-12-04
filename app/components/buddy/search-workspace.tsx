@@ -738,57 +738,101 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
     window.addEventListener(MAKE_EVENT, open)
     return () => window.removeEventListener(MAKE_EVENT, open)
   }, [])
-  const white =
-    "lg:h-11 lg:border-0 lg:bg-white lg:px-6 lg:text-navy lg:shadow-[0_4px_12px_rgb(16_40_139/0.08)] lg:hover:bg-tint"
   return (
-    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
-        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-        <img
-          src="/assets/icons/make-a-poster.svg"
-          alt=""
-          width={36}
-          height={36}
-          className="hidden shrink-0 lg:block"
-        />
-        <div className="lg:min-w-0 lg:flex-1">
-          <SectionHead
-            id="ws-share"
-            title="Help more people find your pet"
-            titleClass="lg:text-[19px] lg:leading-[24px] lg:tracking-[-0.4px]"
-            textClass="lg:text-[15px] lg:leading-[21px]"
-          >
-            A square post for social media and an A4 poster to print — both made
-            from your report.
-          </SectionHead>
-        </div>
-        <Button
-          className="self-start lg:hidden"
-          onClick={() => onTool("share")}
-        >
-          Make a post or poster
-        </Button>
-        <div className="hidden shrink-0 gap-2.5 lg:flex">
-          {(["post", "poster"] as const).map((f) => (
-            <Button
-              key={f}
-              aria-expanded={making === f}
-              onClick={() => setMaking(making === f ? null : f)}
-              className={cn(making !== f && white, "lg:h-11 lg:px-6")}
-            >
-              {f === "post" ? "Make a post" : "Make a poster"}
-            </Button>
-          ))}
-        </div>
-      </div>
-      {making && (
-        <div className="hidden lg:block">
-          <Maker key={making} format={making} onClose={() => setMaking(null)} />
-        </div>
-      )}
+    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8">
+      <SectionHead
+        id="ws-share"
+        title="Help more people find your pet"
+        titleClass="lg:text-[24px] lg:leading-[28px]"
+        textClass="lg:text-[15px] lg:leading-[21px] lg:text-sub"
+      >
+        <span className="lg:hidden">
+          A square post for social media and an A4 poster to print — both made
+          from your report.
+        </span>
+        <span className="hidden lg:inline">
+          Create sharing materials from your report.
+        </span>
+      </SectionHead>
+      <Button className="self-start lg:hidden" onClick={() => onTool("share")}>
+        Make a post or poster
+      </Button>
+
+      {/* a computer: one row each — picture, what it is, its button; the one chosen opens under its row */}
+      <ul className="mt-2 hidden flex-col lg:flex">
+        {SHARE_ROWS.map((r) => (
+          <li key={r.format} className="border-b border-line">
+            <div className="flex items-center gap-8 py-6">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static picture */}
+              <img
+                src={r.pic}
+                alt=""
+                width={80}
+                height={80}
+                className="size-20 shrink-0"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h3 className="text-[21px] leading-[26px] font-extrabold tracking-[-0.4px] text-navy">
+                  {r.title}
+                </h3>
+                <p className="text-[16px] leading-[22px] text-sub">{r.text}</p>
+                <p className="mt-1 text-[14px] leading-[19px] text-muted-foreground">
+                  {r.meta}
+                </p>
+              </div>
+              <Button
+                variant={making === r.format ? "default" : "outline"}
+                aria-expanded={making === r.format}
+                onClick={() => setMaking(making === r.format ? null : r.format)}
+                className="h-12 shrink-0 gap-2.5 px-7 text-[16px]"
+              >
+                {r.button}
+                {r.format === "post" ? <ShareIcon /> : <SaveIcon />}
+              </Button>
+            </div>
+            {making === r.format && (
+              <Maker
+                key={making}
+                format={making}
+                onClose={() => setMaking(null)}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-5 hidden text-[15px] leading-[21px] text-sub lg:block">
+        Both use your report details. Check your contact information before
+        sharing.
+      </p>
     </section>
   )
 }
+
+const SHARE_ROWS: {
+  format: PostFormat
+  pic: string
+  title: string
+  text: string
+  meta: string
+  button: string
+}[] = [
+  {
+    format: "post",
+    pic: "/assets/icons/sharing-post.png",
+    title: "Post for social media",
+    text: "A square image to share online and in local groups.",
+    meta: "Square · Digital image",
+    button: "Make a post",
+  },
+  {
+    format: "poster",
+    pic: "/assets/icons/sharing-poster.png",
+    title: "Poster for printing",
+    text: "An A4 notice to print and put up around your neighbourhood.",
+    meta: "A4 · Ready to print",
+    button: "Make a poster",
+  },
+]
 
 /** A computer: the post or the poster, opened in place — the contact to put on it on the left, the picture on the
     right (click it to see it big), and what to do with it. Nothing is posted by the app. */
@@ -814,21 +858,14 @@ function Maker({
   return (
     <div
       ref={box}
-      className="mt-6 grid scroll-mb-40 grid-cols-[minmax(0,1fr)_auto] gap-x-12 pl-14"
+      className="grid scroll-mb-40 grid-cols-[minmax(0,1fr)_auto] gap-x-12 pb-8 pl-28"
       aria-label={isPost ? "Social media post" : "Printable poster"}
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
-            <h3 className="text-[19px] leading-[24px] font-extrabold tracking-[-0.4px]">
-              {isPost ? "Social media post" : "Printable A4 poster"}
-            </h3>
-            <p className="text-[14.5px] leading-[20px] text-muted-foreground">
-              {isPost
-                ? "Square and colourful — for feeds, stories and chats. Add the contact to show on it."
-                : "A4, big text, light on ink. Add the contact to show on it."}
-            </p>
-          </div>
+          <p className="text-[15px] leading-[21px] text-sub">
+            Add the contact to show on the {isPost ? "post" : "poster"}.
+          </p>
           <button
             type="button"
             onClick={onClose}
