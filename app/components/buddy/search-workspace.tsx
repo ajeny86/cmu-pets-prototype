@@ -1823,156 +1823,13 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       </button>
     </div>
   )
-  const centreName =
-    centre === "last"
-      ? clean(field(d, "lost").v) || `Where ${n} went missing`
-      : centre === "home"
-        ? "Home"
-        : "A point on the map"
-  /** A computer: the filters in one row — reports on the left; where, how far and when as small menus on the right. */
-  const wideFilters = (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <b className="mr-1 text-[14px] font-extrabold text-navy">Reports</b>
-        {toggle(
-          set.found,
-          `Found ${many}`,
-          () => change({ found: !set.found }),
-          "found"
-        )}
-        {toggle(
-          set.spotted,
-          `Spotted ${many}`,
-          () => change({ spotted: !set.spotted }),
-          "spotted"
-        )}
-        {toggle(aiOn, "✧ AI matches", () => change({ ai: !aiOn }), "ai")}
-        <button
-          type="button"
-          aria-expanded={more}
-          onClick={() => setMore(!more)}
-          className={cn(textBtn, "px-1 text-[13px]")}
-        >
-          {more ? "Fewer filters ▴" : "More filters ▾"}
-        </button>
-        <div className="ml-auto flex items-center gap-2">
-          <i aria-hidden className="mr-1 h-7 w-px bg-line" />
-          <Drop label={centreName}>
-            <b className="text-[13px] font-extrabold text-navy">
-              Search around
-            </b>
-            <div
-              role="radiogroup"
-              aria-label="Search around"
-              className="flex flex-col items-start gap-1.5"
-            >
-              {(
-                [
-                  ["last", `Where ${n} went missing`],
-                  ["home", "Home"],
-                  ["other", "A point on the map"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={centre === k}
-                  className={chip(centre === k)}
-                  onClick={() => chooseCentre(k)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {centre === "home" && (
-              <p className="text-[12.5px] leading-[17px] text-muted-foreground">
-                Home stays private: it’s never shown on your report.
-              </p>
-            )}
-          </Drop>
-          <Drop
-            label={
-              set.everywhere ? "Everywhere" : `Within ${fmtKm(set.radiusKm)}`
-            }
-            className="w-[360px]"
-          >
-            <b className="text-[13px] font-extrabold text-navy">How far</b>
-            {radius}
-          </Drop>
-          <Drop label={DATES.find(([k]) => k === (set.since ?? "any"))![1]}>
-            <b className="text-[13px] font-extrabold text-navy">
-              When they were found or seen
-            </b>
-            <div
-              role="radiogroup"
-              aria-label="When they were found or seen"
-              className="flex flex-col items-start gap-1.5"
-            >
-              {DATES.map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={(set.since ?? "any") === k}
-                  className={chip((set.since ?? "any") === k)}
-                  onClick={() => change({ since: k })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </Drop>
-        </div>
-      </div>
-      {more && (
-        <div className="flex flex-wrap items-center gap-2">
-          {sp &&
-            toggle(
-              !!set.otherSpecies,
-              "Other animals",
-              () => change({ otherSpecies: !set.otherSpecies }),
-              "plain"
-            )}
-          {toggle(
-            !!set.unknownSpecies,
-            "Animal not known",
-            () => change({ unknownSpecies: !set.unknownSpecies }),
-            "plain"
-          )}
-          <b className="ml-3 text-[13px] font-extrabold text-navy">
-            Places on the map
-          </b>
-          {HELP_KINDS.map(([k, label]) => {
-            const on = set.help !== false && kinds.includes(k)
-            return toggle(
-              on,
-              label,
-              () => {
-                if (set.help === false) change({ help: true })
-                setHelp({
-                  kinds: on
-                    ? kinds.filter((y) => y !== k)
-                    : [...new Set([...kinds, k])],
-                })
-              },
-              k
-            )
-          })}
-        </div>
-      )}
-      <p className="text-[13px] leading-[18px] text-muted-foreground">
-        <b className="font-bold text-navy">Found</b> — someone has taken the
-        animal in: contact them. <b className="font-bold text-navy">Spotted</b>{" "}
-        — only seen there, nobody took it: go to the spot and look around.
-      </p>
-      {note && (
-        <span className="text-xs font-semibold text-magenta">{note}</span>
-      )}
-    </div>
+  // a computer: the places beside the map, one kind at a time — only the kinds switched on in "Places to ask" above,
+  // so the list and the map's pins always agree
+  const shownKinds = HELP_KINDS.map(([k]) => k).filter(
+    (k) => set.help !== false && kinds.includes(k)
   )
-  // a computer: the places beside the map, one kind at a time (the map keeps its own filter, under More filters)
-  const tabbed = help.filter((p) => p.kind === tab)
+  const at = shownKinds.includes(tab) ? tab : shownKinds[0]
+  const tabbed = at ? places.filter((p) => p.kind === at) : []
   const placesPanel = (
     <div className="flex flex-col gap-1">
       <h3 className="text-section lg:text-[22px] lg:leading-[26px]">
@@ -1983,12 +1840,12 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         aria-label="Places to ask"
         className="mt-2 flex gap-7 border-b border-line"
       >
-        {HELP_KINDS.map(([k]) => (
+        {shownKinds.map((k) => (
           <button
             key={k}
             type="button"
             role="tab"
-            aria-selected={tab === k}
+            aria-selected={at === k}
             onClick={() => {
               setTab(k)
               setAllPlaces(false)
@@ -1996,7 +1853,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             }}
             className={cn(
               "-mb-px cursor-pointer border-b-2 pb-2.5 text-[15px] font-bold transition-colors",
-              tab === k
+              at === k
                 ? "border-navy text-navy"
                 : "border-transparent text-muted-foreground hover:text-navy"
             )}
@@ -2051,7 +1908,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         </ul>
       ) : (
         <p className="py-4 text-[14px] text-muted-foreground">
-          No {TAB_NAME[tab].toLowerCase()} found nearby.
+          {at
+            ? `No ${TAB_NAME[at].toLowerCase()} found nearby.`
+            : "Vets, shelters and pet shops are switched off in Places to ask."}
         </p>
       )}
       {tabbed.length > 3 && (
@@ -2087,8 +1946,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         </span>
       </SectionHead>
       <span id="ws-map" className="scroll-mt-24" />
-      <div className="lg:hidden">{filters(false)}</div>
-      <div className="hidden lg:block">{wideFilters}</div>
+      {filters(false)}
       {/* a computer: the map on the left, the places to ask on the right */}
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-x-9">
         <div className="flex flex-col gap-3">
@@ -2249,58 +2107,6 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         </div>
       </div>
     </section>
-  )
-}
-
-/** A computer's filter row: a small menu under a pill ("Within 3 km ▾"); a click outside or Esc closes it. */
-function Drop({
-  label,
-  children,
-  className,
-}: {
-  label: string
-  children: React.ReactNode
-  className?: string
-}) {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const out = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
-    document.addEventListener("mousedown", out)
-    document.addEventListener("keydown", esc)
-    return () => {
-      document.removeEventListener("mousedown", out)
-      document.removeEventListener("keydown", esc)
-    }
-  }, [open])
-  return (
-    <div ref={box} className="relative">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex max-w-[200px] cursor-pointer items-center gap-1.5 rounded-full bg-white/85 px-3.5 py-1.5 text-[12.5px] font-bold text-navy shadow-soft hover:bg-white aria-expanded:bg-white"
-      >
-        <span className="truncate">{label}</span>
-        <span aria-hidden className="text-[11px]">
-          ▾
-        </span>
-      </button>
-      {open && (
-        <div
-          className={cn(
-            "absolute top-full right-0 z-[700] mt-2 flex w-max max-w-[380px] flex-col gap-2.5 rounded-[18px] bg-white p-4 shadow-[0_10px_30px_rgb(16_40_139/0.18)]",
-            className
-          )}
-        >
-          {children}
-        </div>
-      )}
-    </div>
   )
 }
 
