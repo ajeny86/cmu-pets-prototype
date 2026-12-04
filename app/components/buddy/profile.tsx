@@ -16,7 +16,7 @@ import { lostPathFor, petStatus, type PetStatus } from "@/lib/pet-status"
 import { getState, update, useBuddy, useHydrated, type BuddyState, type MyPet } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { ClueDock, ClueInMenu } from "@/components/buddy/ai"
+import { ClueDock } from "@/components/buddy/ai"
 import { ArrowRightIcon, PlusIcon, ProfileIcon, SettingsIcon } from "@/components/buddy/icons"
 import { PetForm, ProfileForm } from "@/components/buddy/account"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
@@ -93,7 +93,7 @@ function AccountNav({ s }: { s: BuddyState }) {
         </li>
         {/* tablet and computer: Clue lives here, under the menu, in the free space on the left */}
         <li className="hidden md:mt-8 md:block">
-          <ClueInMenu />
+          <ClueDock inMenu />
         </li>
       </ul>
     </nav>
@@ -356,8 +356,10 @@ export function OwnerProfile() {
       >
         Sign out
       </Button>
-      {/* Clue pinned at the bottom, over the content column — always in view; tap to open his answers */}
-      <ClueDock inMenu className="md:right-auto md:left-[calc(50%+126px)] md:mx-0 md:max-w-none md:w-[min(560px,calc(100vw-380px))] md:-translate-x-1/2 lg:left-[calc(50%+145px)] lg:w-[min(680px,calc(100vw-420px))]" />
+      {/* a phone: Clue pinned in the corner, always in view (tablet and computer: under the menu on the left) */}
+      <div className="md:hidden">
+        <ClueDock />
+      </div>
     </AccountLayout>
   )
 }
@@ -685,7 +687,9 @@ export function PetProfile({ id }: { id: string }) {
       )}
       {/* room under the last section, so Clue in the corner never covers it */}
       <div className="h-20 md:h-24" aria-hidden />
-      <ClueDock inMenu className="md:right-auto md:left-[calc(50%+126px)] md:mx-0 md:max-w-none md:w-[min(560px,calc(100vw-380px))] md:-translate-x-1/2 lg:left-[calc(50%+145px)] lg:w-[min(680px,calc(100vw-420px))]" />
+      <div className="md:hidden">
+        <ClueDock />
+      </div>
     </AccountLayout>
   )
 }

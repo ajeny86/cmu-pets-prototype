@@ -136,19 +136,13 @@ export function ClueDock({
 }: {
   placeholder?: string
   className?: string
-  /** Tablet and computer: Clue stands in the page's menu on the left (`ClueInMenu`), not in the corner. */
+  /** Tablet and computer: Clue stands in the page's menu on the left, and his line and answers open right from him. */
   inMenu?: boolean
 }) {
   const router = useRouter()
   const [v, setV] = useState("")
   const [open, setOpen] = useState(false)
   const [ask, setAsk] = useState<Exclude<Plan, { kind: "go" }> | null>(null)
-  // Clue in the menu opens this box
-  useEffect(() => {
-    const show = () => setOpen(true)
-    window.addEventListener(OPEN_CLUE, show)
-    return () => window.removeEventListener(OPEN_CLUE, show)
-  }, [])
   useEffect(() => {
     if (!open) return
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
@@ -169,16 +163,104 @@ export function ClueDock({
       setOpen(true)
     }
   }
+
+  // his answers: the hello (beside a small Clue, unless the big one is right there), his question or what to try
+  const panel = (
+    <div role="dialog" aria-label="Clue" className="relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift">
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        aria-label="Close"
+        className="absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full text-2xl leading-none text-navy hover:bg-tint"
+      >
+        ×
+      </button>
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-5">
+        <div className="flex items-end gap-2 pr-8">
+          {!inMenu && <Clue state="hello" width={52} alt="Clue" className="shrink-0" />}
+          <p className={cn("rounded-[20px] bg-white px-3.5 py-2.5 text-[14.5px] leading-[20px] text-navy", !inMenu && "speech-left mb-1 rounded-bl-md", inMenu && "lg:text-[15.5px] lg:leading-[22px]")}>
+            How can I help? Ask me anything about your pets, a lost or found animal, or care nearby.
+          </p>
+        </div>
+        {ask ? (
+          <ClueAsks plan={ask} onDone={() => (setAsk(null), setOpen(false))} />
+        ) : (
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-bold text-navy">Try asking me</span>
+            <div className="flex flex-wrap gap-2">
+              {TRY.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => send(t)}
+                  className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint"
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+  const line = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        send()
+      }}
+      className="flex min-h-14 items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]"
+    >
+      <input
+        value={v}
+        aria-label="Ask Clue"
+        onChange={(e) => setV(e.target.value)}
+        autoFocus
+        placeholder={placeholder}
+        className="h-10 min-w-0 flex-1 bg-transparent text-base text-navy outline-none placeholder:text-[#767fa3]"
+      />
+      <MicButton value={v} onText={setV} />
+      <Button type="submit" size="icon-sm" aria-label="Send to Clue" className="size-[42px]">
+        <ArrowRightIcon />
+      </Button>
+    </form>
+  )
+
+  // Tablet and computer, in the menu: Clue stays where he is. Folded, a bubble at his side (from his mouth down) says
+  // "Questions? Click me"; tapping him swaps it for the line, right where the bubble was, with his answers above it.
+  if (inMenu)
+    return (
+      <div className={cn("relative w-fit px-2", className)}>
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-label={open ? "Close Clue" : "Ask Clue a question"} aria-expanded={open} className="group block cursor-pointer text-left">
+          <Clue state="hello" width={112} alt="" className="drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 lg:hidden" />
+          <Clue state="hello" width={140} alt="" className="hidden drop-shadow-[0_12px_20px_rgb(91_75_196/0.24)] transition-transform group-hover:-translate-y-0.5 lg:block" />
+          {!open && (
+            <span className="speech-left speech-up absolute top-[50%] left-[calc(87%+8px)] flex flex-col rounded-[18px] rounded-tl-sm bg-white px-3.5 py-2 text-[15px] leading-[19px] font-bold whitespace-nowrap text-navy transition-colors group-hover:bg-tint lg:text-[16px] lg:leading-5">
+              Questions?
+              <span className="underline decoration-2 underline-offset-[3px] group-hover:text-pink-ink">
+                <span className="lg:hidden">Tap me</span>
+                <span className="hidden lg:inline">Click me</span>
+              </span>
+            </span>
+          )}
+        </button>
+        {open && (
+          <div className="absolute top-[40%] left-[calc(87%+8px)] z-[800] w-[min(600px,calc(100vw-330px))]">
+            <div className="absolute inset-x-0 bottom-full mb-2">{panel}</div>
+            {line}
+          </div>
+        )}
+      </div>
+    )
+
   if (!open)
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask Clue a question"
-        className={cn(
-          "group fixed right-3 bottom-[calc(92px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2))]",
-          inMenu && "md:hidden"
-        )}
+        className="group fixed right-3 bottom-[calc(92px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2))]"
       >
         <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
           {/* says what to do with him: tap on a phone or tablet, click on a computer */}
@@ -190,99 +272,10 @@ export function ClueDock({
       </button>
     )
   return (
-    <div
-      className={cn(
-        "fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6",
-        className
-      )}
-    >
-        <div role="dialog" aria-label="Clue" className="relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift">
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label="Close"
-            className="absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full text-2xl leading-none text-navy hover:bg-tint"
-          >
-            ×
-          </button>
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-5">
-            <div className="flex items-end gap-2 pr-8">
-              <Clue state="hello" width={52} alt="Clue" className="shrink-0" />
-              <p className="speech-left mb-1 rounded-[20px] rounded-bl-md bg-white px-3.5 py-2.5 text-[14.5px] leading-[20px] text-navy">
-                How can I help? Ask me anything about your pets, a lost or found animal, or care nearby.
-              </p>
-            </div>
-            {ask ? (
-              <ClueAsks plan={ask} onDone={() => (setAsk(null), setOpen(false))} />
-            ) : (
-              <div className="flex flex-col gap-2">
-                <span className="text-[13px] font-bold text-navy">Try asking me</span>
-                <div className="flex flex-wrap gap-2">
-                  {TRY.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => send(t)}
-                      className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint"
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      <div className="relative">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            send()
-          }}
-          className="flex min-h-14 items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]"
-        >
-          <input
-            value={v}
-            aria-label="Ask Clue"
-            onChange={(e) => setV(e.target.value)}
-            autoFocus
-            placeholder={placeholder}
-            className="h-10 min-w-0 flex-1 bg-transparent text-base text-navy outline-none placeholder:text-[#767fa3]"
-          />
-          <MicButton value={v} onText={setV} />
-          <Button type="submit" size="icon-sm" aria-label="Send to Clue" className="size-[42px]">
-            <ArrowRightIcon />
-          </Button>
-        </form>
-      </div>
+    <div className={cn("fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6", className)}>
+      {panel}
+      {line}
     </div>
-  )
-}
-
-const OPEN_CLUE = "buddy:open-clue"
-
-/** Tablet and computer: Clue in the page's menu on the left, under Settings — bigger than in the corner, saying what to
-    do with him. Tapping him opens `ClueDock`'s message box and answers. */
-export function ClueInMenu({ className }: { className?: string }) {
-  // the bubble hangs at his side, a little below his mouth, its tail pointing up at it: "Questions?" and, under it,
-  // "Tap me" / "Click me" underlined like a link
-  return (
-    <button
-      type="button"
-      onClick={() => window.dispatchEvent(new Event(OPEN_CLUE))}
-      aria-label="Ask Clue a question"
-      className={cn("group relative block w-fit cursor-pointer px-2 text-left", className)}
-    >
-      <Clue state="hello" width={112} alt="" className="drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 lg:hidden" />
-      <Clue state="hello" width={140} alt="" className="hidden drop-shadow-[0_12px_20px_rgb(91_75_196/0.24)] transition-transform group-hover:-translate-y-0.5 lg:block" />
-      <span className="speech-left speech-up absolute top-[50%] left-[calc(87%+8px)] flex flex-col rounded-[18px] rounded-tl-sm bg-white px-3.5 py-2 text-[15px] leading-[19px] font-bold whitespace-nowrap text-navy transition-colors group-hover:bg-tint lg:text-[16px] lg:leading-5">
-        Questions?
-        <span className="underline decoration-2 underline-offset-[3px] group-hover:text-pink-ink">
-          <span className="lg:hidden">Tap me</span>
-          <span className="hidden lg:inline">Click me</span>
-        </span>
-      </span>
-    </button>
   )
 }
 
