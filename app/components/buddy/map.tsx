@@ -75,7 +75,7 @@ export function BuddyMap({ className, hint, ...props }: MapProps & { className?:
 }
 
 export function MapKey({ items }: { items: readonly (readonly [PinKind, string])[] }) {
-  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", spotted: "bg-periwinkle-2", seen: "bg-magenta", last: "bg-magenta", mine: "bg-pink", vet: "bg-green", shelter: "bg-teal", shop: "bg-periwinkle", me: "bg-navy", you: "bg-navy", drop: "bg-white ring-navy!" }
+  const col: Record<PinKind, string> = { lost: "bg-pink", found: "bg-navy", spotted: "bg-periwinkle-2", seen: "bg-magenta", last: "bg-magenta", mine: "bg-pink", vet: "bg-green", shelter: "bg-teal", shop: "bg-[#5241c0]", me: "bg-navy", you: "bg-navy", drop: "bg-white ring-navy!" }
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
       {items.map(([k, label]) => (

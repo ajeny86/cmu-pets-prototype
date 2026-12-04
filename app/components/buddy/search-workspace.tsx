@@ -8,7 +8,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { atBearing, type LatLng } from "@/lib/ai/engine"
@@ -43,6 +43,7 @@ import {
   nextSteps,
   onSearch,
   postText,
+  publishSearch,
   saveMatch,
   saveSearchResult,
   SEARCH,
@@ -157,11 +158,21 @@ export function SearchWorkspace() {
           ? groups.saved
           : [...groups.fresh, ...groups.unreviewed, ...groups.saved]
       router.push(all.length === 1 ? SEARCH.match(all[0].key) : SEARCH.matches)
-    } else if (t === "share" || t === "poster") setDialog(t)
-    else if (t === "found") setDialog("found")
+    } else if (t === "share" || t === "poster") {
+      if (window.matchMedia("(min-width: 1024px)").matches)
+        window.dispatchEvent(
+          new CustomEvent<PostFormat>(MAKE_EVENT, {
+            detail: t === "share" ? "post" : "poster",
+          })
+        )
+      else setDialog(t)
+    } else if (t === "found") setDialog("found")
     else if (t === "edit") router.push(REPORT_PATH)
-    else if (t === "publish") router.push(SEARCH.publish)
-    else if (t === "recheck") router.push(SEARCH.searching)
+    else if (t === "publish") {
+      if (window.matchMedia("(min-width: 1024px)").matches)
+        window.dispatchEvent(new Event(PUBLISH_EVENT))
+      else router.push(SEARCH.publish)
+    } else if (t === "recheck") router.push(SEARCH.searching)
     else
       document
         .getElementById(`ws-${t}`)
@@ -716,35 +727,292 @@ function SavedSection({ groups }: ToolProps) {
   )
 }
 
+/** A computer: "Make a post" / "Make a poster" (a step, a map card) → that maker opens in place (detail: which). */
+const MAKE_EVENT = "buddy:make"
+
 function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
+  // a computer: the post and the poster are two buttons; the one chosen opens right here, under the row
+  const [making, setMaking] = useState<PostFormat | null>(null)
+  useEffect(() => {
+    const open = (e: Event) => setMaking((e as CustomEvent<PostFormat>).detail)
+    window.addEventListener(MAKE_EVENT, open)
+    return () => window.removeEventListener(MAKE_EVENT, open)
+  }, [])
+  const white =
+    "lg:h-11 lg:border-0 lg:bg-white lg:px-6 lg:text-navy lg:shadow-[0_4px_12px_rgb(16_40_139/0.08)] lg:hover:bg-tint"
   return (
-    <section className="flex flex-col gap-3 lg:mt-3 lg:flex-row lg:items-center lg:gap-5 lg:border-t lg:border-line lg:pt-6">
-      {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-      <img
-        src="/assets/icons/make-a-poster.svg"
-        alt=""
-        width={36}
-        height={36}
-        className="hidden shrink-0 lg:block"
-      />
-      <div className="lg:min-w-0 lg:flex-1">
-        <SectionHead
-          id="ws-share"
-          title="Help more people find your pet"
-          titleClass="lg:text-[19px] lg:leading-[24px] lg:tracking-[-0.4px]"
-          textClass="lg:text-[15px] lg:leading-[21px]"
+    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+        <img
+          src="/assets/icons/make-a-poster.svg"
+          alt=""
+          width={36}
+          height={36}
+          className="hidden shrink-0 lg:block"
+        />
+        <div className="lg:min-w-0 lg:flex-1">
+          <SectionHead
+            id="ws-share"
+            title="Help more people find your pet"
+            titleClass="lg:text-[19px] lg:leading-[24px] lg:tracking-[-0.4px]"
+            textClass="lg:text-[15px] lg:leading-[21px]"
+          >
+            A square post for social media and an A4 poster to print — both made
+            from your report.
+          </SectionHead>
+        </div>
+        <Button
+          className="self-start lg:hidden"
+          onClick={() => onTool("share")}
         >
-          A square post for social media and an A4 poster to print — both made
-          from your report.
-        </SectionHead>
+          Make a post or poster
+        </Button>
+        <div className="hidden shrink-0 gap-2.5 lg:flex">
+          {(["post", "poster"] as const).map((f) => (
+            <Button
+              key={f}
+              aria-expanded={making === f}
+              onClick={() => setMaking(making === f ? null : f)}
+              className={cn(making !== f && white, "lg:h-11 lg:px-6")}
+            >
+              {f === "post" ? "Make a post" : "Make a poster"}
+            </Button>
+          ))}
+        </div>
       </div>
-      <Button
-        className="self-start lg:h-11 lg:self-center lg:border-0 lg:bg-white lg:px-6 lg:text-navy lg:shadow-[0_4px_12px_rgb(16_40_139/0.08)] lg:hover:bg-tint"
-        onClick={() => onTool("share")}
-      >
-        Make a post or poster
-      </Button>
+      {making && (
+        <div className="hidden lg:block">
+          <Maker key={making} format={making} onClose={() => setMaking(null)} />
+        </div>
+      )}
     </section>
+  )
+}
+
+/** A computer: the post or the poster, opened in place — the contact to put on it on the left, the picture on the
+    right (click it to see it big), and what to do with it. Nothing is posted by the app. */
+function Maker({
+  format,
+  onClose,
+}: {
+  format: PostFormat
+  onClose: () => void
+}) {
+  const k = usePost(format)
+  const [big, setBig] = useState(false)
+  const isPost = format === "post"
+  const pic = k.pics[format]
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+  }, [])
+  const label = "flex flex-col gap-1 text-[13.5px] font-bold text-navy"
+  const opt = (
+    <span className="font-normal text-muted-foreground">(optional)</span>
+  )
+  return (
+    <div
+      ref={box}
+      className="mt-6 grid scroll-mb-40 grid-cols-[minmax(0,1fr)_auto] gap-x-12 pl-14"
+      aria-label={isPost ? "Social media post" : "Printable poster"}
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-0.5">
+            <h3 className="text-[19px] leading-[24px] font-extrabold tracking-[-0.4px]">
+              {isPost ? "Social media post" : "Printable A4 poster"}
+            </h3>
+            <p className="text-[14.5px] leading-[20px] text-muted-foreground">
+              {isPost
+                ? "Square and colourful — for feeds, stories and chats. Add the contact to show on it."
+                : "A4, big text, light on ink. Add the contact to show on it."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="shrink-0 cursor-pointer text-2xl leading-none text-muted-foreground hover:text-navy"
+          >
+            ×
+          </button>
+        </div>
+        <label className={label}>
+          Contact name
+          <input
+            value={k.name}
+            onChange={(e) => k.setName(e.target.value)}
+            placeholder="First name is enough"
+            autoComplete="given-name"
+            className={inputCls}
+            aria-invalid={k.tried && !k.name.trim()}
+          />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className={label}>
+            <span>Phone number {opt}</span>
+            <input
+              type="tel"
+              value={k.phone}
+              onChange={(e) => k.setPhone(e.target.value)}
+              placeholder="+351 900 000 000"
+              autoComplete="tel"
+              className={inputCls}
+              aria-invalid={(k.tried && !k.ph && !k.em) || !k.phoneOk}
+            />
+            {!k.phoneOk && (
+              <span className="text-xs font-semibold text-magenta">
+                This doesn’t look like a phone number.
+              </span>
+            )}
+          </label>
+          <label className={label}>
+            <span>Email {opt}</span>
+            <input
+              type="email"
+              value={k.email}
+              onChange={(e) => k.setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              className={inputCls}
+              aria-invalid={(k.tried && !k.ph && !k.em) || !k.emailOk}
+            />
+            {!k.emailOk && (
+              <span className="text-xs font-semibold text-magenta">
+                This doesn’t look like an email.
+              </span>
+            )}
+          </label>
+        </div>
+        <p className="text-[13px] font-semibold text-magenta">
+          A phone number, an email or both. Everyone who sees the{" "}
+          {isPost ? "post" : "poster"} will see this contact.
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isPost ? (
+            <>
+              <Button onClick={k.share} disabled={!pic} className="h-11 px-6">
+                <ShareIcon />
+                Share
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => k.save("post")}
+                disabled={!pic}
+              >
+                <SaveIcon />
+                Save
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={k.print} disabled={!pic} className="h-11 px-6">
+                <PrintIcon />
+                Print
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => k.save("poster")}
+                disabled={!pic}
+              >
+                <SaveIcon />
+                Save A4
+              </Button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setBig(true)}
+            disabled={!pic}
+            className={cn(textBtn, "ml-2 text-[14px] underline")}
+          >
+            See it full size
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => setBig(true)}
+        disabled={!pic}
+        aria-label={`See the ${isPost ? "post" : "poster"} full size`}
+        className="cursor-zoom-in self-start"
+      >
+        {pic ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a picture drawn on this device (blob: URL)
+          <img
+            src={pic.url}
+            alt=""
+            className={cn(
+              "rounded-[14px] shadow-lift",
+              isPost
+                ? "aspect-square w-[260px]"
+                : "aspect-[1240/1754] w-[220px]"
+            )}
+          />
+        ) : (
+          <div
+            className={cn(
+              "grid place-items-center rounded-[14px] bg-tint text-xs text-muted-foreground",
+              isPost
+                ? "aspect-square w-[260px]"
+                : "aspect-[1240/1754] w-[220px]"
+            )}
+          >
+            …
+          </div>
+        )}
+      </button>
+      {big && pic && (
+        <BigPicture
+          url={pic.url}
+          alt={isPost ? "Social media post" : "A4 poster"}
+          onClose={() => setBig(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+/** The post or the poster big, over the page; a click anywhere, × or Esc closes it. */
+function BigPicture({
+  url,
+  alt,
+  onClose,
+}: {
+  url: string
+  alt: string
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    window.addEventListener("keydown", esc)
+    return () => window.removeEventListener("keydown", esc)
+  }, [onClose])
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt}
+      onClick={onClose}
+      className="fixed inset-0 z-[950] grid cursor-zoom-out place-items-center bg-navy/55 p-8"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- a picture drawn on this device (blob: URL) */}
+      <img
+        src={url}
+        alt={alt}
+        className="max-h-[calc(100svh-64px)] max-w-full rounded-[16px] shadow-[0_24px_60px_rgb(16_40_139/0.35)]"
+      />
+      <button
+        type="button"
+        onClick={onClose}
+        autoFocus
+        aria-label="Close"
+        className="absolute top-5 right-5 grid size-11 cursor-pointer place-items-center rounded-full bg-white text-2xl leading-none text-navy shadow-soft hover:bg-tint"
+      >
+        ×
+      </button>
+    </div>
   )
 }
 
@@ -1027,7 +1295,8 @@ type Tone = HelpKind | "found" | "spotted" | "plain" | "ai"
 const TONE: Record<Tone, { on: string; dot: string }> = {
   vet: { on: "bg-green text-white", dot: "bg-green" },
   shelter: { on: "bg-teal text-white", dot: "bg-teal" },
-  shop: { on: "bg-periwinkle text-navy", dot: "bg-periwinkle" },
+  // the Shop topic's violet (Home), apart from the periwinkle of spotted animals
+  shop: { on: "bg-[#5241c0] text-white", dot: "bg-[#5241c0]" },
   found: { on: "bg-navy text-white", dot: "bg-navy" },
   spotted: { on: "bg-periwinkle-2 text-white", dot: "bg-periwinkle-2" },
   plain: { on: "bg-navy text-white", dot: "bg-periwinkle-2" },
@@ -2128,6 +2397,22 @@ function NextSteps({
     window.addEventListener("buddy:open-steps", show)
     return () => window.removeEventListener("buddy:open-steps", show)
   }, [])
+  // a computer: "Publish report" opens right under its step, not on a page of its own
+  const [publishing, setPublishing] = useState(false)
+  useEffect(() => {
+    const show = () => {
+      setPublishing(true)
+      setTimeout(
+        () =>
+          document
+            .getElementById("ws-publish")
+            ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+        60
+      )
+    }
+    window.addEventListener(PUBLISH_EVENT, show)
+    return () => window.removeEventListener(PUBLISH_EVENT, show)
+  }, [])
   const shown = open ? steps : steps.filter((x) => x.id === first)
   const n = d.pet?.trim() || "your pet"
   // a line under the step, on a computer only (the phone keeps the short list)
@@ -2175,76 +2460,165 @@ function NextSteps({
       </div>
       <ul className="flex flex-col gap-1">
         {shown.map((st) => (
-          <li
-            key={st.id}
-            className="flex items-start gap-3 py-1.5 lg:items-center lg:gap-5 lg:py-3"
-          >
-            <input
-              type="checkbox"
-              checked={st.done}
-              disabled={st.auto}
-              onChange={(e) => tickStep(st.id, e.target.checked)}
-              className="mt-0.5 size-[18px] shrink-0 cursor-pointer accent-teal disabled:cursor-default lg:mt-0 lg:size-5"
-              aria-label={st.text}
-            />
-            <span className="flex min-w-0 flex-col gap-0.5 lg:flex-1">
-              {st.id === first && (
-                <span className="text-[11px] font-extrabold tracking-wide text-teal uppercase lg:text-[12px]">
-                  Do this first
-                </span>
-              )}
-              <span
-                className={cn(
-                  "text-[14px] leading-[19px] lg:text-[17px] lg:leading-[23px]",
-                  st.done
-                    ? "text-muted-foreground line-through decoration-1"
-                    : "text-navy",
-                  st.id === first && "font-bold lg:font-extrabold"
+          <Fragment key={st.id}>
+            <li className="flex items-start gap-3 py-1.5 lg:items-center lg:gap-5 lg:py-3">
+              <input
+                type="checkbox"
+                checked={st.done}
+                disabled={st.auto}
+                onChange={(e) => tickStep(st.id, e.target.checked)}
+                className="mt-0.5 size-[18px] shrink-0 cursor-pointer accent-teal disabled:cursor-default lg:mt-0 lg:size-5"
+                aria-label={st.text}
+              />
+              <span className="flex min-w-0 flex-col gap-0.5 lg:flex-1">
+                {st.id === first && (
+                  <span className="text-[11px] font-extrabold tracking-wide text-teal uppercase lg:text-[12px]">
+                    Do this first
+                  </span>
                 )}
-              >
-                {st.text}
-              </span>
-              {why[st.id] && !st.done && (
-                <span className="hidden text-[15px] leading-[21px] text-muted-foreground lg:block">
-                  {why[st.id]}
-                </span>
-              )}
-              <span className="flex gap-3 text-xs lg:hidden">
-                {st.auto && st.done && (
-                  <span className="font-semibold text-teal">Done</span>
-                )}
-                {st.tool && !st.done && (
-                  <button
-                    type="button"
-                    className={cn(textBtn, "text-xs")}
-                    onClick={() => onTool(st.tool!)}
-                  >
-                    {st.tool === "publish" ? "Publish" : act(st.tool)}
-                  </button>
-                )}
-              </span>
-            </span>
-            {st.auto && st.done ? (
-              <span className="hidden shrink-0 text-[14px] font-bold text-teal lg:block">
-                Done
-              </span>
-            ) : (
-              st.tool &&
-              !st.done && (
-                <Button
-                  variant={st.id === first ? "default" : "outline"}
-                  size="sm"
-                  className="hidden h-11 shrink-0 px-6 text-[15px] lg:inline-flex"
-                  onClick={() => onTool(st.tool!)}
+                <span
+                  className={cn(
+                    "text-[14px] leading-[19px] lg:text-[17px] lg:leading-[23px]",
+                    st.done
+                      ? "text-muted-foreground line-through decoration-1"
+                      : "text-navy",
+                    st.id === first && "font-bold lg:font-extrabold"
+                  )}
                 >
-                  {act(st.tool)}
-                </Button>
-              )
+                  {st.text}
+                </span>
+                {why[st.id] && !st.done && (
+                  <span className="hidden text-[15px] leading-[21px] text-muted-foreground lg:block">
+                    {why[st.id]}
+                  </span>
+                )}
+                <span className="flex gap-3 text-xs lg:hidden">
+                  {st.auto && st.done && (
+                    <span className="font-semibold text-teal">Done</span>
+                  )}
+                  {st.tool && !st.done && (
+                    <button
+                      type="button"
+                      className={cn(textBtn, "text-xs")}
+                      onClick={() => onTool(st.tool!)}
+                    >
+                      {st.tool === "publish" ? "Publish" : act(st.tool)}
+                    </button>
+                  )}
+                </span>
+              </span>
+              {st.auto && st.done ? (
+                <span className="hidden shrink-0 text-[14px] font-bold text-teal lg:block">
+                  Done
+                </span>
+              ) : (
+                st.tool &&
+                !st.done && (
+                  <Button
+                    variant={st.id === first ? "default" : "outline"}
+                    size="sm"
+                    className="hidden h-11 shrink-0 px-6 text-[15px] lg:inline-flex"
+                    aria-expanded={
+                      st.tool === "publish" ? publishing : undefined
+                    }
+                    onClick={() =>
+                      st.tool === "publish"
+                        ? setPublishing(!publishing)
+                        : onTool(st.tool!)
+                    }
+                  >
+                    {act(st.tool)}
+                  </Button>
+                )
+              )}
+            </li>
+            {st.id === "publish" && publishing && !d.submitted && (
+              <li id="ws-publish" className="hidden scroll-mt-24 lg:block">
+                <PublishHere d={d} onDone={() => setPublishing(false)} />
+              </li>
             )}
-          </li>
+          </Fragment>
         ))}
       </ul>
     </section>
+  )
+}
+
+/** Steps → "Publish report" on a computer (detail: none): the form opens under its step. */
+const PUBLISH_EVENT = "buddy:publish-here"
+
+/** A computer: publishing in place — the email for match notifications and the consent, as on the Publish page. */
+function PublishHere({ d, onDone }: { d: LostDraft; onDone: () => void }) {
+  const s = useBuddy()
+  const known = field(d, "email").v || s.profile?.email || ""
+  const [email, setEmail] = useState(known)
+  const [agree, setAgree] = useState(false)
+  const [tried, setTried] = useState(false)
+  const ok = EMAIL.test(email.trim())
+  const n = d.pet?.trim() || "your pet"
+  return (
+    <form
+      className="flex max-w-[600px] flex-col gap-4 pt-1 pb-4 pl-10"
+      onSubmit={(e) => {
+        e.preventDefault()
+        setTried(true)
+        if (!ok || !agree) return
+        publishSearch(email.trim())
+        toast("Your report is published")
+        onDone()
+      }}
+    >
+      <p className="text-[15px] leading-[21px] text-muted-foreground">
+        Your report goes on the buddy search map, so people who find or see {n}{" "}
+        can recognise it. No account needed.
+      </p>
+      <label className="flex flex-col gap-1 text-[13.5px] font-bold text-navy">
+        Email for notifications about potential matches
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          placeholder="you@example.com"
+          className={inputCls}
+          aria-invalid={tried && !ok}
+        />
+        <span className="text-xs font-normal text-muted-foreground">
+          Only for your search. It isn’t shown on the map or to finders.
+        </span>
+        {tried && !ok && (
+          <span className="text-xs font-semibold text-magenta">
+            Add a valid email address.
+          </span>
+        )}
+      </label>
+      <label className="flex cursor-pointer items-start gap-2.5 text-[14px] leading-[20px] text-navy">
+        <input
+          type="checkbox"
+          checked={agree}
+          onChange={(e) => setAgree(e.target.checked)}
+          className="mt-0.5 size-[18px] shrink-0 accent-navy"
+        />
+        <span>
+          I agree to publish this report on the buddy search map and to get
+          emails about potential matches. My email and home stay private; people
+          contact me through buddy.
+        </span>
+      </label>
+      {tried && !agree && (
+        <span className="-mt-2 text-xs font-semibold text-magenta">
+          Tick the box to publish.
+        </span>
+      )}
+      <div className="flex flex-wrap gap-2.5">
+        <Button type="submit" className="h-11 px-6">
+          Publish my report
+        </Button>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Not now
+        </Button>
+      </div>
+    </form>
   )
 }
 
@@ -2962,11 +3336,6 @@ function AskClue(p: ToolProps) {
         </div>
       )}
       {/* folded: a small Clue beside the line (not in it) says whose line this is; tapping him opens the answers */}
-      {!open && (
-        <span className="hidden pl-3 text-[14px] font-bold text-navy lg:block">
-          Clue · Your search assistant
-        </span>
-      )}
       <div className="relative flex items-center gap-2">
         {!open && (
           <button

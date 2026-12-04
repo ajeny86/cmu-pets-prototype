@@ -26,7 +26,7 @@ const COLOURS: Record<PinKind, string> = {
   mine: "#f37cff",
   vet: "#05a544",
   shelter: "#175a54",
-  shop: "#9ea8cc",
+  shop: "#5241c0",
   me: "#10288b",
   you: "#10288b",
   drop: "#ffffff",
