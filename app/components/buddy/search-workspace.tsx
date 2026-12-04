@@ -761,7 +761,7 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
       {/* a computer: one row each — picture, what it is, its button; the one chosen opens under its row */}
       <ul className="mt-2 hidden flex-col lg:flex">
         {SHARE_ROWS.map((r) => (
-          <li key={r.format} className="border-b border-line">
+          <li key={r.format}>
             <div className="flex items-center gap-8 py-6">
               {/* eslint-disable-next-line @next/next/no-img-element -- small static picture */}
               <img
@@ -800,7 +800,7 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
           </li>
         ))}
       </ul>
-      <p className="mt-5 hidden text-[15px] leading-[21px] text-sub lg:block">
+      <p className="mt-2 hidden text-[15px] leading-[21px] text-sub lg:block">
         Both use your report details. Check your contact information before
         sharing.
       </p>
