@@ -446,23 +446,25 @@ function PetMatches({ p, st }: { p: MyPet; st: Exclude<PetStatus, { kind: "home"
 }
 
 function TabBody({ tab, p }: { tab: Tab; p: MyPet }) {
+  // nothing recorded yet: one bold line saying so, and the way to do something about it
+  const empty = (title: string, href: string, link: string, note?: string) => (
+    <div className="flex flex-col gap-1.5 md:gap-2">
+      <b className="text-[16px] leading-[22px] text-navy md:text-[20px] md:leading-[26px]">{title}</b>
+      {note && <span className="text-[13.5px] leading-[19px] text-sub md:text-[15.5px] md:leading-[22px]">{note}</span>}
+      <Link href={href} className="flex w-fit items-center gap-1.5 text-[14.5px] font-bold text-navy hover:underline md:text-[17px]">
+        {link}
+        <ArrowRightIcon size={18} />
+      </Link>
+    </div>
+  )
   if (tab === "Vaccinations")
-    return (
-      <p className="text-sm leading-5 text-muted-foreground">
-        No vaccinations recorded for {p.name} on this device yet.{" "}
-        <Link href={`/services/${SERVICES.find((x) => x.topic === "Vaccinations")?.id ?? ""}`} className="font-bold text-navy underline">
-          Find a vet for vaccinations
-        </Link>
-      </p>
-    )
+    return empty(`No vaccinations recorded for ${p.name} yet.`, `/services/${SERVICES.find((x) => x.topic === "Vaccinations")?.id ?? ""}`, "Find a vet for vaccinations")
   if (tab === "Health")
-    return (
-      <p className="text-sm leading-5 text-muted-foreground">
-        No health records yet. Features we know: {p.traits || "none added"}.{" "}
-        <Link href={`/services/${SERVICES.find((x) => x.topic === "Vet visit")?.id ?? ""}`} className="font-bold text-navy underline">
-          {careKind(p.species) === "other" ? "Book a vet for exotic pets" : "Book a vet visit"}
-        </Link>
-      </p>
+    return empty(
+      `No health records for ${p.name} yet.`,
+      `/services/${SERVICES.find((x) => x.topic === "Vet visit")?.id ?? ""}`,
+      careKind(p.species) === "other" ? "Book a vet for exotic pets" : "Book a vet visit",
+      p.traits ? `What we know: ${p.traits}` : undefined
     )
   const items =
     tab === "Products"
@@ -477,8 +479,8 @@ function TabBody({ tab, p }: { tab: Tab; p: MyPet }) {
               {x.icon}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <b className="text-[14.5px] text-navy">{x.title}</b>
-              <span className="truncate text-[12.5px] text-muted-foreground">{x.meta}</span>
+              <b className="text-[14.5px] text-navy md:text-[17px]">{x.title}</b>
+              <span className="truncate text-[12.5px] text-muted-foreground md:text-[14.5px]">{x.meta}</span>
             </span>
             <span className="text-navy" aria-hidden>
               →
@@ -513,13 +515,15 @@ export function PetProfile({ id }: { id: string }) {
   const lost = st.kind !== "home"
   const tabs: readonly Tab[] = careTabs(p.species)
   const shown = tabs.includes(tab) ? tab : tabs[0]
+  // the four facts of the mockup, each on a tinted plate in Home's topic colours
   const facts: [string, string][] = [
-    ["Animal", [p.species, p.breed].filter(Boolean).join(" · ")],
-    ["Colour", p.colour],
     ["Microchip", p.chip || (chipMatters(p.species) ? "Not recorded" : "")],
+    ["Colour", p.colour],
+    ["Home area", p.city],
     ["Features", p.traits],
-    ["Home area", [p.city, "private"].filter(Boolean).join(" · ")],
   ]
+  const shownFacts = facts.filter(([, v]) => v)
+  const todo = attention(s, [p], router)
   const markLost = () => {
     router.push(lostPathFor(p))
   }
@@ -534,7 +538,7 @@ export function PetProfile({ id }: { id: string }) {
             aria-selected={shown === t}
             onClick={() => setTab(t)}
             className={cn(
-              "h-9 shrink-0 cursor-pointer rounded-full px-4 text-[14px] font-semibold text-navy transition-colors hover:bg-tint",
+              "h-9 shrink-0 cursor-pointer rounded-full px-4 text-[14px] font-semibold text-navy transition-colors hover:bg-tint md:h-11 md:px-5 md:text-[16px] md:font-bold",
               shown === t && "bg-navy text-white hover:bg-navy"
             )}
           >
@@ -550,8 +554,9 @@ export function PetProfile({ id }: { id: string }) {
   return (
     <AccountLayout s={s}>
       <BackLink href="/profile">My profile</BackLink>
-      {/* lost: a smaller photo next to the name, so the alarm below is on the first screen of a phone */}
-      <header className={cn("-mt-3 flex gap-5 md:flex-row md:items-end", lost ? "flex-row items-center gap-4" : "flex-col")}>
+      {/* the photo, then (beside it from a tablet up) the status, the name and what to do. Lost: a smaller photo next to
+          the name, so the alarm below is on the first screen of a phone */}
+      <header className={cn("-mt-3 flex gap-5 lg:flex-row lg:items-center lg:gap-10", lost ? "flex-row items-center gap-4" : "flex-col")}>
         {lost ? (
           p.photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- local photos, often data: URLs from the camera
@@ -559,35 +564,56 @@ export function PetProfile({ id }: { id: string }) {
           ) : (
             <PetPhoto emoji={speciesEmoji(p.species)} size={112} className="shrink-0 rounded-[20px]" />
           )
+        ) : p.photo ? (
+          // the whole photo in its own shape: a long gecko or dachshund isn't cut to a square
+          // eslint-disable-next-line @next/next/no-img-element -- local photos, often data: URLs from the camera
+          <img
+            src={p.photo}
+            alt=""
+            className="h-auto max-h-[420px] w-full max-w-[480px] shrink-0 rounded-[24px] object-contain object-left shadow-[0_12px_28px_rgb(16_40_139/0.12)] md:rounded-[28px] lg:w-[360px]"
+          />
         ) : (
-          p.photo ? (
-            // the whole photo in its own shape: a long gecko or dachshund isn't cut to a square
-            // eslint-disable-next-line @next/next/no-img-element -- local photos, often data: URLs from the camera
-            <img src={p.photo} alt="" className="h-auto max-h-[420px] w-full max-w-[480px] rounded-[24px] object-contain object-left md:w-[320px]" />
-          ) : (
-            <PetPhoto emoji={speciesEmoji(p.species)} size={200} className="aspect-square h-auto! w-full! max-w-[320px] rounded-[24px] md:w-[200px]!" />
-          )
+          <PetPhoto emoji={speciesEmoji(p.species)} size={200} className="aspect-square h-auto! w-full! max-w-[320px] rounded-[24px] lg:w-[220px]!" />
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <Badge variant={lost ? "lost" : "other"} className="text-xs">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5">
+          <div className="flex flex-col items-start gap-1.5 md:gap-2">
+            <Badge variant={lost ? "lost" : "other"} className="text-xs md:h-7 md:px-3 md:text-[14px]">
               {st.kind === "lost" ? "Lost" : st.kind === "draft" ? "Lost · not published" : "At home"}
             </Badge>
-            <h1 className="text-h1 leading-tight">{p.name}</h1>
-            <span className="text-sm text-muted-foreground">{petLine(p)}</span>
+            <h1 className="text-h1 leading-tight md:text-[46px] md:leading-[50px] md:tracking-[-1.4px] lg:text-[56px] lg:leading-[60px] lg:tracking-[-1.8px]">{p.name}</h1>
+            <span className="text-sm text-sub md:text-[18px] md:leading-6">{[p.breed || p.species, p.size].filter(Boolean).join(" · ")}</span>
           </div>
-          {!lost && (
-            <>
-              <Button className="self-start" onClick={markLost}>
+          <div className="flex flex-wrap gap-2.5 md:gap-3">
+            {!lost && (
+              <Button className="md:h-12 md:px-7 md:text-[16px]" onClick={markLost}>
                 Mark as lost
               </Button>
-              <p className="text-xs text-muted-foreground">
-                Mark as lost fills in a report from this profile. Clue only asks where and when — then it goes on the search map.
-              </p>
-            </>
+            )}
+            <Button variant="outline" className="gap-2 bg-white md:h-12 md:px-6 md:text-[16px]" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+              <img src="/assets/edit.svg" alt="" width={18} height={18} />
+              {editing ? "Close" : "Edit profile"}
+            </Button>
+          </div>
+          {!lost && (
+            <p className="max-w-[560px] text-[13px] leading-[18px] text-sub md:text-[15px] md:leading-[21px]">
+              Mark as lost fills in a report from this profile. Clue only asks where and when — then it goes on the search map.
+            </p>
           )}
         </div>
       </header>
+
+      {editing && (
+        <PetForm
+          initial={p}
+          onCancel={() => setEditing(false)}
+          onSave={(next) => {
+            update((x) => void (x.pets = x.pets.map((y) => (y.id === p.id ? { ...next, id: p.id } : y))))
+            setEditing(false)
+            toast(`${next.name} saved`)
+          }}
+        />
+      )}
 
       {/* a lost pet: finding them comes first — the alarm, then the matches */}
       {st.kind !== "home" && (
@@ -597,36 +623,25 @@ export function PetProfile({ id }: { id: string }) {
         </>
       )}
 
-      <section className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-3">
-          <SectionTitle>About {p.name}</SectionTitle>
-          <button type="button" className={textBtn} onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
-            {editing ? "Close" : "Edit"}
-          </button>
-        </div>
-        {editing ? (
-          <PetForm
-            initial={p}
-            onCancel={() => setEditing(false)}
-            onSave={(next) => {
-              update((x) => void (x.pets = x.pets.map((y) => (y.id === p.id ? { ...next, id: p.id } : y))))
-              setEditing(false)
-              toast(`${next.name} saved`)
-            }}
-          />
-        ) : (
-          <dl className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13.5px] leading-[19px]">
-            {facts
-              .filter(([, v]) => v)
-              .map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="font-bold text-navy">{k}</dt>
-                  <dd className={cn("text-navy", v === "Not recorded" && "text-muted-foreground")}>{v}</dd>
-                </div>
-              ))}
-          </dl>
-        )}
-      </section>
+      {/* the facts, each on its own tinted plate: two by two on a phone, in one row from 1024 px */}
+      {!editing && (
+        <ul aria-label={`About ${p.name}`} className={cn("grid grid-cols-2 gap-2.5 md:gap-4", shownFacts.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
+          {shownFacts.map(([k, v], i) => (
+              <li
+                key={k}
+                className={cn(
+                  "flex min-w-0 flex-col gap-0.5 rounded-[20px] px-4 py-3 shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] md:gap-1 md:rounded-[24px] md:px-5 md:py-4",
+                  PLATE[i % PLATE.length]
+                )}
+              >
+                <b className="text-[14.5px] leading-[19px] font-extrabold text-navy md:text-[18px] md:leading-6">{k}</b>
+                <span className={cn("line-clamp-2 text-[13px] leading-[18px] md:text-[15.5px] md:leading-[21px]", v === "Not recorded" ? "text-muted-foreground" : "text-sub")} title={v}>
+                  {v}
+                </span>
+              </li>
+            ))}
+        </ul>
+      )}
 
       {lost ? (
         // health and care still there, but folded away: while the pet is lost, finding them is what matters
@@ -639,13 +654,38 @@ export function PetProfile({ id }: { id: string }) {
         </details>
       ) : (
         <>
-          <section className="flex flex-col gap-2">
-            <SectionTitle>What needs your attention</SectionTitle>
-            <Rows rows={attention(s, [p], router)} empty={`All good — nothing needs your attention for ${p.name}.`} />
-          </section>
+          {/* what needs doing, in the Lost tag's soft tint with its magenta heading; nothing to do → no band */}
+          {todo.length > 0 && (
+            <section className="flex flex-col gap-3 rounded-[24px] bg-lost-soft px-5 py-4 md:gap-4 md:rounded-[28px] md:px-7 md:py-5" aria-label="Needs your attention">
+              <h2 className="text-[19px] leading-6 font-extrabold tracking-[-0.4px] text-magenta md:text-[24px] md:leading-[30px]">Needs your attention</h2>
+              <ul className="flex flex-col gap-3 md:gap-4">
+                {todo.map((r) => (
+                  <li key={r.key} className="flex items-center gap-3 md:gap-5">
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <b className="text-[15px] leading-5 text-navy md:text-[18px] md:leading-6">{r.title}</b>
+                      <span className="text-[13px] leading-[18px] text-sub md:text-[15px] md:leading-[21px]">{r.text}</span>
+                    </span>
+                    {r.action &&
+                      (r.action.href ? (
+                        <Link href={r.action.href} onClick={r.action.onClick} className={cn(whiteBtn, "h-10 shrink-0 px-5 text-[14px] md:h-12 md:px-7 md:text-[16px]")}>
+                          {r.action.label}
+                        </Link>
+                      ) : (
+                        <Button variant="outline" className="shrink-0 bg-white md:h-12 md:px-7 md:text-[16px]" onClick={r.action.onClick}>
+                          {r.action.label}
+                        </Button>
+                      ))}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {care}
         </>
       )}
+      {/* room under the last section, so Clue in the corner never covers it */}
+      <div className="h-20 md:h-24" aria-hidden />
+      <ClueDock className="md:right-auto md:left-[calc(50%+126px)] md:mx-0 md:max-w-none md:w-[min(560px,calc(100vw-380px))] md:-translate-x-1/2 lg:left-[calc(50%+145px)] lg:w-[min(680px,calc(100vw-420px))]" />
     </AccountLayout>
   )
 }
