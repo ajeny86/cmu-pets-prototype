@@ -15,7 +15,8 @@ import { cn } from "@/lib/utils"
  *   empty      Empty state     — start a search, get help
  */
 export const cluePoses = {
-  hello: { file: "clue-hello", w: 386, h: 336, label: "Home / Welcome", use: "Intro / main state" },
+  // a clean cut (no light rim around the fur), with the yellow rays of the first one
+  hello: { file: "clue-hello-clean.webp", w: 1146, h: 1037, label: "Home / Welcome", use: "Intro / main state" },
   search: { file: "clue-search", w: 369, h: 329, label: "Search", use: "Helping you search" },
   thinking: { file: "clue-laptop", w: 379, h: 315, label: "Ask / Chat", use: "Thinking / working" },
   success: { file: "clue-love", w: 364, h: 327, label: "Success", use: "Found / done" },
@@ -44,7 +45,7 @@ export function Clue({
   const pose = cluePoses[state]
   return (
     <Image
-      src={`/assets/clue/${pose.file}.png`}
+      src={`/assets/clue/${pose.file.includes(".") ? pose.file : `${pose.file}.png`}`}
       alt={alt}
       width={width}
       height={Math.round((width * pose.h) / pose.w)}

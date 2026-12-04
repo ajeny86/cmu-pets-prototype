@@ -54,7 +54,11 @@ export default function HomePage() {
     a desktop. */
 function Hero() {
   return (
-    <section className="relative isolate overflow-hidden rounded-[36px] bg-[radial-gradient(85%_75%_at_78%_118%,rgb(255_255_255/0.62)_0_42%,transparent_72%),radial-gradient(55%_65%_at_8%_-12%,rgb(255_255_255/0.55),transparent_70%),linear-gradient(120deg,#efedfd_0%,#e6e2fb_55%,#dcd6f8_100%)] px-10 pt-10 shadow-[0_12px_32px_rgb(16_40_139/0.06)] xl:rounded-[44px] xl:px-14 xl:pt-12">
+    // the banner's own picture (soft lilac waves); the gradient under it fills its rounded corners
+    <section
+      className="relative isolate overflow-hidden rounded-[36px] bg-cover bg-center px-10 pt-10 shadow-[0_12px_32px_rgb(16_40_139/0.06)] xl:rounded-[48px] xl:px-14 xl:pt-12"
+      style={{ backgroundImage: "url(/assets/home/hero-bg.webp), linear-gradient(120deg, #f3f1fd 0%, #e9e6fb 55%, #e3dffa 100%)" }}
+    >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-6 xl:gap-4">
         <div className="pb-10 xl:pb-14">
           <h1 className="text-display md:text-[46px] md:leading-[48px] md:tracking-[-1.6px] xl:text-[66px] xl:leading-[68px] xl:tracking-[-2.4px]">
@@ -71,7 +75,7 @@ function Hero() {
         </div>
 
         <div className="flex flex-col items-end xl:flex-row xl:items-start">
-          <div className="speech-left relative z-10 order-first mb-2 max-w-[230px] rounded-[26px] bg-white px-5 pt-4 pb-[18px] xl:order-last xl:mt-10 xl:-ml-12 xl:max-w-[270px] xl:px-6 xl:pt-5 xl:pb-6">
+          <div className="speech-left relative z-10 order-first mb-2 max-w-[230px] rounded-[26px] bg-white px-5 pt-4 pb-[18px] xl:order-last xl:mt-28 xl:-ml-8 xl:max-w-[270px] xl:px-6 xl:pt-5 xl:pb-6">
             <h2 className="text-[20px] leading-[24px] font-extrabold tracking-[-0.5px] text-navy xl:text-[26px] xl:leading-[30px]">
               Hi! I’m <em className="text-pink-ink not-italic">Clue</em>.
             </h2>
@@ -80,7 +84,7 @@ function Hero() {
             </p>
           </div>
           <Clue state="hello" width={200} alt="" className="-mr-2 drop-shadow-[0_14px_18px_rgb(91_75_196/0.18)] xl:hidden" />
-          <Clue state="hello" width={300} alt="" priority className="hidden drop-shadow-[0_16px_22px_rgb(91_75_196/0.2)] xl:block" />
+          <Clue state="hello" width={330} alt="" priority className="hidden drop-shadow-[0_16px_22px_rgb(91_75_196/0.2)] xl:block" />
         </div>
       </div>
     </section>
