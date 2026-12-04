@@ -12,6 +12,7 @@ import { MicButton } from "@/components/buddy/kit"
 import { goFound, openReport, planMessage, REPORT_PATH, startLostReport, type Plan } from "@/lib/guide"
 import { openDraft } from "@/lib/drafts"
 import { lostPathFor } from "@/lib/pet-status"
+import { applyEdit } from "@/lib/edit-intent"
 import { getState } from "@/lib/store"
 import { toast } from "@/lib/toast"
 
@@ -247,8 +248,19 @@ function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDon
     onDone()
     router.push(path)
   }
+  // a change to the owner's details: made only after "yes", then Clue says it's done
+  const change = (op: Parameters<typeof applyEdit>[0]) => {
+    toast(applyEdit(op))
+    onDone()
+  }
   const question =
-    plan.kind === "which-report"
+    plan.kind === "edit" || plan.kind === "edit-open"
+      ? plan.question
+      : plan.kind === "rename-which"
+      ? plan.name
+        ? `Which pet’s name should I change to ${plan.name}?`
+        : "Which pet’s name would you like to change?"
+      : plan.kind === "which-report"
       ? `You have ${plan.reports.length} reports. Which one would you like to see?`
       : plan.kind === "duplicate"
       ? `You already have an unfinished report for ${plan.pet}. Would you like to continue it or create a new report?`
@@ -261,7 +273,36 @@ function ClueAsks({ plan, onDone }: { plan: Exclude<Plan, { kind: "go" }>; onDon
       <div className="flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy shadow-soft">
         <p>{question}</p>
         <div className="flex flex-wrap gap-2">
-          {plan.kind === "which-report" ? (
+          {plan.kind === "edit" ? (
+            <>
+              <Button size="sm" onClick={() => change(plan.op)}>
+                {plan.yes}
+              </Button>
+              <Button size="sm" variant="outline" onClick={onDone}>
+                No, keep it
+              </Button>
+            </>
+          ) : plan.kind === "edit-open" ? (
+            // the page may already be open: it hears "buddy:edit" and opens its form
+            <Button size="sm" variant="outline" onClick={() => (go(plan.path), window.dispatchEvent(new CustomEvent("buddy:edit", { detail: plan.path })))}>
+              {plan.label}
+            </Button>
+          ) : plan.kind === "rename-which" ? (
+            plan.pets.map((p) => (
+              <Button
+                key={p.id}
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (plan.name) return change({ op: "pet-name", petId: p.id, name: plan.name })
+                  go(`/pets/${p.id}?edit`)
+                  window.dispatchEvent(new CustomEvent("buddy:edit", { detail: `/pets/${p.id}?edit` }))
+                }}
+              >
+                {plan.name ? `${p.name} → ${plan.name}` : p.name}
+              </Button>
+            ))
+          ) : plan.kind === "which-report" ? (
             plan.reports.map((r, i) => (
               <Button key={r.id} size="sm" variant={i ? "outline" : "default"} onClick={() => go(openReport(r.id, r.draft))}>
                 {r.label}
