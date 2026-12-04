@@ -884,6 +884,10 @@ function Conversation({
   const seen = useRef<number | null>(null)
   const busy = usePhotoBusy()
   const answered = msgs.some((m) => m.from === "me")
+  // the question waiting for an answer: Clue's latest message, while it still asks something
+  const last = msgs.at(-1)
+  const asking =
+    last && last.from !== "me" && last.kind && !last.done ? last.id : null
   useEffect(() => {
     const before = seen.current
     seen.current = msgs.length
@@ -899,7 +903,7 @@ function Conversation({
     if (busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [busy])
   return (
-    <div className="flex flex-col gap-2 py-1" aria-live="polite">
+    <div className="flex flex-col gap-2 py-1 lg:gap-6" aria-live="polite">
       {msgs.map((m, i) =>
         m.from === "me" ? (
           <MyMessage key={m.id} m={m} />
@@ -909,6 +913,7 @@ function Conversation({
             m={m}
             d={d}
             withHelp={!!m.data?.hero && !!msgs[i + 1]?.data?.benefits}
+            asking={m.id === asking}
             speaking={speaking === m.id}
             onRead={(text) => toggle(m.id, text)}
             onEdit={onEdit}
@@ -983,6 +988,7 @@ function ClueMessage({
   m,
   d,
   withHelp,
+  asking,
   speaking,
   onRead,
   onEdit,
@@ -992,6 +998,8 @@ function ClueMessage({
   d: LostDraft
   /** a computer: the hello also lists what Clue can do (the next message then only asks) */
   withHelp?: boolean
+  /** a computer: this is what to do next — outlined in lilac, its first sentence bigger */
+  asking?: boolean
   speaking: boolean
   onRead: (text: string) => void
   onEdit: () => void
@@ -1015,11 +1023,12 @@ function ClueMessage({
       className={cn(
         "speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft",
         DESK_BUBBLE,
-        m.data?.hero ? "speech-desk-hello" : "speech-desk-plain"
+        m.data?.hero ? "speech-desk-hello" : "speech-desk-plain",
+        asking && DESK_ASKING
       )}
     >
       <ClueName />
-      <p className="whitespace-pre-line">
+      <p className={cn("whitespace-pre-line", asking && "lg:hidden")}>
         {/* stays a link until they sign in, even after later answers */}
         {m.data?.signIn && !getState().profile ? (
           <SignInLink text={m.text} />
@@ -1027,6 +1036,7 @@ function ClueMessage({
           m.text
         )}
       </p>
+      {asking && <AskingText text={m.text} />}
       {m.kind === "understood" && (
         <button
           type="button"
@@ -1098,7 +1108,8 @@ function ClueMessage({
             DESK_BUBBLE,
             DESK_INDENT,
             // a computer: the list is in the hello above, so with nothing to ask this bubble isn't shown
-            !m.text && "lg:hidden"
+            !m.text && "lg:hidden",
+            asking && DESK_ASKING
           )}
         >
           <ClueName />
@@ -1125,7 +1136,12 @@ function ClueMessage({
               </li>
             ))}
           </ul>
-          {m.text && <p className="font-bold lg:-mt-1.5">{m.text}</p>}
+          {m.text && (
+            <p className={cn("font-bold lg:-mt-1.5", asking && "lg:hidden")}>
+              {m.text}
+            </p>
+          )}
+          {m.text && asking && <AskingText text={m.text} />}
           {read}
         </div>
         {!m.done && m.kind === "photo" && (
@@ -1161,6 +1177,32 @@ const DESK_CLUE = 190
 const DESK_INDENT = "lg:ml-[214px]"
 const DESK_BUBBLE =
   "lg:gap-1 lg:rounded-[26px] lg:py-4 lg:pr-16 lg:pl-6 lg:text-[17px] lg:leading-[25px]"
+
+/** The question waiting for an answer, on a computer: a thin lilac outline (the tabs' colour) — seen, not shouting. */
+const DESK_ASKING = "lg:outline-2 lg:outline-[#b584fd]"
+
+/** …and its first sentence is what to do, a little bigger; the rest explains, in plain text. */
+function AskingText({ text }: { text: string }) {
+  // the first sentence, or what comes before " — "; the rest on its own line
+  const dash = text.indexOf(" — ")
+  const stop = text.search(/[.?!](\s|$)/)
+  let head = text
+  let rest = ""
+  if (dash > 0 && (stop < 0 || dash < stop)) {
+    head = text.slice(0, dash) + "."
+    rest = text.slice(dash + 3).trim()
+    rest = rest.charAt(0).toUpperCase() + rest.slice(1)
+  } else if (stop >= 0) {
+    head = text.slice(0, stop + 1)
+    rest = text.slice(stop + 1).trim()
+  }
+  return (
+    <div className="hidden flex-col gap-1 lg:flex">
+      <p className="text-[19px] leading-[26px] font-extrabold">{head}</p>
+      {rest && <p className="text-[16px] leading-[23px] text-sub">{rest}</p>}
+    </div>
+  )
+}
 
 /** Who is speaking, over each of Clue's bubbles on a computer. */
 function ClueName() {
