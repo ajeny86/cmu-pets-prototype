@@ -106,11 +106,23 @@ function act(fn: (d: LostDraft) => LostDraft) {
     onClueDown?.()
   }
 }
-/** The member's pets this report could be about: not one that contradicts what was already said (another name or animal). */
+/** The member's pets this report could be about: not one that contradicts what was already said (another name or
+    animal), nor one whose search is already published — for that one Clue asks "Max already has a published report.
+    Is this the same pet?" instead of starting a second report from his profile. */
 const petsFor = (d: LostDraft) => {
   const s = getState()
+  const searching = (id: string) =>
+    s.reports.some(
+      (r) =>
+        r.draft.fromPet === id &&
+        r.draft.submitted &&
+        r.status !== "reunited" &&
+        r.id !== d.id
+    )
   return s.profile
-    ? s.pets.filter((p) => !applyProfile(d, p, "", "").otherPet)
+    ? s.pets.filter(
+        (p) => !searching(p.id) && !applyProfile(d, p, "", "").otherPet
+      )
     : []
 }
 const ctxNow = (): Ctx => {
@@ -465,22 +477,30 @@ function ReportFlow({
 /** "This looks like the report you already started for Max — continue that one?" Asked as soon as the report being
     filled in is clearly the same pet as another one (its name and animal, or the animal and two more details), so
     the same pet doesn't end up with several reports. */
+/** A new report that looks like one the owner already has — the same name and animal, or the same animal and breed
+    (one owner rarely loses two dachshunds at once): Clue asks before a second report of the same pet is made. A
+    published search comes first, then a draft. (A saved pet is offered by Clue's own "Is this about Max?".) */
 function SameReport({ d }: { d: LostDraft }) {
   const router = useRouter()
   const report = d.submitted ? null : similarReport(d)
   const draft = d.submitted || report ? null : similarDraft(d)
-  const otherId = (report?.draft ?? draft)?.id
+  const other = report?.draft ?? draft
   // brought into view when it comes up, so it isn't missed
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (otherId)
+    if (other?.id)
       ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-  }, [otherId])
-  if (!report && !draft) return null
-  const other = report?.draft ?? draft!
-  const name = other.pet || field(other, "name").v || "this pet"
+  }, [other?.id])
+  if (!other) return null
+  // "Max", else "your dachshund", else "this pet"
+  const breed = field(other, "breed").v.trim() || other.photoBreed?.trim() || ""
+  const name =
+    other.pet?.trim() ||
+    field(other, "name").v.trim() ||
+    (breed ? `your ${breed.toLowerCase()}` : "this pet")
+  const Name = name.charAt(0).toUpperCase() + name.slice(1)
   const text = report
-    ? `${name} already has a published report. Is this the same pet? I’ll open ${name}’s search instead of making a second report.`
+    ? `${Name} already has a published report. Is this the same pet? I’ll open ${name}’s search instead of making a second report.`
     : `This looks like the report you already started for ${name} (${draftUpdated(other.updatedAt).toLowerCase()}). Is it the same pet? I’ll continue that one and add what you’ve just told me.`
   return (
     <div ref={ref} className="flex items-end gap-2" role="status">

@@ -62,6 +62,8 @@ export function dropOpenCopy() {
   update((st) => {
     const old = st.draft.id
     st.drafts = st.drafts.filter((x) => x.id !== old)
+    // closed too, or saving the open report would put the copy straight back
+    st.draft = freshDraft()
   })
 }
 
@@ -119,12 +121,36 @@ const petOf = (d: LostDraft) => {
   return n && sp ? `${n}|${sp}` : ""
 }
 
-/** How alike two reports of the same animal are: the same pet (name and animal) counts most, then each matching
-    detail. 0 for another animal. */
+/** The breed, as said or as read from the photo; empty when it says nothing ("mixed", "not sure"). */
+const cleanBreed = (v: string | null | undefined) => {
+  const b = norm(v).replace(/\s*\(.*?\)/g, "")
+  return /^(mixed|mix|mongrel|unknown|not sure|don.?t know|no idea|-)?$/.test(b)
+    ? ""
+    : b
+}
+const breedOf = (d: LostDraft) =>
+  cleanBreed(field(d, "breed")?.v || d.photoBreed)
+/** The same breed: "dachshund" and "miniature dachshund" count as one. */
+const sameBreed = (x: string, y: string) =>
+  !!x && !!y && (x === y || x.includes(y) || y.includes(x))
+const nameOf = (d: LostDraft) => norm(d.pet || field(d, "name").v)
+/** Both have a name and the names differ: two pets, whatever else they share. */
+const twoNames = (a: LostDraft, b: LostDraft) =>
+  !!nameOf(a) && !!nameOf(b) && nameOf(a) !== nameOf(b)
+/** The same animal and the same breed. One owner rarely loses two dachshunds at once, so a new report of the same
+    breed is most likely the same pet — worth asking. */
+const sameKind = (a: LostDraft, b: LostDraft) =>
+  !!speciesOf(a) &&
+  speciesOf(a) === speciesOf(b) &&
+  sameBreed(breedOf(a), breedOf(b))
+
+/** How alike two reports of the same animal are: the same pet (name and animal) counts most, then the same breed,
+    then each matching detail. 0 for another animal, or when they're named differently. */
 function likeness(a: LostDraft, b: LostDraft) {
   const sp = speciesOf(a)
-  if (!sp || speciesOf(b) !== sp) return 0
+  if (!sp || speciesOf(b) !== sp || twoNames(a, b)) return 0
   if (petOf(a) && petOf(a) === petOf(b)) return 10
+  if (sameKind(a, b)) return 5
   const keys = ["name", "breed", "colour", "lost", "city", "time"] as const
   return keys.filter((k) => {
     const x = norm(field(a, k).v)
@@ -137,8 +163,8 @@ function likeness(a: LostDraft, b: LostDraft) {
   }).length
 }
 
-/** A saved draft that looks like the same report: the same pet (its name and animal), or the same animal with at
-    least two more matching details. Not one the owner already said is another pet. */
+/** A saved draft that looks like the same report: the same pet (its name and animal), the same animal and breed, or
+    the same animal with at least two more matching details. Not one the owner already said is another pet. */
 export function similarDraft(candidate: LostDraft): LostDraft | null {
   let best: { d: LostDraft; score: number } | null = null
   for (const d of unfinished(getState().drafts)) {
@@ -149,9 +175,9 @@ export function similarDraft(candidate: LostDraft): LostDraft | null {
   return best?.d ?? null
 }
 
-/** A published search for the same pet (name and animal) — "Max already has a report". */
+/** A published search that looks like the same pet — the same name and animal, or the same animal and breed:
+    "Max already has a report". */
 export function similarReport(candidate: LostDraft): LostReport | null {
-  if (!petOf(candidate)) return null
   return (
     getState().reports.find(
       (r) =>
@@ -159,7 +185,9 @@ export function similarReport(candidate: LostDraft): LostReport | null {
         r.status !== "reunited" &&
         r.draft.submitted &&
         !candidate.notSame?.includes(r.id) &&
-        petOf(r.draft) === petOf(candidate)
+        !twoNames(r.draft, candidate) &&
+        ((!!petOf(candidate) && petOf(r.draft) === petOf(candidate)) ||
+          sameKind(r.draft, candidate))
     ) ?? null
   )
 }
