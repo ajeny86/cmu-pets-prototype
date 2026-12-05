@@ -818,6 +818,10 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
   )
 }
 
+/** The form's search button: the full width on a phone; on a tablet or computer a normal-sized button under the
+    inputs (148px = the label column + gap of the field rows), not a bar across the whole form. */
+const WIDE_ONLY_ON_PHONE = "md:min-w-64 md:self-start md:px-8"
+
 /** What happens next: "all set — search", or what's still needed. Once ready it sticks under the report card,
     so the one "Search for my pet" stays in reach while the optional fields scroll up beneath it. */
 function NextStep({ d }: { d: LostDraft }) {
@@ -826,7 +830,7 @@ function NextStep({ d }: { d: LostDraft }) {
   // not ready yet: the button is there but can't be pressed, and the line above it says what's still missing
   if (!p.ready)
     return (
-      <div className="flex flex-col gap-2 pt-2 pb-3">
+      <div className="flex flex-col gap-2 pt-2 pb-3 md:pl-[148px]">
         {/* the fields by the names they have in the form, so they're easy to find above */}
         <p id="still-needed" className="text-[14px] text-foreground">
           To start the search, fill in:{" "}
@@ -839,14 +843,19 @@ function NextStep({ d }: { d: LostDraft }) {
               .join(", ")}
           </b>
         </p>
-        <Button variant="green" disabled aria-describedby="still-needed">
+        <Button
+          variant="green"
+          disabled
+          aria-describedby="still-needed"
+          className={WIDE_ONLY_ON_PHONE}
+        >
           {publishesNow(d) ? "Publish on the map & search" : "Search for my pet"}
         </Button>
       </div>
     )
   const outdated = searchOutdated(d)
   return (
-    <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl">
+    <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl md:pl-[148px]">
       <p className="flex items-center gap-2 text-[14px] font-bold text-teal">
         <span
           className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold"
@@ -859,11 +868,18 @@ function NextStep({ d }: { d: LostDraft }) {
           : "All required fields are filled."}
       </p>
       {d.search?.ranAt && !outdated ? (
-        <Button onClick={() => router.push(searchHome(d)!)}>
+        <Button
+          className={WIDE_ONLY_ON_PHONE}
+          onClick={() => router.push(searchHome(d)!)}
+        >
           Back to my search
         </Button>
       ) : (
-        <Button variant="green" onClick={() => startSearch(router)}>
+        <Button
+          variant="green"
+          className={WIDE_ONLY_ON_PHONE}
+          onClick={() => startSearch(router)}
+        >
           {outdated
             ? "Check for matches again"
             : publishesNow(d)
