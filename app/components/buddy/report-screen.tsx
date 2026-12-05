@@ -823,14 +823,26 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
 function NextStep({ d }: { d: LostDraft }) {
   const router = useRouter()
   const p = reportProgress(d)
+  // not ready yet: the button is there but can't be pressed, and the line above it says what's still missing
   if (!p.ready)
     return (
-      <p className="text-[13.5px] text-muted-foreground">
-        Still needed:{" "}
-        <b className="text-magenta">
-          {p.missing.map((k) => REQ_LABEL[k].toLowerCase()).join(", ")}
-        </b>
-      </p>
+      <div className="flex flex-col gap-2 pt-2 pb-3">
+        {/* the fields by the names they have in the form, so they're easy to find above */}
+        <p id="still-needed" className="text-[14px] text-foreground">
+          To start the search, fill in:{" "}
+          <b className="text-magenta">
+            {p.missing
+              .map((k) =>
+                // either of the two place fields (or a pin) is enough
+                k === "location" ? "Area / city or Last seen" : REQ_LABEL[k]
+              )
+              .join(", ")}
+          </b>
+        </p>
+        <Button variant="green" disabled aria-describedby="still-needed">
+          {publishesNow(d) ? "Publish on the map & search" : "Search for my pet"}
+        </Button>
+      </div>
     )
   const outdated = searchOutdated(d)
   return (
