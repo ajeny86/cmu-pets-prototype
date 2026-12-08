@@ -13,6 +13,9 @@
 
 # next.js
 /.next/
+# the build cache kept out of iCloud: .next is a link to .next.nosync (iCloud skips *.nosync)
+/.next
+/.next*.nosync/
 /out/
 
 # production

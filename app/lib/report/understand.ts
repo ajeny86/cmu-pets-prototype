@@ -1,4 +1,6 @@
 /* One message → report fields (spec §8 "Non-linear Information Capture", §10 "Confirmation Before Overwriting").
+   Breeds come from the shared knowledge base (lib/breeds): the breed fills the species and the usual adult size
+   as ✧ suggestions, and a size the owner gave that the breed contradicts is asked about, never replaced.
    Wraps the prototype's story parser (lib/ai/engine.js via parseInto) and adds the fields the AI-assisted report
    needs: breed/type, size, colour, coat, sex, age, collar, character, email and phone.
    A value the user already gave is never replaced here: it comes back as a `conflict` for Clue to confirm. */
@@ -7,34 +9,9 @@ import { parseWhen, type FieldKey } from "@/lib/ai/engine"
 import { cap, field, parseInto, type LostDraft, type PendingChange } from "@/lib/ai/story"
 import { toColour, toSize, toSpecies } from "@/lib/lost-pets/query"
 import { areaIn } from "@/lib/report/places"
+import { applyBreed } from "@/lib/breeds/infer"
+import { BREED_NAMES, breedSpecies, isBreedWord, recogniseBreed } from "@/lib/breeds/lookup"
 
-const BREEDS: [string, RegExp][] = [
-  ["Golden Retriever", /golden retriever|голден|золотист\w* ретривер/i],
-  ["Labrador", /labrador|\blab\b|лабрадор/i],
-  ["Dachshund", /dachshund|такс[аыу]?/i],
-  ["German Shepherd", /german shepherd|shepherd|овчарк/i],
-  ["Husky", /husky|хаски/i],
-  ["Poodle", /poodle|пудел/i],
-  ["Beagle", /beagle|бигл/i],
-  ["French Bulldog", /french bulldog|frenchie|французск\w* бульдог/i],
-  ["Bulldog", /bulldog|бульдог/i],
-  ["Chihuahua", /chihuahua|чихуахуа/i],
-  ["Yorkshire Terrier", /yorkshire|yorkie|йорк/i],
-  ["Jack Russell", /jack russell|джек[- ]рассел/i],
-  ["Border Collie", /border collie|бордер[- ]колли/i],
-  ["Pug", /\bpug\b|мопс/i],
-  ["Spaniel", /spaniel|спаниел/i],
-  ["Corgi", /corgi|корги/i],
-  ["Podengo", /podengo|podenco|поденго/i],
-  ["Terrier", /terrier|терьер/i],
-  ["Maine Coon", /maine coon|мейн[- ]кун/i],
-  ["Siamese", /siamese|сиамск/i],
-  ["British Shorthair", /british shorthair|британ/i],
-  ["Persian", /persian|персидск/i],
-  ["Sphynx", /sphynx|сфинкс/i],
-  ["Bengal", /bengal|бенгал/i],
-  ["Mixed breed", /mixed|mongrel|mutt|cross\b|метис|дворняж|беспородн|rafeiro/i],
-]
 const COATS: [string, RegExp][] = [
   ["Curly", /curly|wavy|кудряв|кучеряв|вьющ|encaracolad/i],
   ["Wiry", /wiry|rough coat|жестк\w* шерст|жёстк\w* шерст/i],
@@ -79,7 +56,7 @@ const LOOK_WORD =
   /^(he|she|it|he's|she's|it's|is|was|has|a|an|the|very|quite|really|pretty|rather|and|or|with|of|my|our|dog|cat|puppy|kitten|pup|pet|size|sized|coat|fur|hair|colou?r|colou?red|small|tiny|little|medium|mid|large|big|huge|black|white|brown|grey|gray|golden|ginger|red|reddish|cream|tan|beige|orange|dark|light|он|она|оно|был|была|очень|довольно|и|собака|пёс|пес|кот|кошка|щенок|котёнок|котенок|маленьк\S*|небольш\S*|средн\S*|больш\S*|крупн\S*|рыж\S*|ч[её]рн\S*|бел\S*|коричнев\S*|сер\S*|золотист\S*|бежев\S*|ele|ela|é|pequen\S*|médi\S*|medi\S*|grande|castanh\S*|pret\S*|branc\S*)$/i
 const plainLook = (phrase: string) => {
   const words = phrase.toLowerCase().replace(/[’']/g, "'").split(/[\s-]+/).filter(Boolean)
-  return words.length > 0 && words.every((w) => LOOK_WORD.test(w) || BREEDS.some(([b]) => b.toLowerCase().split(" ").includes(w)))
+  return words.length > 0 && words.every((w) => LOOK_WORD.test(w) || isBreedWord(w))
 }
 
 /** Reads `text` into a copy of the draft. `asked` is the field Clue is asking about, if any. */
@@ -106,6 +83,12 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
   const set = (k: FieldKey, v: string | null) => {
     if (v && !F(k).v) Object.assign(F(k), { v, s: "ok" })
     else if (v && F(k).v && F(k).v.toLowerCase() !== v.toLowerCase()) Object.assign(F(k), { v, s: "ok" }) // conflict check below
+    else if (v && F(k).inferred) Object.assign(F(k), { s: "ok" }) // the owner says the same as the suggestion: confirmed
+    if (v) {
+      delete F(k).inferred // said by the owner: theirs, not a suggestion
+      delete F(k).why
+      F(k).fromPhoto = false
+    }
   }
 
   // the old parser files a collar under "microchip / collar": move it
@@ -115,13 +98,31 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
     Object.assign(chip, { ...field(before, "chip") })
   }
 
+  // the old parser guesses the animal from a breed word ("labrador" → dog); the owner's own word for it wins
+  // ("my cat Tom, he's a labrador": a cat — the breed then can't be right, and lib/breeds/infer drops its size)
+  const spF = F("species")
+  const said = toSpecies(raw)
+  if (said && said !== "other" && spF.v !== field(before, "species").v && spF.v.toLowerCase() !== said) {
+    Object.assign(spF, { v: cap(said), s: "ok" })
+    d.species = said
+  }
+
+  // the old parser reads "I lost my Labrador" as a pet called Labrador: a breed is not a name
+  const nameF = F("name")
+  if (nameF.v && nameF.v !== field(before, "name").v && isBreedWord(nameF.v)) {
+    Object.assign(nameF, { ...field(before, "name") })
+    d.pet = before.pet
+  }
+
   // a name right after the animal or breed: "my black Labrador Max", "моя кошка Мурка"
   if (!F("name").v) {
-    const words = ["dog", "cat", "puppy", "kitten", "pup", "собака", "собаку", "кошка", "кошку", "кот", "кота", "пёс", "пса", "щенок", "щенка", ...BREEDS.map(([b]) => b)]
+    // …and a breed with a typo ("my labradoor Max")
+    const typed = (raw.match(/[\p{L}-]{4,}/gu) ?? []).filter((w) => !!recogniseBreed(w))
+    const words = ["dog", "cat", "puppy", "kitten", "pup", "собака", "собаку", "кошка", "кошку", "кот", "кота", "пёс", "пса", "щенок", "щенка", "cão", "cadela", "gato", "gata", ...BREED_NAMES, ...typed]
     const re = new RegExp(`(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\s+([A-ZА-ЯЁ][a-zа-яё]{1,})`, "i")
     const m = raw.match(re)
     const STOP = /^(yesterday|today|tonight|this|last|in|at|near|on|and|with|who|that|вчера|сегодня|в|у|и|около|возле|ontem|hoje)$/i
-    if (m && /^[A-ZА-ЯЁ]/.test(m[1]) && !STOP.test(m[1]) && !BREEDS.some(([b]) => b.toLowerCase() === m[1].toLowerCase())) {
+    if (m && /^[A-ZА-ЯЁ]/.test(m[1]) && !STOP.test(m[1]) && !isBreedWord(m[1])) {
       Object.assign(F("name"), { v: m[1], s: "ok" })
       d.pet = m[1]
     }
@@ -138,9 +139,10 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
     }
   }
   if (!unsure) {
-    set("breed", BREEDS.find(([, re]) => re.test(raw))?.[0] ?? null)
+    set("breed", recogniseBreed(raw)?.label ?? null)
     set("size", (() => {
-      const s = toSize(raw)
+      // "puppy" / "kitten" say its age, not its size (lib/lost-pets/query reads them as small)
+      const s = toSize(raw.replace(/\b(puppy|pup|kitten)\b|щен\S*|кот[её]н\S*|filhot\S*|cachorrinh\S*/gi, " "))
       return s ? cap(s) : null
     })())
     // the main colour — not a collar's or a marking's ("red collar", "white patch on the chest")
@@ -150,7 +152,7 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
     set("sex", SEX.find(([, re]) => re.test(raw))?.[0] ?? null)
     const age = raw.match(/(\d+(?:[.,]\d)?)\s*(years?|yrs?|y\.?o\.?|год[а]?|лет|anos?)/i)
     const months = raw.match(/(\d+)\s*(months?|мес\w*|meses?)/i)
-    set("age", age ? `${age[1]} years` : months ? `${months[1]} months` : /\b(puppy|kitten)\b|щен|котён|котен/i.test(raw) ? "Young" : /\bsenior\b|\bold\b|пожил|стар/i.test(raw) ? "Senior" : null)
+    set("age", age ? `${age[1]} years` : months ? `${months[1]} months` : /\b(puppy|kitten)\b|щен|котён|котен|filhot|cachorrinh/i.test(raw) ? "Young" : /\bsenior\b|\bold\b|пожил|стар/i.test(raw) ? "Senior" : null)
     set("email", raw.match(EMAIL)?.[0] ?? null)
     const phone = raw.replace(EMAIL, "").match(PHONE)?.[0]
     if (phone && phone.replace(/\D/g, "").length >= 9) set("contact", phone.trim())
@@ -170,8 +172,13 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
       if (!parseWhen(raw)) Object.assign(F("time"), { v: cap(raw), s: "ok", chip: null, date: null, part: null, exact: null })
     } else if (asked === "species") {
       const sp = toSpecies(raw)
-      Object.assign(F("species"), { v: sp ? cap(sp) : cap(raw), s: "ok" })
-      d.species = (sp ?? raw).toLowerCase()
+      // a breed says the animal (lib/breeds/infer fills it below as a ✧ suggestion); a whole story that told
+      // other things ("I lost my labradoor Max yesterday…") is not the name of an animal
+      const toldMore = d.fields.some((f) => f.k !== "species" && f.v !== field(before, f.k).v)
+      if (sp || (!breedSpecies(recogniseBreed(raw)) && !toldMore)) {
+        Object.assign(F("species"), { v: sp ? cap(sp) : cap(raw), s: "ok" })
+        d.species = (sp ?? raw).toLowerCase()
+      }
     } else if (asked === "size") {
       const s = toSize(raw)
       if (s) set("size", cap(s))
@@ -190,7 +197,11 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
   let conflict: PendingChange | null = null
   for (const f of d.fields) {
     const old = field(before, f.k)
-    if (f.v === old.v) continue
+    if (f.v === old.v) {
+      // the same value, now said by the owner: the ✧ suggestion becomes theirs
+      if (old.inferred && !f.inferred) saved.push(f.k)
+      continue
+    }
     const additive = (f.k === "traits" || f.k === "collar") && !!old.v && f.v.startsWith(old.v)
     const replaceable = !old.v || old.fromPhoto || old.v === "Not sure" || additive
     if (replaceable) saved.push(f.k)
@@ -200,6 +211,16 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
       if (f.k === "name") d.pet = old.v
       if (f.k === "species") d.species = old.v.toLowerCase() || null
     }
+  }
+  // the breed knowledge base: species and usual adult size as ✧ suggestions (or taken back: mixed, a puppy…)
+  const breed = applyBreed(d)
+  for (const k of ["species", "size"] as FieldKey[]) {
+    if (F(k).inferred && F(k).v !== field(before, k).v && !saved.includes(k)) saved.push(k)
+  }
+  if (!conflict && breed.conflict && !d.breedAsked?.includes(breed.conflict.key)) {
+    const { key, ...change } = breed.conflict
+    conflict = change
+    d.breedAsked = [...(d.breedAsked ?? []), key]
   }
   return { draft: d, saved, conflict, unsure: unsure && !!asked }
 }

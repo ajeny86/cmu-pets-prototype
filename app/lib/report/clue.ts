@@ -21,7 +21,8 @@ import {
   type LostDraft,
   type ReqKey,
 } from "@/lib/ai/story"
-import { dogBreedSize } from "@/lib/ai/sizes"
+import { adultSize, recogniseBreed } from "@/lib/breeds/lookup"
+import { isYoung, sizeQuestion } from "@/lib/breeds/infer"
 import { toColour } from "@/lib/lost-pets/query"
 import { uid } from "@/lib/store"
 import { understandMessage } from "@/lib/report/understand"
@@ -160,26 +161,16 @@ export function whenShort(d: LostDraft) {
   return t.v.split(" · ")[0]
 }
 
-/** Size from a breed the photo recognised (or the profile) — so Clue doesn't ask what the photo already shows. */
-const SMALL =
-  /chihuahua|dachshund|yorkshire|yorkie|pug|pomeranian|maltese|shih|papillon|toy|miniature|jack russell|bichon|pekingese|lhasa|cavalier|french bulldog|dwarf|siamese|persian|sphynx/i
-const MEDIUM =
-  /beagle|border collie|collie|cocker|spaniel|bulldog|schnauzer|whippet|corgi|podengo|basset|shiba|terrier/i
-const LARGE =
-  /labrador|retriever|shepherd|husky|malamute|rottweiler|doberman|great dane|mastiff|boxer|bernese|newfoundland|greyhound|pointer|setter|maine coon|malinois|akita|weimaraner/i
+/** The usual adult size of a breed, from the shared knowledge base (lib/breeds) — so Clue doesn't ask what the
+    breed already says. null for a mixed breed, a cross or a family of different sizes ("poodle"). */
 export function sizeFromBreed(breed?: string | null) {
-  if (!breed) return null
-  const known = dogBreedSize(breed)
-  if (known) return known
-  if (SMALL.test(breed)) return "Small"
-  if (LARGE.test(breed)) return "Large"
-  if (MEDIUM.test(breed)) return "Medium"
-  return null
+  return adultSize(recogniseBreed(breed)).size
 }
 
 /** Fill the size from the breed, marked ✧ to check, if it's still empty. Returns it. */
 function sizeFromPhoto(d: LostDraft) {
   if (!sizeMatters(d)) return null // only dogs differ in size
+  if (isYoung(d)) return null // a photo shows the breed's adult size, not this puppy's: Clue asks
   // a breed the user (or the profile) gave wins; then the photo's own verdict, which is null when it can't
   // be trusted (a dachshund read as a "redbone") — so a breed the photo guessed never sets the size by itself
   const b = field(d, "breed")
@@ -252,7 +243,7 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
     case "time":
       return say(`When did ${n} go missing? Roughly is fine.`, "date")
     case "size":
-      return say(`How big is ${n}?`, "chips", { k: "size" })
+      return say(sizeQuestion(d, n), "chips", { k: "size" })
     case "colour":
       return say(
         `And ${d.pet ? pronoun(d) : `${n}’s`} colour? Describe it any way you like — mixed colours and spots are fine.`,
@@ -484,7 +475,9 @@ export function userSays(
     push(
       next,
       say(
-        `You said ${r.conflict.from} before — update ${label(next, k)} to ${r.conflict.to}?`,
+        r.conflict.why
+          ? `${r.conflict.why} You said ${r.conflict.from} — change ${label(next, k)} to ${r.conflict.to}? If ${petName(next)} is different, keep ${r.conflict.from}.`
+          : `You said ${r.conflict.from} before — update ${label(next, k)} to ${r.conflict.to}?`,
         "confirm",
         { ...r.conflict }
       )
@@ -502,7 +495,11 @@ export function userSays(
     push(
       next,
       say(
-        `Got it — ${r.saved.map((k) => `${label(next, k)}: ${field(next, k).v}`).join(" · ")}.`,
+        `Got it — ${r.saved.map((k) => `${label(next, k)}: ${field(next, k).inferred ? "✧ " : ""}${field(next, k).v}`).join(" · ")}.${
+          r.saved.includes("size") && field(next, "size").inferred
+            ? ` ✧ ${field(next, "size").why} That’s the usual size for the breed — change it if ${petName(next)} is different.`
+            : ""
+        }`,
         "saved",
         { count: r.saved.length }
       )

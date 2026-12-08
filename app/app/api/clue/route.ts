@@ -2,6 +2,7 @@
 
 import type { ChatMsg } from "@/lib/store"
 import { ndjsonToText, ollamaChat, ollamaHealth, type OllamaMessage } from "@/lib/ai/ollama"
+import { breedFacts } from "@/lib/breeds/lookup"
 
 export async function GET() {
   return Response.json(await ollamaHealth())
@@ -22,7 +23,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = await ollamaChat(messages, request.signal)
+    // the breed the user named (in the last few messages), from the knowledge base — not from the model's memory
+    const said = messages.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join("\n")
+    const body = await ollamaChat(messages, request.signal, breedFacts(said) || undefined)
     return new Response(ndjsonToText(body), {
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
     })

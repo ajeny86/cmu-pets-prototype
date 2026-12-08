@@ -29,6 +29,10 @@ export interface Field {
   s: FieldStatus
   req?: boolean
   fromPhoto?: boolean
+  /** Filled in from the breed (lib/breeds/infer.ts): a suggestion about the breed, not a fact about this pet. */
+  inferred?: "breed"
+  /** Where a suggested value comes from, e.g. "Typical adult Labrador Retriever: 25–36 kg, 55–62 cm." */
+  why?: string
   chip?: string | null
   date?: string | null
   part?: string | null

@@ -12,6 +12,7 @@ import { LOOKALIKE, type LatLng } from "@/lib/ai/engine"
 import { photoSimilarity } from "@/lib/ai/photo"
 import { cap, field, freshDraft, petLabel, searchBasis, searchOutdated, sizeMatters, type LostDraft, type LostSearch, type SearchMapSettings, type SearchMatch } from "@/lib/ai/story"
 import { fmtKm, kmBetween } from "@/lib/demo-data"
+import { compareBreeds, recogniseBreed } from "@/lib/breeds/lookup"
 import { AREAS, REPORTS, whereText, type PetReport } from "@/lib/lost-pets/db"
 import { reportDate, toColour, toSize, toSpecies } from "@/lib/lost-pets/query"
 import { daysSinceLost, searchRadiusFor } from "@/lib/search-radius"
@@ -138,7 +139,7 @@ type Lost = {
   dog: boolean
 }
 
-function lostOf(d: LostDraft): Lost {
+export function lostOf(d: LostDraft): Lost {
   const v = (k: Parameters<typeof field>[1]) => field(d, k).v.trim() || null
   const since = new Date(Date.now() - daysSinceLost(d) * DAY)
   since.setHours(0, 0, 0, 0)
@@ -166,6 +167,12 @@ export function ownMarks(d: LostDraft) {
   const marks = field(d, "traits").v.trim()
   const breed = field(d, "breed").v.trim() || d.photoBreed
   return marks && words(marks).some((w) => !words(breed).includes(w) && !toColour(w)) ? marks : null
+}
+
+/** A breed named in a report's description ("a small reddish dachshund…"), when its breed field is empty. */
+function breedIn(text: string | null | undefined) {
+  const r = recogniseBreed(text)
+  return r && r.kind !== "mixed" && r.kind !== "ambiguous" ? r.label : null
 }
 
 const STOP = new Set(["with", "white", "black", "brown", "grey", "gray", "small", "large", "very", "little", "some", "that", "this", "have", "near", "left", "right", "on", "the"])
@@ -221,13 +228,19 @@ export function evaluate(lost: Lost, c: Candidate, from: LatLng | null, radiusKm
     }
   } else if (lost.dog && lost.size) unknown.push("Its size isn’t mentioned")
 
-  // breed — a guess on both sides, so a different one is only a difference
-  if (lost.breed && c.breed) {
+  // breed — a guess on both sides. Breeds easily taken for one another (a Labrador and a Golden) are only a
+  // difference; two dog breeds nobody mixes up (a dachshund and a spitz) can't be the same pet, whatever the colour
+  // and size say. Breeds the knowledge base (lib/breeds) doesn't know: compared by their words.
+  const cBreed = c.breed || breedIn(c.description)
+  if (lost.breed && cBreed) {
     compared++
-    const a = words(lost.breed)
-    if (a.some((w) => words(c.breed).includes(w))) {
-      good(2, `Looks like the same breed: ${c.breed}`)
-    } else differences.push(`Breed: you said ${lost.breed}, the report says ${c.breed}`)
+    const kb = compareBreeds(lost.breed, cBreed)
+    if (kb === "same" || (!kb && words(lost.breed).some((w) => words(cBreed).includes(w)))) {
+      good(2, `Looks like the same breed: ${cBreed}`)
+    } else if (kb === "different") {
+      clash = true
+      differences.push(`Breed: yours is a ${lost.breed}, this one looks like a ${cBreed} — a different breed`)
+    } else differences.push(`Breed: you said ${lost.breed}, the report says ${cBreed}`)
   }
 
   // special marks
