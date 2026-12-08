@@ -499,7 +499,7 @@ export function publishSearch(email: string) {
 
 const WELCOME = "buddy:welcome-home"
 
-/** Ends the search — "My pet is found" (reunited) or "Close report" (stopped without a confirmed reunion).
+/** Ends the search — "My pet is found" (reunited) or "Delete report" (stopped without a confirmed reunion).
     Keeps only anonymous numbers, then deletes the report, its matches, drafts and messages. No archive. */
 function endSearch(outcome: SearchStat["outcome"], viaMatch?: string) {
   let info = { name: "", published: false }
@@ -532,7 +532,7 @@ export function completeSearch(viaMatch?: string) {
   } catch {}
 }
 
-/** "Close report": the owner stops searching; not counted as a reunion. */
+/** "Delete report": the owner stops searching and the report is deleted; not counted as a reunion. */
 export function closeSearch() {
   endSearch("Closed — reunion not confirmed")
 }

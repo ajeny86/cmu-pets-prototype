@@ -796,7 +796,7 @@ function ReportSummary({
             className={cn(textBtn, "self-start text-magenta")}
             onClick={onClose}
           >
-            Close report
+            Delete report
           </button>
         </div>
       )}
@@ -891,11 +891,19 @@ export function WorkspaceMatches() {
   if (!ready) return null
   const groups = matchGroups(d.search, (k) => !!unavailable(s, k))
   const p: ToolProps = { d, s, base: null, groups, onTool: () => {} }
+  // the way back is named like the page it goes to ("Search for Max"), at the top and again under the list
+  const back = `Search for ${nameOrKind(d)}`
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href={SEARCH.workspace}>Search workspace</BackLink>
+      <BackLink href={SEARCH.workspace}>{back}</BackLink>
       <MatchesSection {...p} />
       <SavedSection {...p} />
+      <Link
+        href={SEARCH.workspace}
+        className="flex h-11 items-center gap-2 self-start rounded-full border border-line bg-white px-5 text-[15px] font-bold text-navy hover:bg-tint xl:h-12 xl:rounded-[12px] xl:border-[#c7cad5] xl:px-6 xl:text-[16px] xl:hover:bg-[#f6f3fc]"
+      >
+        ‹ Back to {back}
+      </Link>
     </div>
   )
 }
@@ -4427,7 +4435,7 @@ function Announcement({ onClose }: { onClose: () => void }) {
   )
 }
 
-/* ---------- Close report: stop searching without a confirmed reunion ---------- */
+/* ---------- Delete report: stop searching without a confirmed reunion — the report, photos and matches are deleted ---------- */
 
 function CloseSearchDialog({
   open,
@@ -4451,17 +4459,17 @@ function CloseSearchDialog({
           <Clue state="no-results" width={56} alt="" className="xl:hidden" />
           <ClueGlass width={48} className="hidden xl:block" />
           <h2 id="close-search-title" className={cn("text-[18px] font-extrabold", deskDialog.title)}>
-            Close your search?
+            Delete this report?
           </h2>
         </div>
         <p className={cn("text-sm text-muted-foreground", deskDialog.text)}>
           {published
-            ? "Your report will be removed from the map, and you will stop receiving notifications about potential matches."
-            : "Your saved report and its potential matches will be deleted from this device."}
+            ? "It will be removed from the search map and you’ll stop getting notifications about potential matches. Your report, photos and potential matches will be deleted. This can’t be undone."
+            : "Your report, photos and potential matches will be deleted from this device. This can’t be undone."}
         </p>
         <div className={cn("flex flex-wrap justify-end gap-2", deskDialog.row)}>
           <Button variant="outline" className={cn(deskDialog.btn, deskDialog.white)} onClick={onClose}>
-            Keep searching
+            Keep my report
           </Button>
           <Button
             className={cn("bg-magenta hover:bg-magenta/90", deskDialog.btn, "xl:bg-primary xl:hover:bg-[#254bc2]")}
@@ -4470,10 +4478,10 @@ function CloseSearchDialog({
               router.push("/")
               closeSearch()
               onClose()
-              toast("Your search is closed")
+              toast("Your report is deleted")
             }}
           >
-            Close report
+            Delete report
           </Button>
         </div>
       </div>
