@@ -74,7 +74,7 @@ import {
 } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { ClueCalm, DESK_ICON_HOVER, DESK_INPUT_STATES } from "@/components/buddy/desktop"
+import { ClueCalm, DESK_ICON_HOVER, DESK_INPUT_STATES, DESK_LINK, DESK_LINK_XL, DeskPencil } from "@/components/buddy/desktop"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import {
   MicButton,
@@ -654,10 +654,9 @@ function ReportCard({
       type="button"
       aria-expanded={open}
       onClick={() => openReportEditor() || setOpen(!open)}
-      className={cn("flex h-8 cursor-pointer items-center gap-2 text-[15px] font-bold text-navy underline decoration-1 underline-offset-[6px] hover:text-[#8052c1]", cls)}
+      className={cn(DESK_LINK, cls)}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-      <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} />
+      <DeskPencil />
       {open ? "Done" : "Edit"}
     </button>
   )
@@ -719,7 +718,8 @@ function ReportCard({
           aria-expanded={open}
           onClick={() => openReportEditor() || setOpen(!open)}
           className={cn(
-            "flex cursor-pointer items-center gap-1 self-start text-[13.5px] font-bold lg:gap-1.5 lg:self-center lg:text-[17px] xl:col-span-2 xl:h-8 xl:gap-2 xl:justify-self-start xl:text-[15px] xl:text-navy xl:underline xl:decoration-1 xl:underline-offset-[6px]",
+            "flex cursor-pointer items-center gap-1 self-start text-[13.5px] font-bold lg:gap-1.5 lg:self-center lg:text-[17px] xl:col-span-2 xl:justify-self-start",
+            DESK_LINK_XL,
             f.length ? "xl:mt-0" : "xl:mt-[31px]"
           )}
         >
@@ -731,8 +731,7 @@ function ReportCard({
             height={16}
             className="lg:size-5 xl:hidden"
           />
-          {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-          <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} className="hidden xl:block" />
+          <DeskPencil className="hidden xl:block" />
           {open ? "Done" : "Edit"}
         </button>
       </div>

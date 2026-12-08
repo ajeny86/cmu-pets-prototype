@@ -17,7 +17,7 @@ import { getState, update, useBuddy, useHydrated, type BuddyState, type MyPet } 
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { ClueDock } from "@/components/buddy/ai"
-import { ClueCalm, SectionStatus } from "@/components/buddy/desktop"
+import { ClueCalm, DESK_LINK_XL, DeskPencil, SectionStatus } from "@/components/buddy/desktop"
 import { ArrowRightIcon, PlusIcon, ProfileIcon, SettingsIcon } from "@/components/buddy/icons"
 import { PetForm, ProfileForm } from "@/components/buddy/account"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
@@ -132,11 +132,10 @@ const DOT = { magenta: "bg-magenta", navy: "bg-navy", teal: "bg-teal" }
 
 /** One row's action as a computer shows it inside the title: an underlined link, with the pencil when it edits. */
 function InlineAction({ a, label = a.label }: { a: NonNullable<Row["action"]>; label?: string }) {
-  const cls = "hidden items-center gap-1.5 text-[17px] leading-6 font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1] xl:inline-flex"
+  const cls = cn("hidden", DESK_LINK_XL)
   const body = (
     <>
-      {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-      {a.edit && <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} />}
+      {a.edit && <DeskPencil />}
       {label}
     </>
   )
@@ -311,10 +310,9 @@ export function OwnerProfile() {
                 type="button"
                 onClick={() => setEditing((v) => !v)}
                 aria-expanded={editing}
-                className="hidden cursor-pointer items-center gap-1.5 text-[17px] leading-6 font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1] xl:inline-flex"
+                className={cn("hidden", DESK_LINK_XL)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-                <img src="/assets/desktop/edit-pencil.svg" alt="" width={18} height={18} />
+                <DeskPencil />
                 {editing ? "Close" : "Edit profile"}
               </button>
             </div>
@@ -705,10 +703,9 @@ export function PetProfile({ id }: { id: string }) {
                 type="button"
                 onClick={() => setEditing((v) => !v)}
                 aria-expanded={editing}
-                className="hidden cursor-pointer items-center gap-2 text-[17px] leading-[26px] font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1] xl:inline-flex"
+                className={cn("hidden", DESK_LINK_XL)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-                <img src="/assets/desktop/edit-pencil.svg" alt="" width={18} height={18} />
+                <DeskPencil />
                 {editing ? "Close" : "Edit profile"}
               </button>
             </div>
