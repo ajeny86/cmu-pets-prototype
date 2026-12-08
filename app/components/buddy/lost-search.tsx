@@ -472,7 +472,7 @@ export function PotentialMatches() {
   return (
     // computer (≥ 1280 px): Desktop · redis D · L07/L08 (Figma 1243:2974)
     <div className="flex flex-col gap-4 xl:gap-8">
-      <BackLink href={ws ? SEARCH.workspace : REPORT_PATH}>{ws ? "Search workspace" : "My report"}</BackLink>
+      <BackLink href={ws ? SEARCH.workspace : REPORT_PATH}>{ws ? `Search for ${d.pet?.trim() || "your pet"}` : "My report"}</BackLink>
       <PageTitle title="Potential matches" className="xl:-mt-2 xl:[&_h1]:text-[46px] xl:[&_h1]:leading-[54px]" />
       {/* computer, no matches (L08): a big Clue on the left, everything else in a column beside him */}
       <div className={cn("contents", none && "xl:grid xl:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:items-start")}>
@@ -702,7 +702,7 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
     // the comparison on one panel, the actions in a row
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-8 xl:flex xl:items-stretch xl:gap-0">
       <div className="flex flex-col gap-4 xl:contents">
-        <BackLink href={back}>{home ? "Home" : inWorkspace(d) ? "Search workspace" : "Potential matches"}</BackLink>
+        <BackLink href={back}>{home ? "Home" : inWorkspace(d) ? `Search for ${d.pet?.trim() || "your pet"}` : "Potential matches"}</BackLink>
         <p className="hidden text-[15px] leading-[23px] font-bold whitespace-pre-wrap text-[#8052c1] xl:mt-[30px] xl:block">
           {[kindLabel(m.card.kind), !m.fromMap && "AI match", m.status === "saved" && "Saved", m.status === "contacted" && "Contacted"].filter(Boolean).join("  ·  ")}
         </p>
