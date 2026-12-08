@@ -1804,6 +1804,61 @@ const TONE: Record<Tone, { on: string; dot: string }> = {
   ai: { on: "bg-magenta text-white", dot: "bg-magenta" },
 }
 
+/** A computer's map filters (Figma 1643:552 · 1653:552): a white chip with its colour's rim and words; hover adds a
+    light tint (and a thicker rim); chosen, it fills with the colour, a plain white ✓ for the ones you can tick
+    several of; chosen + hover, a darker fill. Report types are the small 34 px chips, the other options 38 px. */
+const DESK_TONE: Record<Tone, { off: string; on: string }> = {
+  found: {
+    off: "xl:border-[#10288b] xl:text-[#10288b] xl:hover:bg-[#edf0fa] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
+    on: "xl:border-[#10288b] xl:bg-[#10288b] xl:hover:bg-[#0b1e70] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
+  },
+  plain: {
+    off: "xl:border-[#10288b] xl:text-[#10288b] xl:hover:bg-[#edf0fa] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
+    on: "xl:border-[#10288b] xl:bg-[#10288b] xl:hover:bg-[#0b1e70] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
+  },
+  spotted: {
+    off: "xl:border-[#8090cb] xl:text-[#8090cb] xl:hover:bg-[#eef1fa] xl:hover:shadow-[inset_0_0_0_0.5px_#8090cb]",
+    on: "xl:border-[#8090cb] xl:bg-[#8090cb] xl:hover:bg-[#6879b7] xl:hover:shadow-[inset_0_0_0_0.5px_#8090cb]",
+  },
+  ai: {
+    off: "xl:border-[#b02fc0] xl:text-[#b02fc0] xl:hover:bg-[#f9ecfa] xl:hover:shadow-[inset_0_0_0_0.5px_#b02fc0]",
+    on: "xl:border-[#b02fc0] xl:bg-[#b02fc0] xl:hover:bg-[#9223a0] xl:hover:shadow-[inset_0_0_0_0.5px_#b02fc0]",
+  },
+  vet: {
+    off: "xl:border-[#05a544] xl:text-[#05a544] xl:hover:bg-[#e6f6ec] xl:hover:shadow-[inset_0_0_0_0.5px_#05a544]",
+    on: "xl:border-[#05a544] xl:bg-[#05a544] xl:hover:bg-[#048b39]",
+  },
+  shelter: {
+    off: "xl:border-[#175a54] xl:text-[#175a54] xl:hover:bg-[#e8eeee] xl:hover:shadow-[inset_0_0_0_0.5px_#175a54]",
+    on: "xl:border-[#175a54] xl:bg-[#175a54] xl:hover:bg-[#134c47]",
+  },
+  shop: {
+    off: "xl:border-[#5241c0] xl:text-[#5241c0] xl:hover:bg-[#eeecf9] xl:hover:shadow-[inset_0_0_0_0.5px_#5241c0]",
+    on: "xl:border-[#5241c0] xl:bg-[#5241c0] xl:hover:bg-[#4537a1]",
+  },
+}
+/** the report types' chip: 34 high, 240 wide, 13 px bold */
+const DESK_KIND_CHIP =
+  "xl:h-[34px] xl:w-[240px] xl:gap-2 xl:rounded-[17px] xl:border xl:px-3 xl:py-0 xl:text-[13px] xl:font-bold"
+/** the other options' chip: 38 high, as wide as its words, 16 px semibold */
+const DESK_OPTION_CHIP =
+  "xl:h-[38px] xl:gap-2 xl:rounded-[19px] xl:border xl:px-[14px] xl:py-0 xl:text-[16px] xl:leading-6 xl:font-semibold"
+/** the filter groups' headings and their lines */
+const DESK_GROUP_TITLE = "text-[20px] leading-[29px] font-bold text-navy"
+
+/** "a", "a and b", "a, b and c" */
+const listAnd = (xs: string[]) =>
+  xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`
+
+/** The plain white ✓ of a chosen filter (no box round it). */
+function DeskCheck({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" width={16} height={16} fill="none" aria-hidden className={cn("shrink-0", className)}>
+      <path d="M2.8 8L6.2 11.4L13.2 4.4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 const TAB_NAME: Record<HelpKind, string> = {
   vet: "Vets",
   shelter: "Shelters",
@@ -2112,36 +2167,66 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     setDrop(ll)
     setOpenKey(DROP)
   }
-  const chip = (on: boolean) =>
+  const chip = (on: boolean, desk = false) =>
     cn(
       "cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors",
       on
         ? "bg-navy text-white"
-        : "bg-white/85 text-navy shadow-soft hover:bg-white"
+        : "bg-white/85 text-navy shadow-soft hover:bg-white",
+      desk && DESK_OPTION_CHIP,
+      desk &&
+        (on
+          ? "xl:border-[#10288b] xl:bg-[#10288b] xl:shadow-none xl:hover:bg-[#0d2275]"
+          : "xl:border-[#10288b] xl:bg-white xl:text-[#10288b] xl:shadow-none xl:hover:bg-[#e7e9f3] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]")
     )
   /** A filter in its pins' colour: filled when on; a dot of that colour when off, so the map reads at a glance. */
-  const toggle = (on: boolean, label: string, flip: () => void, tone: Tone) => (
-    <button
-      key={label}
-      type="button"
-      aria-pressed={on}
-      className={cn(
-        "flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors",
-        on ? TONE[tone].on : "bg-white/85 text-navy shadow-soft hover:bg-white"
-      )}
-      onClick={flip}
-    >
-      {on ? (
-        <span aria-hidden>✓</span>
-      ) : (
-        <i
-          aria-hidden
-          className={cn("size-2.5 shrink-0 rounded-full", TONE[tone].dot)}
-        />
-      )}
-      {label}
-    </button>
-  )
+  const toggle = (
+    on: boolean,
+    label: string,
+    flip: () => void,
+    tone: Tone,
+    desk = false
+  ) => {
+    const place = tone === "vet" || tone === "shelter" || tone === "shop"
+    const ai = label.startsWith("✧ ")
+    return (
+      <button
+        key={label}
+        type="button"
+        aria-pressed={on}
+        className={cn(
+          "flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors",
+          on ? TONE[tone].on : "bg-white/85 text-navy shadow-soft hover:bg-white",
+          desk && (place ? DESK_OPTION_CHIP : DESK_KIND_CHIP),
+          desk &&
+            (on
+              ? cn("xl:text-white xl:shadow-none", DESK_TONE[tone].on)
+              : cn("xl:bg-white xl:shadow-none", DESK_TONE[tone].off))
+        )}
+        onClick={flip}
+      >
+        {on ? (
+          <>
+            <span aria-hidden className={cn(desk && "xl:hidden")}>✓</span>
+            {desk && <DeskCheck className="hidden xl:block" />}
+          </>
+        ) : (
+          <i
+            aria-hidden
+            className={cn("size-2.5 shrink-0 rounded-full", TONE[tone].dot, desk && "xl:hidden")}
+          />
+        )}
+        {ai ? (
+          <span>
+            <span className={cn(desk && "xl:hidden")}>✧ </span>
+            {label.slice(2)}
+          </span>
+        ) : (
+          label
+        )}
+      </button>
+    )
+  }
   const tripSheet = trip && <TripSheet t={trips} />
   // the card for the tapped pin — the same on the small map and the big one; a route replaces it
   const card = trip ? (
@@ -2348,11 +2433,27 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     title: string,
     children: React.ReactNode,
     hint?: React.ReactNode,
-    fold?: { key: keyof typeof folds; summary: string }
+    fold?: { key: keyof typeof folds; summary: string; desk?: string },
+    /** a computer, under the section title (not over the big map): the shared heading, the "Collapse section" link
+        on its right, and `always` (shown folded or not) */
+    desk?: { always?: React.ReactNode }
   ) => {
     const open = !fold || folds[fold.key]
+    const flip = () =>
+      fold && setFolds((f) => ({ ...f, [fold.key]: !f[fold.key] }))
     return (
-      <div className="flex flex-col gap-1.5">
+      <div className={cn("flex flex-col gap-1.5", desk && "xl:gap-4", desk && fold && "xl:pt-2 xl:pb-4")}>
+        {desk && (
+          <div className="hidden items-center justify-between gap-6 xl:flex">
+            <h3 className={DESK_GROUP_TITLE}>{title}</h3>
+            {fold && <SectionToggle open={open} onToggle={flip} />}
+          </div>
+        )}
+        {desk && fold && !open && (
+          <p className="hidden text-[16px] leading-[25px] text-navy xl:block">
+            {fold.desk ?? fold.summary}
+          </p>
+        )}
         {fold ? (
           <button
             type="button"
@@ -2361,7 +2462,10 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               setFolds((f) => ({ ...f, [fold.key]: !f[fold.key] }))
             }
             // computer hover (Figma Desktop / Nearby / Places to ask): a lilac highlight behind the words
-            className="flex cursor-pointer items-baseline gap-2 self-start text-left text-navy xl:-mx-1 xl:rounded-[4px] xl:px-1 xl:hover:bg-[#d6c4f2]"
+            className={cn(
+              "flex cursor-pointer items-baseline gap-2 self-start text-left text-navy xl:-mx-1 xl:rounded-[4px] xl:px-1 xl:hover:bg-[#d6c4f2]",
+              desk && "xl:hidden"
+            )}
           >
             <b className="text-[13px] font-extrabold">{title}</b>
             {!open && (
@@ -2374,14 +2478,15 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             </span>
           </button>
         ) : (
-          <b className="text-[13px] font-extrabold text-navy">{title}</b>
+          <b className={cn("text-[13px] font-extrabold text-navy", desk && "xl:hidden")}>{title}</b>
         )}
         {open && children}
         {open && hint && (
-          <p className="text-[12.5px] leading-[17px] text-muted-foreground">
+          <p className={cn("text-[12.5px] leading-[17px] text-muted-foreground", desk && "xl:text-[16px] xl:leading-[25px] xl:text-navy")}>
             {hint}
           </p>
         )}
+        {desk?.always && <div className="hidden xl:block">{desk.always}</div>}
       </div>
     )
   }
@@ -2390,9 +2495,12 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   const filters = (onMap: boolean) => {
     const row = onMap
       ? "flex flex-wrap gap-1 *:px-2.5 *:py-1 *:text-[12px]"
-      : "flex flex-wrap gap-1.5"
+      : "flex flex-wrap gap-1.5 xl:items-center xl:gap-3"
+    // a computer, under the section title: Figma's map filter panel; over the big map they stay small
+    const desk = !onMap
+    const dg = desk ? {} : undefined
     return (
-      <div className={cn("flex flex-col", onMap ? "gap-2.5" : "gap-4")}>
+      <div className={cn("flex flex-col", onMap ? "gap-2.5" : "gap-4 xl:gap-6")}>
         {group(
           `Reports about ${many}`,
           <>
@@ -2401,28 +2509,32 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 set.found,
                 `Found ${many} · taken in`,
                 () => change({ found: !set.found }),
-                "found"
+                "found",
+                desk
               )}
               {toggle(
                 set.spotted,
                 `Spotted ${many} · still out`,
                 () => change({ spotted: !set.spotted }),
-                "spotted"
+                "spotted",
+                desk
               )}
               {/* highlights only: AI matches stay among the found and spotted, marked ✧ */}
               {toggle(
                 aiOn,
                 "✧ Highlight AI matches",
                 () => change({ ai: !aiOn }),
-                "ai"
+                "ai",
+                desk
               )}
               <button
                 type="button"
                 aria-expanded={more}
                 onClick={() => setMore(!more)}
-                className={cn(textBtn, "px-1 text-[12.5px]")}
+                className={cn(textBtn, "px-1 text-[12.5px]", desk && cn(DESK_LINK_XL, "xl:px-0"))}
               >
-                {more ? "Fewer filters ▴" : "More filters ▾"}
+                <span className={cn(desk && "xl:hidden")}>{more ? "Fewer filters ▴" : "More filters ▾"}</span>
+                {desk && <span className="hidden xl:inline">{more ? "Fewer filters" : "More filters"}</span>}
               </button>
             </div>
             {more && (
@@ -2433,13 +2545,15 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                       !!set.otherSpecies,
                       "Other animals",
                       () => change({ otherSpecies: !set.otherSpecies }),
-                      "plain"
+                      "plain",
+                      desk
                     )}
                   {toggle(
                     !!set.unknownSpecies,
                     "Animal not known",
                     () => change({ unknownSpecies: !set.unknownSpecies }),
-                    "plain"
+                    "plain",
+                    desk
                   )}
                 </div>
               </>
@@ -2450,7 +2564,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             animal in: contact them.{" "}
             <b className="font-bold text-navy">Spotted</b> — only seen there,
             nobody took it: go to the spot and look around.
-          </>
+          </>,
+          undefined,
+          dg
         )}
         {/* its own folded group: when the animal was found or seen — not mixed with which animals */}
         {group(
@@ -2466,7 +2582,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 type="button"
                 role="radio"
                 aria-checked={(set.since ?? "any") === k}
-                className={chip((set.since ?? "any") === k)}
+                className={chip((set.since ?? "any") === k, desk)}
                 onClick={() => change({ since: k })}
               >
                 {label}
@@ -2477,7 +2593,8 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
           {
             key: "when",
             summary: DATES.find(([k]) => k === (set.since ?? "any"))![1],
-          }
+          },
+          dg
         )}
         {group(
           "Places to ask",
@@ -2495,7 +2612,8 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                       : [...new Set([...kinds, k])],
                   })
                 },
-                k
+                k,
+                desk
               )
             })}
           </div>,
@@ -2510,7 +2628,17 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 : HELP_KINDS.filter(([k]) => kinds.includes(k))
                     .map(([, l]) => (l === "Veterinary clinics" ? "Vets" : l))
                     .join(", "),
-          }
+            // a computer, folded: "Veterinary clinics, shelters and pet shops"
+            desk:
+              set.help === false || !kinds.length
+                ? "None shown on the map"
+                : listAnd(
+                    HELP_KINDS.filter(([k]) => kinds.includes(k)).map(
+                      ([, l], i) => (i ? l.toLowerCase() : l)
+                    )
+                  ),
+          },
+          dg
         )}
         {group(
           "Search",
@@ -2528,14 +2656,14 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                   type="button"
                   role="radio"
                   aria-checked={centre === k}
-                  className={chip(centre === k)}
+                  className={chip(centre === k, desk)}
                   onClick={() => chooseCentre(k)}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            {radius}
+            <div className={cn(desk && "xl:hidden")}>{radius}</div>
           </>,
           centre === "home"
             ? "Home stays private: it’s never shown on your report."
@@ -2550,7 +2678,16 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                   : "around a point on the map",
               set.everywhere ? "everywhere" : fmtKm(set.radiusKm),
             ].join(" · "),
-          }
+            desk: `Search from: ${
+              centre === "last"
+                ? `Where ${n} went missing`
+                : centre === "home"
+                  ? "Home"
+                  : "A point on the map"
+            }`,
+          },
+          // a computer: the search area and its action stay in view, folded or not, side by side
+          desk ? { always: deskRadius } : undefined
         )}
         {note && (
           <span className="text-xs font-semibold text-magenta">{note}</span>
@@ -2592,6 +2729,39 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       >
         <span aria-hidden>× </span>Search everywhere
       </button>
+    </div>
+  )
+  // a computer (Figma 1653:552): "Search area: Everywhere" with "Set search area" right beside it, never at the far edge
+  const deskRadius = (
+    <div className="flex items-center gap-5">
+      <span className="text-[17px] leading-[26px] font-bold text-navy">
+        Search area: {set.everywhere ? "Everywhere" : `within ${fmtKm(set.radiusKm)}`}
+      </span>
+      {set.everywhere ? (
+        <button
+          type="button"
+          onClick={() => change({ everywhere: false })}
+          className="flex h-11 w-[190px] cursor-pointer items-center justify-center rounded-[12px] bg-navy px-4 text-[16px] font-bold text-white hover:bg-[#0d2275]"
+        >
+          Set search area
+        </button>
+      ) : (
+        <>
+          <input
+            type="range"
+            min={0.5}
+            max={10}
+            step={0.5}
+            value={set.radiusKm}
+            onChange={(e) => change({ radiusKm: +e.target.value })}
+            className="w-[240px] accent-navy"
+            aria-label="How far around"
+          />
+          <button type="button" onClick={() => change({ everywhere: true })} className={DESK_LINK}>
+            Search everywhere
+          </button>
+        </>
+      )}
     </div>
   )
   // a computer: the places beside the map, one kind at a time — only the kinds switched on in "Places to ask" above,
