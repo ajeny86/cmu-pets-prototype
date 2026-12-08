@@ -60,7 +60,8 @@ import { Clue } from "@/components/buddy/clue"
 import { MicButton, PetPhoto, speciesEmoji } from "@/components/buddy/kit"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import { drawMissingPost, postCard, type PostFormat } from "@/lib/social-image"
-import { centerFor, ReportFields } from "@/components/buddy/lost-report"
+import { addLostPhoto, centerFor, ReportFields } from "@/components/buddy/lost-report"
+import { usePhotoBusy } from "@/lib/photo-busy"
 import {
   CompleteDialog,
   EMAIL,
@@ -83,7 +84,7 @@ import { TRAVEL_MODES, type TravelMode } from "@/lib/routing"
 import { readAsk, type Lookalike, type WsAsk } from "@/lib/workspace-ask"
 import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { BackLink } from "@/components/buddy/page-title"
-import { ClueGlass, DeskChatHead, deskChat, deskDialog } from "@/components/buddy/desktop"
+import { ClueGlass, DeskChatHead, deskChat, deskDialog, SectionStatus } from "@/components/buddy/desktop"
 import {
   PhotoRow,
   ReadButton,
@@ -268,7 +269,7 @@ export function SearchWorkspace() {
         )}
       </div>
 
-      {/* one page, in the order to work through it; Clue at the bottom for questions.
+      {/* one page, in the order to work through it; Clue in the bottom right corner for questions.
           On a computer a thin line parts the steps from what's nearby. */}
       <div className="flex flex-col gap-10 lg:gap-8">
         <div className="flex flex-col gap-10 lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:mt-4 xl:gap-10 xl:border-t-0 xl:pt-0">
@@ -886,6 +887,10 @@ function MatchesSection({ d, groups }: ToolProps) {
 }
 
 /** Potential matches once the owner has the workspace: New · Not reviewed yet · Saved. */
+/** The way back from the matches page: a real button, at the top and again under the list. */
+const BACK_BTN =
+  "flex h-11 items-center gap-2 self-start rounded-full border border-line bg-white px-5 text-[15px] font-bold text-navy hover:bg-tint xl:h-12 xl:rounded-[12px] xl:border-[#c7cad5] xl:px-6 xl:text-[16px] xl:hover:bg-[#f6f3fc]"
+
 export function WorkspaceMatches() {
   const { s, d, ready } = useOpenSearch()
   if (!ready) return null
@@ -895,13 +900,12 @@ export function WorkspaceMatches() {
   const back = `Search for ${nameOrKind(d)}`
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href={SEARCH.workspace}>{back}</BackLink>
+      <Link href={SEARCH.workspace} className={BACK_BTN}>
+        ‹ Back to {back}
+      </Link>
       <MatchesSection {...p} />
       <SavedSection {...p} />
-      <Link
-        href={SEARCH.workspace}
-        className="flex h-11 items-center gap-2 self-start rounded-full border border-line bg-white px-5 text-[15px] font-bold text-navy hover:bg-tint xl:h-12 xl:rounded-[12px] xl:border-[#c7cad5] xl:px-6 xl:text-[16px] xl:hover:bg-[#f6f3fc]"
-      >
+      <Link href={SEARCH.workspace} className={BACK_BTN}>
         ‹ Back to {back}
       </Link>
     </div>
@@ -927,16 +931,17 @@ function SavedSection({ groups }: ToolProps) {
 const MAKE_EVENT = "buddy:make"
 
 function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
-  // a computer: the post and the poster are two buttons; the one chosen opens right here, under the row
+  // a tablet: the one chosen opens right here, under its row; a computer has its own block (DeskSharing)
   const [making, setMaking] = useState<PostFormat | null>(null)
+  const desk = useDesk()
   useEffect(() => {
     const open = (e: Event) => setMaking((e as CustomEvent<PostFormat>).detail)
     window.addEventListener(MAKE_EVENT, open)
     return () => window.removeEventListener(MAKE_EVENT, open)
   }, [])
+  if (desk) return <DeskSharing />
   return (
-    // computer: Desktop / Sharing — one lilac glass panel, the post and the poster as two buttons; the one chosen opens under them
-    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:mt-0 xl:rounded-[20px] xl:border xl:border-[#e1d5ee] xl:bg-linear-to-r xl:from-[#fcf9ff] xl:via-[rgb(242_234_251/0.8)] xl:to-[#faf6fe] xl:p-6">
+    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8">
       <SectionHead
         id="ws-share"
         title="Help more people find your pet"
@@ -955,19 +960,11 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
         Make a post or poster
       </Button>
 
-      {/* a computer: one row each — picture, what it is, its button; the one chosen opens under its row */}
-      <ul className="mt-2 hidden flex-col lg:flex xl:mt-6 xl:grid xl:grid-cols-[364px_364px_minmax(0,1fr)] xl:gap-x-6 xl:gap-y-6">
+      {/* a tablet: one row each — picture, what it is, its button; the one chosen opens under its row */}
+      <ul className="mt-2 hidden flex-col lg:flex">
         {SHARE_ROWS.map((r) => (
-          <li key={r.format} className="xl:contents">
-            <button
-              type="button"
-              aria-expanded={making === r.format}
-              onClick={() => setMaking(making === r.format ? null : r.format)}
-              className="hidden h-12 cursor-pointer items-center rounded-[12px] border border-[#cfc1e1] bg-white px-[19px] text-left text-[17px] font-bold text-navy transition-colors hover:border-[#9162ce] hover:bg-[#f3edfc] aria-expanded:border-navy aria-expanded:bg-[#e5daf8] xl:row-start-1 xl:flex"
-            >
-              {r.title}
-            </button>
-            <div className="flex items-center gap-8 py-6 xl:hidden">
+          <li key={r.format}>
+            <div className="flex items-center gap-8 py-6">
               {/* eslint-disable-next-line @next/next/no-img-element -- small static picture */}
               <img
                 src={r.pic}
@@ -996,7 +993,7 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
               </Button>
             </div>
             {making === r.format && (
-              <div className="xl:col-span-3 xl:row-start-2">
+              <div>
                 <Maker
                   key={making}
                   format={making}
@@ -1007,10 +1004,150 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 hidden text-[15px] leading-[21px] text-sub lg:block xl:mt-5 xl:text-[#77738d]">
+      <p className="mt-2 hidden text-[15px] leading-[21px] text-sub lg:block">
         Both use your report details. Check your contact information before
         sharing.
       </p>
+    </section>
+  )
+}
+
+/** A computer (Figma 1630:552 "One form, two formats"): one form for both — the contact and the photo — then the two
+    formats; each opens its full-size picture (1469:552 / 1469:585) with what to do with it. The form folds away
+    ("Collapse section"), leaving the two format buttons. */
+function DeskSharing() {
+  const d = useBuddy().draft
+  const k = usePost()
+  const busy = usePhotoBusy()
+  const photo = !!d.lostPhoto
+  const ready = k.valid && photo
+  const [open, setOpen] = useState(() => !ready)
+  const [shown, setShown] = useState<PostFormat | null>(null)
+  const box = useRef<HTMLElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  // a format chosen before the form is done: the form opens, its marks show what's missing
+  const choose = (f: PostFormat) => {
+    if (k.check() && photo) return setShown(f)
+    setOpen(true)
+    toast(photo ? "Add your name and a phone number or an email" : "Add a photo of your pet")
+  }
+  const chooseRef = useRef(choose)
+  useEffect(() => {
+    chooseRef.current = choose
+  })
+  // "Make a post" / "Make a poster" elsewhere on the page (a step, Clue) comes here
+  useEffect(() => {
+    const make = (e: Event) => {
+      box.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+      chooseRef.current((e as CustomEvent<PostFormat>).detail)
+    }
+    window.addEventListener(MAKE_EVENT, make)
+    return () => window.removeEventListener(MAKE_EVENT, make)
+  }, [])
+  const outline =
+    "flex h-11 cursor-pointer items-center justify-center rounded-[12px] border border-[#c7cad5] bg-white px-4 text-[16px] font-bold text-navy hover:bg-[#f6f3fc] disabled:cursor-wait disabled:opacity-60"
+  const sub = "text-[19px] leading-7 font-bold text-navy"
+  const pic = shown && k.pics[shown]
+  return (
+    <section
+      ref={box}
+      className="flex scroll-mt-6 flex-col gap-5 rounded-[20px] border border-[#e1d5ee] bg-linear-to-r from-[#fcf9ff] via-[rgb(242_234_251/0.8)] to-[#faf6fe] p-6"
+    >
+      <div className="flex items-center justify-between gap-6">
+        <h2 id="ws-share" className="scroll-mt-24 text-[25px] leading-[34px] font-bold text-d-title">
+          Create a post or printable poster
+        </h2>
+        {/* a link, not a button: it only folds the form away or opens it */}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="shrink-0 cursor-pointer text-[16px] leading-6 font-bold text-navy underline decoration-1 underline-offset-4 hover:text-[#8052c1]"
+        >
+          {open ? "Collapse section" : "Expand section"}
+        </button>
+      </div>
+      <p className="text-[17px] leading-[26px] text-d-secondary">
+        {open
+          ? "Use the same contact details and photo for both formats."
+          : "Create a ready-to-share post or a printable poster from your report."}
+      </p>
+
+      {open && (
+        <div className="flex flex-col gap-6">
+          <h3 className={cn(sub, "flex items-center gap-2")}>
+            <SectionStatus done={k.valid} />
+            Contact details
+          </h3>
+          <ContactFields k={k} what="post or poster" row />
+          <div className="flex flex-col gap-4">
+            <b className="flex items-center gap-2 text-[16px] font-bold text-d-title">
+              <SectionStatus done={photo} size={20} />
+              Photo · required
+            </b>
+            <div className="flex items-center gap-6">
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL)
+                <img src={d.lostPhoto!} alt="" className="size-36 shrink-0 rounded-[14px] object-cover" />
+              ) : (
+                <span className="grid size-36 shrink-0 place-items-center rounded-[14px] bg-[#f3eefc]">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+                  <img src="/assets/desktop/report-document.svg" alt="" width={48} height={48} />
+                </span>
+              )}
+              <div className="flex flex-col items-start gap-[18px]">
+                <button type="button" disabled={busy} onClick={() => file.current?.click()} className={cn(outline, "h-12 w-[190px]")}>
+                  {busy ? "Reading the photo…" : photo ? "Replace photo" : "Add a photo"}
+                </button>
+                <p className={cn("text-[16px] leading-6", photo ? "text-[#246746]" : "text-[#8052c1]")}>
+                  {photo
+                    ? "Photo ready for your social post and printable poster."
+                    : "Add a photo — people recognise a pet by its photo."}
+                </p>
+              </div>
+              <input
+                ref={file}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ""
+                  if (f) addLostPhoto(f)
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {open && <h3 className={sub}>Choose a format</h3>}
+      <div className="grid grid-cols-2 gap-6">
+        {SHARE_ROWS.map((r) => (
+          <button
+            key={r.format}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => choose(r.format)}
+            className={cn(
+              "flex h-12 cursor-pointer items-center justify-center bg-white px-4 text-[16px] font-bold text-navy transition-colors hover:bg-[#f3edfc]",
+              open ? "rounded-[24px]" : "rounded-[12px] border border-[#c7cad5]"
+            )}
+          >
+            {r.title}
+          </button>
+        ))}
+      </div>
+
+      {shown && pic && (
+        <BigPicture
+          url={pic.url}
+          alt={shown === "post" ? "Social media post" : "A4 print poster"}
+          poster={shown === "poster"}
+          onClose={() => setShown(null)}
+          actions={<BigActions k={k} format={shown} />}
+        />
+      )}
     </section>
   )
 }
@@ -1054,6 +1191,19 @@ function Maker({
   onClose: () => void
 }) {
   const k = usePost(format)
+  return <MakerView k={k} format={format} onClose={onClose} />
+}
+
+/** A tablet: the contact, the picture and what to do with it, under the chosen row. */
+function MakerView({
+  k,
+  format,
+  onClose,
+}: {
+  k: Post
+  format: PostFormat
+  onClose: () => void
+}) {
   const [big, setBig] = useState(false)
   const isPost = format === "post"
   const pic = k.pics[format]
@@ -1061,16 +1211,6 @@ function Maker({
   useEffect(() => {
     box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
   }, [])
-  const label =
-    "flex flex-col gap-1 text-[13.5px] font-bold text-navy xl:gap-2 xl:text-[16px] xl:text-d-title"
-  // computer: the design system's form field (48 high, 14 px corners, a lilac rim)
-  const field = cn(
-    inputCls,
-    "xl:h-12 xl:rounded-[14px] xl:border xl:border-[#d9cfea] xl:px-4 xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:hover:border-[#ad8bd7] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.14)]"
-  )
-  const opt = (
-    <span className="font-normal text-muted-foreground">(optional)</span>
-  )
   return (
     <div
       ref={box}
@@ -1079,7 +1219,7 @@ function Maker({
     >
       <div className="flex flex-col gap-4 xl:max-w-[752px] xl:gap-5">
         <div className="flex items-start justify-between gap-4">
-          <p className="text-[15px] leading-[21px] text-sub xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">
+          <p className="text-[15px] leading-[21px] text-sub">
             Add the contact to show on the {isPost ? "post" : "poster"}.
           </p>
           <button
@@ -1091,57 +1231,7 @@ function Maker({
             ×
           </button>
         </div>
-        <label className={label}>
-          Contact name
-          <input
-            value={k.name}
-            onChange={(e) => k.setName(e.target.value)}
-            placeholder="First name is enough"
-            autoComplete="given-name"
-            className={field}
-            aria-invalid={k.tried && !k.name.trim()}
-          />
-        </label>
-        <div className="grid grid-cols-2 gap-3 xl:gap-5">
-          <label className={label}>
-            <span>Phone number {opt}</span>
-            <input
-              type="tel"
-              value={k.phone}
-              onChange={(e) => k.setPhone(e.target.value)}
-              placeholder="+351 900 000 000"
-              autoComplete="tel"
-              className={field}
-              aria-invalid={(k.tried && !k.ph && !k.em) || !k.phoneOk}
-            />
-            {!k.phoneOk && (
-              <span className="text-xs font-semibold text-magenta">
-                This doesn’t look like a phone number.
-              </span>
-            )}
-          </label>
-          <label className={label}>
-            <span>Email {opt}</span>
-            <input
-              type="email"
-              value={k.email}
-              onChange={(e) => k.setEmail(e.target.value)}
-              placeholder="you@example.com"
-              autoComplete="email"
-              className={field}
-              aria-invalid={(k.tried && !k.ph && !k.em) || !k.emailOk}
-            />
-            {!k.emailOk && (
-              <span className="text-xs font-semibold text-magenta">
-                This doesn’t look like an email.
-              </span>
-            )}
-          </label>
-        </div>
-        <p className="text-[13px] font-semibold text-magenta xl:text-[15px] xl:leading-[23px] xl:font-normal xl:text-[#77738d]">
-          A phone number, an email or both. Everyone who sees the{" "}
-          {isPost ? "post" : "poster"} will see this contact.
-        </p>
+        <ContactFields k={k} what={isPost ? "post" : "poster"} />
         <div className="flex flex-wrap items-center gap-2.5">
           {isPost ? (
             <>
@@ -1222,50 +1312,158 @@ function Maker({
         <BigPicture
           url={pic.url}
           alt={isPost ? "Social media post" : "A4 print poster"}
+          poster={!isPost}
           onClose={() => setBig(false)}
-          actions={
-            isPost ? (
-              <>
-                <button type="button" onClick={k.share} className={BIG_ACT}>
-                  <ShareIcon />
-                  Share
-                </button>
-                <button type="button" onClick={() => k.save("post")} className={BIG_ACT}>
-                  <SaveIcon />
-                  Save
-                </button>
-              </>
-            ) : (
-              <>
-                <button type="button" onClick={k.print} className={BIG_ACT}>
-                  <PrintIcon />
-                  Print
-                </button>
-                <button type="button" onClick={() => k.save("poster")} className={BIG_ACT}>
-                  <SaveIcon />
-                  Save A4
-                </button>
-              </>
-            )
-          }
+          actions={<BigActions k={k} format={format} />}
         />
       )}
     </div>
   )
 }
 
-/** Share / Save under the big picture on a computer: navy words with their icon. */
-const BIG_ACT = "flex cursor-pointer items-center gap-2 text-[15px] font-bold text-navy hover:text-[#8052c1]"
+type Post = ReturnType<typeof usePost>
+
+/** The contact that goes on the post and the poster: a name, then a phone, an email or both. */
+function ContactFields({ k, what, row }: { k: Post; what: string; row?: boolean }) {
+  const label =
+    "flex flex-col gap-1 text-[13.5px] font-bold text-navy xl:gap-2 xl:text-[15px] xl:leading-[23px] xl:text-d-title"
+  // computer: the design system's form field (48 high, 14 px corners, a lilac rim)
+  const field = cn(
+    inputCls,
+    "xl:h-12 xl:rounded-[14px] xl:border xl:border-[#d9cfea] xl:bg-white xl:px-4 xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:placeholder:text-[#81799b] xl:not-placeholder-shown:bg-[#faf8fe] xl:hover:border-[#ad8bd7] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.14)]"
+  )
+  // a tablet says "(optional)"; a computer marks each one: the name is needed, and a phone or an email (one is enough)
+  const opt = (
+    <span className="font-normal text-muted-foreground xl:hidden">(optional)</span>
+  )
+  const named = !!k.name.trim()
+  const reach = (!!k.ph && k.phoneOk) || (!!k.em && k.emailOk)
+  // ✓ on a phone or an email that's there and looks right; ! on a wrong one, and on both while neither is there
+  const markFor = (v: string, ok: boolean) =>
+    v ? ok : reach ? null : false
+  const mark = (done: boolean | null) =>
+    done === null ? null : (
+      <SectionStatus done={done} size={20} className="hidden xl:block" />
+    )
+  const head = "flex items-center gap-2"
+  return (
+    <>
+      {/* a computer: the name, the phone and the email in one row */}
+      <div className={row ? "grid grid-cols-[340fr_388fr_400fr] gap-x-8" : "contents"}>
+      <label className={label}>
+        <span className={head}>
+          {mark(named)}
+          Contact name
+        </span>
+        <input
+          value={k.name}
+          onChange={(e) => k.setName(e.target.value)}
+          placeholder="First name is enough"
+          autoComplete="given-name"
+          className={field}
+          aria-invalid={k.tried && !k.name.trim()}
+        />
+      </label>
+      <div className={row ? "contents" : "grid grid-cols-2 gap-3 xl:gap-5"}>
+        <label className={label}>
+          <span className={head}>
+            {mark(markFor(k.ph, k.phoneOk))}
+            <span>Phone number {opt}</span>
+          </span>
+          <input
+            type="tel"
+            value={k.phone}
+            onChange={(e) => k.setPhone(e.target.value)}
+            placeholder="+351 900 000 000"
+            autoComplete="tel"
+            className={field}
+            aria-invalid={(k.tried && !k.ph && !k.em) || !k.phoneOk}
+          />
+          {!k.phoneOk && (
+            <span className="text-xs font-semibold text-magenta">
+              This doesn’t look like a phone number.
+            </span>
+          )}
+        </label>
+        <label className={label}>
+          <span className={head}>
+            {mark(markFor(k.em, k.emailOk))}
+            <span>Email {opt}</span>
+          </span>
+          <input
+            type="email"
+            value={k.email}
+            onChange={(e) => k.setEmail(e.target.value)}
+            placeholder="you@example.com"
+            autoComplete="email"
+            className={field}
+            aria-invalid={(k.tried && !k.ph && !k.em) || !k.emailOk}
+          />
+          {!k.emailOk && (
+            <span className="text-xs font-semibold text-magenta">
+              This doesn’t look like an email.
+            </span>
+          )}
+        </label>
+      </div>
+      </div>
+      <p className="text-[13px] font-semibold text-magenta xl:text-[15px] xl:leading-[23px] xl:font-normal xl:text-[#77738d]">
+        <span className="xl:hidden">
+          A phone number, an email or both. Everyone who sees the {what} will
+          see this contact.
+        </span>
+        <span className="hidden xl:inline">
+          Add a phone number, an email, or both. Everyone who sees your post or
+          poster will see these contact details.
+        </span>
+      </p>
+    </>
+  )
+}
+
+/** Under the big picture: Share · Save for the post, Print · Save A4 for the poster. */
+function BigActions({ k, format }: { k: Post; format: PostFormat }) {
+  return format === "post" ? (
+    <>
+      <button type="button" onClick={k.share} className={BIG_ACT}>
+        <ShareIcon />
+        Share
+      </button>
+      <button type="button" onClick={() => k.save("post")} className={BIG_ACT}>
+        <SaveIcon />
+        Save
+      </button>
+    </>
+  ) : (
+    <>
+      <button type="button" onClick={k.print} className={BIG_ACT}>
+        <PrintIcon />
+        Print
+      </button>
+      <button type="button" onClick={() => k.save("poster")} className={BIG_ACT}>
+        <SaveIcon />
+        Save A4
+      </button>
+    </>
+  )
+}
+
+/** Share / Save under the big picture on a computer (Figma "Compact result actions"): navy words with a 24 px icon. */
+const BIG_ACT =
+  "flex h-11 cursor-pointer items-center gap-2 rounded-[10px] px-3 text-[15px] font-bold text-navy hover:bg-[#f1ebfb] [&_svg]:size-6"
 
 /** The post or the poster big, over the page; a click anywhere, × or Esc closes it. */
 function BigPicture({
   url,
   alt,
+  poster,
   onClose,
   actions,
 }: {
   url: string
   alt: string
+  /** the A4 poster: a thin grey edge, square corners; the post: a lilac edge, round corners */
+  poster?: boolean
   onClose: () => void
   /** computer: what to do with it, under the picture (Share · Save, Print · Save A4) */
   actions?: React.ReactNode
@@ -1276,28 +1474,28 @@ function BigPicture({
     return () => window.removeEventListener("keydown", esc)
   }, [onClose])
   return (
-    // computer (D · L13b / L13c): a white card over a lilac veil — the title and ×, the picture with a thin lilac
-    // edge, and what to do with it underneath; a click outside still closes it
+    // computer (Figma 1469:552 post · 1469:585 poster): a white card over a lilac veil — the title and ×, the picture
+    // 600 px tall, and what to do with it centred underneath; a click outside still closes it
     <div
       role="dialog"
       aria-modal="true"
       aria-label={alt}
       onClick={onClose}
-      className="fixed inset-0 z-[950] grid cursor-zoom-out place-items-center bg-navy/55 p-8 xl:cursor-default xl:bg-[rgb(77_92_170/0.4)]"
+      className="fixed inset-0 z-[950] grid cursor-zoom-out place-items-center bg-navy/55 p-8 xl:cursor-default xl:bg-[rgb(77_92_170/0.4)] xl:p-6"
     >
       <div
         onClick={(e) => {
           if (window.matchMedia("(min-width: 1280px)").matches) e.stopPropagation()
         }}
-        className="contents xl:flex xl:w-[470px] xl:flex-col xl:items-center xl:gap-6 xl:rounded-[24px] xl:bg-white xl:px-7 xl:pt-6 xl:pb-7 xl:shadow-[0_24px_60px_rgb(40_40_120/0.22)]"
+        className="contents xl:flex xl:w-[678px] xl:flex-col xl:items-center xl:rounded-[24px] xl:border xl:border-[#dcd0ee] xl:bg-white xl:px-[38px] xl:pt-[19px] xl:pb-9 xl:shadow-[0_8px_36px_rgb(52_34_76/0.15)]"
       >
         <div className="hidden w-full items-center justify-between xl:flex">
-          <b className="text-[20px] leading-7 font-bold text-[#101036]">{alt}</b>
+          <b className="pt-1 text-[24px] leading-8 font-bold text-[#101036]">{alt}</b>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="grid size-8 cursor-pointer place-items-center rounded-[10px] text-[26px] leading-none text-[#69649a] hover:bg-[#f1ebfb]"
+            className="-mr-2 grid size-10 cursor-pointer place-items-center rounded-[10px] text-[28px] leading-none text-[#69649a] hover:bg-[#f1ebfb]"
           >
             ×
           </button>
@@ -1306,9 +1504,14 @@ function BigPicture({
         <img
           src={url}
           alt={alt}
-          className="max-h-[calc(100svh-64px)] max-w-full rounded-[16px] shadow-[0_24px_60px_rgb(16_40_139/0.35)] xl:max-h-[min(420px,calc(100svh-240px))] xl:max-w-[416px] xl:rounded-[18px] xl:border xl:border-[#d8c8ee] xl:shadow-none"
+          className={cn(
+            "max-h-[calc(100svh-64px)] max-w-full rounded-[16px] shadow-[0_24px_60px_rgb(16_40_139/0.35)] xl:mt-5 xl:max-h-[min(600px,calc(100svh-230px))] xl:max-w-[600px] xl:border-[1.5px] xl:shadow-none",
+            poster
+              ? "xl:rounded-none xl:border-[#d1d1d8]"
+              : "xl:rounded-[27px] xl:border-[#dcd0ee]"
+          )}
         />
-        {actions && <div className="hidden items-center gap-8 xl:flex">{actions}</div>}
+        {actions && <div className="mt-10 hidden items-center justify-center gap-3 xl:flex">{actions}</div>}
       </div>
       <button
         type="button"
@@ -3523,17 +3726,10 @@ function AskClue(p: ToolProps) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask Clue a question"
-        className="group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] xl:static xl:z-auto xl:mt-4 xl:items-center xl:gap-6 xl:self-end"
+        className="group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] xl:right-8 xl:bottom-6 xl:gap-1"
       >
-        {/* computer (Figma Desktop / Clue / Ask me invitation): at the foot of the page, a lavender glass bubble and the big Clue */}
-        <span className="relative hidden h-[108px] w-[396px] flex-col justify-center gap-2 pr-10 pl-6 text-left xl:flex">
-          {/* eslint-disable-next-line @next/next/no-img-element -- the bubble's shape */}
-          <img src="/assets/desktop/ask-bubble.svg" alt="" aria-hidden width={396} height={108} className="absolute inset-0 size-full" />
-          <b className="relative text-[22px] leading-[28px] font-bold text-[#8052c1]">Have a question?</b>
-          <span className="relative text-[19px] leading-[28px] text-[#76519e] underline group-hover:text-[#5e3a8c]">Click me — I’m here to help.</span>
-        </span>
-        <Image src="/assets/desktop/clue-ask.png" alt="" width={220} height={220} className="pointer-events-none hidden size-[220px] transition-transform select-none group-hover:-translate-y-1 xl:block" />
-        <span className="speech-right mb-9 xl:hidden rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
+        {/* always in the bottom right corner, small, over the page: a click opens the chat (on a computer too) */}
+        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px] xl:mb-[70px] xl:border xl:border-[#dcd0f0] xl:px-5 xl:py-3 xl:text-[16px] xl:text-[#8052c1] xl:shadow-[0_8px_16px_rgb(69_48_97/0.14)] xl:group-hover:bg-[#f3eefc]">
           {/* tap on a phone or tablet, click on a computer */}
           <span className="lg:hidden">Questions? Tap me</span>
           <span className="hidden lg:inline">Questions? Click me</span>
@@ -3550,6 +3746,7 @@ function AskClue(p: ToolProps) {
           alt=""
           className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block xl:hidden"
         />
+        <Image src="/assets/desktop/clue-ask.png" alt="" width={120} height={120} className="pointer-events-none hidden size-[120px] transition-transform select-none group-hover:-translate-y-1 xl:block" />
       </button>
     )
 
@@ -4044,6 +4241,10 @@ function usePost(only?: PostFormat) {
       else sx.steps = { ...sx.steps, share: true }
       if (ph) Object.assign(field(st.draft, "contact"), { v: ph, s: "ok" })
     })
+  const check = () => {
+    setTried(true)
+    return valid
+  }
   const ok = (f: PostFormat) => {
     setTried(true)
     if (!valid) toast("Add your name and a phone number or an email")
@@ -4098,6 +4299,7 @@ function usePost(only?: PostFormat) {
     ph,
     em,
     tried,
+    check,
     phoneOk,
     emailOk,
     valid,

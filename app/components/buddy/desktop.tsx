@@ -403,20 +403,18 @@ export function DeskChatHead({ link }: { link?: { href: string; label: string } 
   )
 }
 
-/* ---------- section status (Desktop / Status / Section completion, Figma 1588:6275) ----------
-   Before a section's heading, 8–10 px from it: a lilac ! in a circle — something still needs filling in; a green
-   check in a circle — it's all done. 32 px beside headings, 24 px in compact rows. */
-export function SectionStatus({ done, size = 32, className }: { done: boolean; size?: 24 | 32; className?: string }) {
+/* ---------- section status (Desktop / Status / Section completion, Figma 1588:6275 · 1588:6277) ----------
+   Next to a section's heading: a muted lilac ! — details are missing; a muted green check — the section is complete.
+   Just the sign: fine 1.7 px rounded strokes, no circle, background or shadow. 24 px by default, 20 px in compact rows. */
+export function SectionStatus({ done, size = 24, className }: { done: boolean; size?: 20 | 24; className?: string }) {
   return done ? (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-label="Done" role="img" className={cn("shrink-0", className)}>
-      <circle cx="16" cy="16" r="12.3" fill="none" stroke="#188166" strokeWidth="2.4" />
-      <path d="M10.4 16L14.2 19.8L21.6 12.2" fill="none" stroke="#188166" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-label="Done" role="img" className={cn("shrink-0", className)}>
+      <path d="M5.5 12.2L9.8 16.5L18.6 7.6" fill="none" stroke="#2E8A6D" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ) : (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-label="Needs filling in" role="img" className={cn("shrink-0", className)}>
-      <circle cx="16" cy="16" r="12.33" fill="none" stroke="#a32cf0" strokeWidth="2.4" />
-      <path d="M16 9.07V16.67" stroke="#a32cf0" strokeWidth="2.93" strokeLinecap="round" />
-      <circle cx="16" cy="22.53" r="1.8" fill="#a32cf0" />
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-label="Needs filling in" role="img" className={cn("shrink-0", className)}>
+      <path d="M12 5.7V14" stroke="#8A6AB0" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="12" cy="18.1" r="1.1" fill="#8A6AB0" />
     </svg>
   )
 }

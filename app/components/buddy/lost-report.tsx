@@ -144,7 +144,7 @@ function Status({ f, d }: { f: Field; d: LostDraft }) {
   const mark = (done: boolean, title: string, small: React.ReactNode) => (
     <span title={title}>
       <span className="xl:hidden">{small}</span>
-      <SectionStatus done={done} size={24} className="hidden xl:block" />
+      <SectionStatus done={done} size={20} className="hidden xl:block" />
     </span>
   )
   if (f.k === "species" && f.v.trim() && !isAnimal(f.v))
@@ -164,7 +164,7 @@ function Row({ f, d, children }: { f: Field; d: LostDraft; children: React.React
         {isReq(d, f.k) && <i className="text-magenta not-italic">*</i>}
       </span>
       <div className="flex min-w-0 flex-col gap-1.5 xl:gap-[7px]">{children}</div>
-      <span className="pt-2.5 xl:pt-3 xl:pl-3">
+      <span className="pt-2.5 xl:pt-[14px] xl:pl-3">
         <Status f={f} d={d} />
       </span>
     </div>
