@@ -2,7 +2,7 @@
    breeds ("poodle"), or "mixed". No language model: the same answer on this computer, on Vercel and in tests.
    Used by Clue's report conversation, the rule-based fallback, the manual form, the photo readers and the chat. */
 
-import { BREEDS, CROSS_WORDS, GROUPS, MIXED_WORDS, type Breed, type BreedGroup, type BreedSpecies, type SizeCategory } from "@/lib/breeds/data"
+import { BREEDS, CROSS_WORDS, GROUPS, LOOKALIKES, MIXED_WORDS, VARIETIES, type Breed, type BreedGroup, type BreedSpecies, type SizeCategory } from "@/lib/breeds/data"
 
 export type BreedRead =
   /** One breed. */
@@ -200,6 +200,29 @@ export function adultSize(r: BreedRead | null): { size: SizeCategory | null; why
     return { size: r.size, why: `Typical adult ${r.label.toLowerCase()}s: ${range(kg, "kg")}.` }
   }
   return { size: null, why: "" }
+}
+
+/** The breeds a read could be: one breed, a family's members, the options it couldn't pick between. A cross could
+    be anything, so it has none. */
+function couldBe(r: BreedRead): Breed[] {
+  return r.kind === "breed" ? [r.breed] : r.kind === "group" ? r.members : r.kind === "ambiguous" ? r.options : []
+}
+
+/** Two breed names, as the owner and a finder (or a photo) gave them, for matching:
+    "same" — the same breed (a family it belongs to, or another size of it); "alike" — different breeds that are easily taken for one
+    another (LOOKALIKES); "different" — two dog breeds nobody would mix up (a dachshund and a spitz);
+    null — can't tell: a breed missing or unknown, a cross, a cat, or animals of different kinds. */
+export function compareBreeds(a: string | null | undefined, b: string | null | undefined): "same" | "alike" | "different" | null {
+  const ra = recogniseBreed(a)
+  const rb = recogniseBreed(b)
+  if (!ra || !rb || breedSpecies(ra) !== "dog" || breedSpecies(rb) !== "dog") return null
+  const xs = couldBe(ra)
+  const ys = couldBe(rb)
+  if (!xs.length || !ys.length) return null
+  const together = (lists: string[][]) => xs.some((x) => ys.some((y) => lists.some((l) => l.includes(x.id) && l.includes(y.id))))
+  if (xs.some((x) => ys.includes(x)) || together(VARIETIES)) return "same"
+  const alike = together(LOOKALIKES)
+  return alike ? "alike" : "different"
 }
 
 /** Facts for the language model, so it never contradicts the knowledge base. Empty when no breed is named. */

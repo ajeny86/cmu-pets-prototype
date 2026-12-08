@@ -4,6 +4,7 @@
    colour +2 (look-alike +1) · within 2 km +2 · same size +1 · found within 7 days +1 · after 30 days −2 · match ≥ 5, maybe ≥ 2. */
 
 import { ruleVerdict } from "@/lib/ai/engine"
+import { compareBreeds } from "@/lib/breeds/lookup"
 import { kmBetween } from "@/lib/demo-data"
 import { searchRadius } from "@/lib/search-radius"
 import { AREAS, REPORTS, whereText, type AreaKey, type PetReport, type Size, type Species, type Status } from "@/lib/lost-pets/db"
@@ -199,7 +200,10 @@ export function findMatches(q: LostPetQuery) {
       if (!v.clues.some(([c]) => /colour|from where/i.test(c))) return null
       const reasons = v.clues.map(([c, p]) => `${c} (${p > 0 ? "+" : ""}${p})`)
       if (km != null && km > nearKm) reasons.push(`${km} km from ${AREAS[area!].name}`)
-      if (breedWords.length && r.breed && breedWords.some((w) => r.breed!.toLowerCase().includes(w))) reasons.push(`Breed looks the same: ${r.breed}`)
+      // two dog breeds nobody mixes up (a dachshund and a spitz) can't be the same pet, whatever the points say
+      const kb = compareBreeds(q.breed, r.breed || r.description)
+      if (kb === "different") return null
+      if (r.breed && (kb === "same" || (!kb && breedWords.some((w) => r.breed!.toLowerCase().includes(w))))) reasons.push(`Breed looks the same: ${r.breed}`)
       return { report: r, verdict: v.verdict, score: v.score, reasons, km }
     })
     .filter((m): m is Match => !!m)

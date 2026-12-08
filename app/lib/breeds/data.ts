@@ -133,7 +133,10 @@ export const BREEDS: Breed[] = [
 
   /* ---------- small companions ---------- */
   dog("chihuahua", "Chihuahua", "Small", [1.5, 3], [15, 23], ["chiuaua", "chihuaua", "chiwawa", "чихуахуа"]),
-  dog("pomeranian", "Pomeranian", "Small", [1.5, 3.5], [15, 18], ["pom", "lulu da pomerânia", "lulu da pomerania", "spitz anão", "spitz anao", "померанский шпиц", "шпиц*"]),
+  dog("pomeranian", "Pomeranian", "Small", [1.5, 3.5], [15, 18], ["pom", "lulu da pomerânia", "lulu da pomerania", "spitz anão", "spitz anao", "померанский шпиц"]),
+  dog("german-spitz", "German Spitz", "Small", [5, 11], [23, 38], ["spitz alemão", "spitz alemao", "klein spitz", "kleinspitz", "немецкий шпиц"]),
+  dog("japanese-spitz", "Japanese Spitz", "Small", [5, 10], [30, 38], ["spitz japonês", "spitz japones", "японский шпиц"]),
+  dog("keeshond", "Keeshond", "Medium", [14, 18], [43, 46], ["wolfspitz", "кеесхонд", "вольфшпиц"]),
   dog("maltese", "Maltese", "Small", [2, 4], [20, 25], ["maltês", "bichon maltês", "bichon maltes", "мальтез*", "мальтийская болонка"]),
   dog("shih-tzu", "Shih Tzu", "Small", [4, 7], [20, 28], ["shihtzu", "shitzu", "ши тцу", "ши-тцу"]),
   dog("bichon-frise", "Bichon Frise", "Small", [5, 8], [24, 29], ["bichon", "bichon frisé", "бишон*"]),
@@ -203,7 +206,61 @@ export const GROUPS: BreedGroup[] = [
   { id: "galgo", species: "dog", label: "Galgo", aliases: ["galgo", "galga"], members: ["galgo-espanol", "greyhound"] },
   { id: "shepherd", species: "dog", label: "Shepherd", aliases: ["shepherd", "sheepdog", "pastor", "овчарк*"], members: ["german-shepherd", "belgian-malinois", "australian-shepherd", "portuguese-sheepdog"] },
   { id: "collie", species: "dog", label: "Collie", aliases: ["collie"], members: ["rough-collie", "border-collie"] },
+  // "spitz" / "шпиц" alone means one of the small fluffy ones; the Keeshond (Wolfspitz) is named as such
+  { id: "spitz", species: "dog", label: "Spitz", aliases: ["spitz", "шпиц*"], members: ["pomeranian", "german-spitz", "japanese-spitz"] },
   { id: "terrier", species: "dog", label: "Terrier", aliases: ["terrier", "terriers", "терьер*"], members: ["jack-russell-terrier", "yorkshire-terrier", "west-highland-white-terrier", "staffordshire-bull-terrier", "american-staffordshire-terrier", "airedale-terrier", "fox-terrier", "cairn-terrier", "scottish-terrier", "boston-terrier", "bull-terrier"] },
+]
+
+/** Breeds that people (and photo models) easily take for one another: a coat, a colour and a build alike. For
+    matching, two different breeds from one list may still be the same animal; two breeds that share no list are a
+    clear difference (a dachshund is never a spitz). Dogs only: most cats are of no breed, and their breed is a guess. */
+export const LOOKALIKES: string[][] = [
+  // retrievers and their crosses
+  ["labrador-retriever", "golden-retriever", "labradoodle", "goldendoodle"],
+  ["golden-retriever", "irish-setter", "english-setter"],
+  // curly coats
+  ["toy-poodle", "miniature-poodle", "standard-poodle", "labradoodle", "goldendoodle", "cockapoo", "cavapoo", "portuguese-water-dog", "bichon-frise"],
+  ["portuguese-water-dog", "portuguese-sheepdog", "labradoodle", "goldendoodle"],
+  // shepherds and herders
+  ["german-shepherd", "belgian-malinois", "castro-laboreiro-dog"],
+  ["border-collie", "australian-shepherd", "rough-collie", "shetland-sheepdog"],
+  // spitz types and northern dogs
+  ["pomeranian", "german-spitz", "japanese-spitz", "keeshond", "pomsky", "samoyed", "chow-chow"],
+  ["siberian-husky", "alaskan-malamute", "pomsky", "samoyed"],
+  ["akita", "shiba-inu"],
+  // small long coats
+  ["chihuahua", "pomeranian", "papillon", "german-spitz"],
+  ["maltese", "bichon-frise", "havanese", "shih-tzu", "lhasa-apso", "pekingese", "west-highland-white-terrier", "toy-poodle", "cockapoo", "cavapoo"],
+  // small short coats
+  ["chihuahua", "miniature-pinscher", "italian-greyhound", "portuguese-podengo-small"],
+  ["jack-russell-terrier", "fox-terrier", "beagle", "portuguese-podengo-small"],
+  ["miniature-pinscher", "dobermann", "rottweiler"],
+  // flat faces
+  ["french-bulldog", "boston-terrier", "pug", "english-bulldog"],
+  // bull types and mastiffs
+  ["staffordshire-bull-terrier", "american-staffordshire-terrier", "american-pit-bull-terrier", "boxer", "bull-terrier"],
+  ["english-mastiff", "bullmastiff", "cane-corso", "boxer", "great-dane", "transmontano-mastiff", "rafeiro-do-alentejo"],
+  ["estrela-mountain-dog", "rafeiro-do-alentejo", "transmontano-mastiff", "leonberger", "saint-bernard", "bernese-mountain-dog", "newfoundland"],
+  // sighthounds and podengos
+  ["greyhound", "galgo-espanol", "whippet", "italian-greyhound", "ibizan-hound", "portuguese-podengo-large"],
+  ["portuguese-podengo-large", "ibizan-hound"],
+  // scent hounds and pointers
+  ["beagle", "basset-hound", "bloodhound"],
+  ["pointer", "german-shorthaired-pointer", "portuguese-pointer", "weimaraner", "vizsla", "rhodesian-ridgeback"],
+  // spaniels
+  ["english-cocker-spaniel", "american-cocker-spaniel", "english-springer-spaniel", "cavalier-king-charles-spaniel", "brittany", "cockapoo", "cavapoo"],
+  // wire coats
+  ["miniature-schnauzer", "standard-schnauzer", "giant-schnauzer", "airedale-terrier", "scottish-terrier", "cairn-terrier", "west-highland-white-terrier"],
+  ["pembroke-welsh-corgi", "cardigan-welsh-corgi"],
+]
+
+/** One breed in several sizes: for matching they are the same breed ("Dachshund" and "Miniature Dachshund"). */
+export const VARIETIES: string[][] = [
+  ["standard-dachshund", "miniature-dachshund"],
+  ["toy-poodle", "miniature-poodle", "standard-poodle"],
+  ["miniature-schnauzer", "standard-schnauzer", "giant-schnauzer"],
+  ["portuguese-podengo-small", "portuguese-podengo-medium", "portuguese-podengo-large"],
+  ["english-cocker-spaniel", "american-cocker-spaniel"],
 ]
 
 /** Words that say "no single breed": mixed breed, mongrel, mutt… (English, Portuguese, Russian). */
