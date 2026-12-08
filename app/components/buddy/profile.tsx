@@ -17,6 +17,7 @@ import { getState, update, useBuddy, useHydrated, type BuddyState, type MyPet } 
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { ClueDock } from "@/components/buddy/ai"
+import { ClueCalm, SectionStatus } from "@/components/buddy/desktop"
 import { ArrowRightIcon, PlusIcon, ProfileIcon, SettingsIcon } from "@/components/buddy/icons"
 import { PetForm, ProfileForm } from "@/components/buddy/account"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
@@ -39,30 +40,33 @@ function AccountNav({ s }: { s: BuddyState }) {
   const item = (href: string, on: boolean) =>
     cn(
       "flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-semibold text-navy transition-colors hover:bg-tint md:gap-3 md:px-4 md:py-2.5 md:text-[16px] md:font-bold",
-      on && "bg-navy text-white hover:bg-navy"
+      // computer: text items line up at 52 px, the page you're on is a lilac pill
+      "xl:h-12 xl:rounded-[24px] xl:pl-[52px] xl:hover:bg-[#f1ebfb]",
+      on && "bg-navy text-white hover:bg-navy xl:bg-[#e5daf8] xl:text-navy xl:hover:bg-[#e5daf8]"
     )
   return (
     <nav aria-label="Account" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:sticky md:top-24 md:z-20 md:mx-0 md:self-start md:overflow-visible md:px-0">
       <ul className="flex w-max gap-1.5 *:shrink-0 md:w-auto md:flex-col md:gap-1">
         <li>
           <Link href="/profile" className={item("/profile", path === "/profile")} aria-current={path === "/profile" ? "page" : undefined}>
-            <ProfileIcon size={22} className="hidden md:block" />
+            <ProfileIcon size={22} className="hidden md:block xl:hidden" />
             <span className="md:flex-1">My profile</span>
             <CountBadge n={noteCount(s)} />
           </Link>
         </li>
-        <li className="hidden px-4 pt-5 pb-1 text-[13px] font-bold tracking-wide text-sub uppercase md:block">My pets</li>
+        <li className="hidden px-4 pt-5 pb-1 text-[13px] font-bold tracking-wide text-sub uppercase md:block xl:px-0 xl:pt-3 xl:pb-2 xl:font-normal xl:tracking-normal xl:text-[#69649a]">My pets</li>
         {s.pets.map((p) => {
           const href = `/pets/${p.id}`
           const lost = petStatus(s, p).kind === "lost"
           return (
             <li key={p.id}>
-              <Link href={href} className={item(href, path === href)} aria-current={path === href ? "page" : undefined}>
+              <Link href={href} className={cn(item(href, path === href), "xl:h-14 xl:rounded-[28px] xl:py-0 xl:pr-4 xl:pl-0")} aria-current={path === href ? "page" : undefined}>
                 <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={28} className="rounded-full md:hidden" />
-                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={44} className="hidden rounded-full md:grid" />
-                <span className="flex flex-col leading-tight">
+                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={44} className="hidden rounded-full md:grid xl:hidden" />
+                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={40} className="hidden rounded-full xl:grid" />
+                <span className="flex flex-col leading-tight xl:gap-0.5">
                   {p.name}
-                  <span className={cn("hidden text-[13.5px] font-normal md:block", path === href ? "text-white/80" : "text-sub")}>{p.breed || p.species}</span>
+                  <span className={cn("hidden text-[13.5px] font-normal md:block xl:text-[14px] xl:text-[#69649a]", path === href ? "text-white/80" : "text-sub")}>{p.breed || p.species}</span>
                 </span>
                 {lost && (
                   <Badge variant="lost" className="text-[10px]">
@@ -75,24 +79,27 @@ function AccountNav({ s }: { s: BuddyState }) {
           )
         })}
         <li>
-          <Link href="/pets" className={cn(item("/pets", false), "md:mt-2 md:w-fit md:bg-white/85 md:px-5 md:shadow-[0_4px_12px_rgb(16_40_139/0.07)] md:hover:bg-white")}>
-            <PlusIcon size={18} className="hidden md:block" />
+          <Link href="/pets" className={cn(item("/pets", false), "md:mt-2 md:w-fit md:bg-white/85 md:px-5 md:shadow-[0_4px_12px_rgb(16_40_139/0.07)] md:hover:bg-white xl:mt-1 xl:h-auto xl:bg-transparent xl:py-0 xl:pl-0 xl:shadow-none xl:hover:bg-transparent")}>
+            <PlusIcon size={18} className="hidden md:block xl:hidden" />
+            <span className="hidden size-10 place-items-center rounded-full bg-[#e5daf8] xl:grid" aria-hidden>
+              <PlusIcon size={18} />
+            </span>
             <span className="md:hidden">+ </span>Add pet
           </Link>
         </li>
-        <li className="hidden md:mt-5 md:block md:border-t md:border-line md:pt-4">
+        <li className="hidden md:mt-5 md:block md:border-t md:border-line md:pt-4 xl:mt-8 xl:border-t-0 xl:pt-0">
           <Link href="/pets" className={item("/pets", path === "/pets")}>
             Reports & requests
           </Link>
         </li>
         <li className="hidden md:block">
           <Link href="/settings" className={item("/settings", false)}>
-            <SettingsIcon size={22} />
+            <SettingsIcon size={22} className="xl:hidden" />
             Settings
           </Link>
         </li>
         {/* tablet and computer: Clue lives here, under the menu, in the free space on the left */}
-        <li className="hidden md:mt-8 md:block">
+        <li className="hidden md:mt-8 md:block xl:mt-10">
           <ClueDock inMenu />
         </li>
       </ul>
@@ -102,7 +109,7 @@ function AccountNav({ s }: { s: BuddyState }) {
 
 function AccountLayout({ s, children }: { s: BuddyState; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-5 pt-2 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-10">
+    <div className="flex flex-col gap-5 pt-2 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-10 xl:grid-cols-[248px_minmax(0,1fr)] xl:gap-8">
       <AccountNav s={s} />
       <div className="flex min-w-0 flex-col gap-7">{children}</div>
     </div>
@@ -111,34 +118,76 @@ function AccountLayout({ s, children }: { s: BuddyState; children: React.ReactNo
 
 /* ---------- rows: "what needs your attention", events ---------- */
 
-type Row = { key: string; tone: "magenta" | "navy" | "teal"; title: string; text: string; action?: { label: string; href?: string; onClick?: () => void } }
+type Row = {
+  key: string
+  tone: "magenta" | "navy" | "teal"
+  title: string
+  text: string
+  action?: { label: string; href?: string; onClick?: () => void; edit?: boolean }
+  /** a computer's own wording: the title, and the underlined link beside it ("Max’s microchip number · Add microchip") */
+  desk?: { title: string; label: string }
+}
 
 const DOT = { magenta: "bg-magenta", navy: "bg-navy", teal: "bg-teal" }
 
-function Rows({ rows, empty, show = 3 }: { rows: Row[]; empty: React.ReactNode; show?: number }) {
+/** One row's action as a computer shows it inside the title: an underlined link, with the pencil when it edits. */
+function InlineAction({ a, label = a.label }: { a: NonNullable<Row["action"]>; label?: string }) {
+  const cls = "hidden items-center gap-1.5 text-[17px] leading-6 font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1] xl:inline-flex"
+  const body = (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+      {a.edit && <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} />}
+      {label}
+    </>
+  )
+  return a.href ? (
+    <Link href={a.href} onClick={a.onClick} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <button type="button" onClick={a.onClick} className={cn(cls, "cursor-pointer")}>
+      {body}
+    </button>
+  )
+}
+
+function Rows({ rows, empty, show = 3, peach }: { rows: Row[]; empty: React.ReactNode; show?: number; peach?: boolean }) {
   const [all, setAll] = useState(false)
-  if (!rows.length) return <p className="text-sm text-muted-foreground">{empty}</p>
+  if (!rows.length) return <p className="text-sm text-muted-foreground xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">{empty}</p>
   const list = all ? rows : rows.slice(0, show)
   return (
     <div className="flex flex-col">
-      <ul className="flex flex-col">
+      <ul className={cn("flex flex-col", peach && "xl:gap-4")}>
         {list.map((r) => (
-          <li key={r.key} className="flex flex-col gap-2 border-b border-line py-3.5 first:pt-1 last:border-0 sm:flex-row sm:items-center sm:gap-4">
-            <span className={cn("mt-1.5 hidden size-2.5 shrink-0 self-start rounded-full sm:block", DOT[r.tone])} aria-hidden />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <b className="flex items-center gap-2 text-[15px] leading-5 text-navy md:text-[18px] md:leading-6">
+          <li
+            key={r.key}
+            className={cn(
+              "flex flex-col gap-2 border-b border-line py-3.5 first:pt-1 last:border-0 sm:flex-row sm:items-center sm:gap-4",
+              // computer: each thing to do on its own peach glass plate, with the document mark
+              peach &&
+                // (Figma Desktop / Profile / Microchip reminder: soft peach glass, dark text, an underlined link)
+                "xl:gap-5 xl:rounded-[20px] xl:border xl:border-[rgb(230_184_143/0.48)] xl:bg-[rgb(255_230_209/0.64)] xl:bg-[linear-gradient(rgb(255_255_255/0.32),rgb(255_255_255/0.32))] xl:p-6 xl:shadow-[0_12px_16px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)] xl:backdrop-blur-[11px] xl:first:pt-6 xl:last:border"
+            )}
+          >
+            <span className={cn("mt-1.5 hidden size-2.5 shrink-0 self-start rounded-full sm:block", peach && "xl:hidden", DOT[r.tone])} aria-hidden />
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            {peach && <img src="/assets/desktop/report-document.svg" alt="" width={40} height={40} className="hidden shrink-0 xl:block" />}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5 xl:gap-1">
+              <b className={cn("flex items-center gap-2 text-[15px] leading-5 text-navy md:text-[18px] md:leading-6", peach && "xl:flex-wrap xl:gap-x-4 xl:text-[20px] xl:leading-7")}>
                 <span className={cn("size-2 shrink-0 rounded-full sm:hidden", DOT[r.tone])} aria-hidden />
-                {r.title}
+                <span className={cn(peach && r.desk && "xl:hidden")}>{r.title}</span>
+                {peach && r.desk && <span className="hidden xl:inline">{r.desk.title}</span>}
+                {peach && r.action && <InlineAction a={r.action} label={r.desk?.label} />}
               </b>
-              <span className="text-[13px] leading-[18px] text-muted-foreground md:text-[15px] md:leading-[21px] md:text-sub">{r.text}</span>
+              <span className={cn("text-[13px] leading-[18px] text-muted-foreground md:text-[15px] md:leading-[21px] md:text-sub", peach && "xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]")}>{r.text}</span>
             </span>
             {r.action &&
               (r.action.href ? (
-                <Link href={r.action.href} onClick={r.action.onClick} className={cn(whiteBtn, "h-10 self-start px-4 text-[13.5px] sm:self-center md:h-11 md:px-6 md:text-[15px]")}>
+                <Link href={r.action.href} onClick={r.action.onClick} className={cn(whiteBtn, "h-10 self-start px-4 text-[13.5px] sm:self-center md:h-11 md:px-6 md:text-[15px]", peach && "xl:hidden")}>
                   {r.action.label}
                 </Link>
               ) : (
-                <Button variant="outline" size="sm" className="self-start sm:self-center" onClick={r.action.onClick}>
+                <Button variant="outline" size="sm" className={cn("self-start sm:self-center", peach && "xl:hidden")} onClick={r.action.onClick}>
                   {r.action.label}
                 </Button>
               ))}
@@ -173,28 +222,33 @@ function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRo
         tone: "magenta",
         title: `${p.name}’s lost report isn’t published`,
         text: "Add when and where, and it goes on the search map.",
-        action: { label: "Continue", onClick: () => router.push(lostPathFor(p)) },
+        action: { label: "Continue", onClick: () => router.push(lostPathFor(p)), edit: true },
       })
     if (!p.chip.trim() && chipMatters(p.species))
-      rows.push({ key: `c-${p.id}`, tone: "navy", title: `Add ${p.name}’s microchip number`, text: "It helps vets and shelters find you if your pet gets lost.", action: { label: "Add", href: `/pets/${p.id}?edit=1` } })
+      rows.push({ key: `c-${p.id}`, tone: "navy", title: `Add ${p.name}’s microchip number`, text: "It helps vets and shelters find you if your pet gets lost.", action: { label: "Add", href: `/pets/${p.id}?edit=1`, edit: true }, desk: { title: `${p.name}’s microchip number`, label: "Add microchip" } })
     if (!p.photo)
-      rows.push({ key: `p-${p.id}`, tone: "navy", title: `Add a photo of ${p.name}`, text: "A photo makes a lost report much easier to recognise.", action: { label: "Add", href: `/pets/${p.id}?edit=1` } })
+      rows.push({ key: `p-${p.id}`, tone: "navy", title: `Add a photo of ${p.name}`, text: "A photo makes a lost report much easier to recognise.", action: { label: "Add", href: `/pets/${p.id}?edit=1`, edit: true } })
   }
   return rows
 }
 
 /* ---------- owner profile ---------- */
 
+/** Section titles on a computer: 26/36 bold, near-black (15 My profile). */
+const DESK_H2 = "[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px] [&>h2]:xl:text-[26px] [&>h2]:xl:leading-[36px] [&>h2]:xl:font-bold [&>h2]:xl:tracking-normal [&>h2]:xl:text-[#101036]"
+
 /** The pets' plates take Home's topic tints in turn. */
 const PLATE = ["bg-topic-navy", "bg-topic-pink", "bg-topic-green", "bg-topic-lilac"]
+/** On a computer they're glass plates, mint and lilac in turn (Desktop · redis, 15 My profile). */
+const PLATE_DESK = ["xl:bg-[#dcf0e5]", "xl:bg-[#e9e5fd]"]
 
 function Avatar({ name, photo }: { name: string; photo?: string }) {
   const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase()
   if (photo)
     // eslint-disable-next-line @next/next/no-img-element -- the owner's own picture, any size
-    return <img src={photo} alt="" className="size-[72px] shrink-0 rounded-full object-cover shadow-[0_0_0_3px_#fff] md:size-28 md:shadow-[0_0_0_4px_#fff,0_10px_24px_rgb(16_40_139/0.14)] lg:size-[136px]" />
+    return <img src={photo} alt="" className="size-[72px] shrink-0 rounded-full object-cover shadow-[0_0_0_3px_#fff] md:size-28 md:shadow-[0_0_0_4px_#fff,0_10px_24px_rgb(16_40_139/0.14)] lg:size-[136px] xl:size-28" />
   return (
-    <span className="grid size-[72px] shrink-0 place-items-center rounded-full bg-[#dfe5fa] text-2xl font-extrabold text-navy shadow-[0_0_0_3px_#fff] md:size-28 md:text-4xl lg:size-[136px]" aria-hidden>
+    <span className="grid size-[72px] shrink-0 place-items-center rounded-full bg-[#dfe5fa] text-2xl font-extrabold text-navy shadow-[0_0_0_3px_#fff] md:size-28 md:text-4xl lg:size-[136px] xl:size-28" aria-hidden>
       {initials || "?"}
     </span>
   )
@@ -214,6 +268,7 @@ function useEditRequest(path: string, open: () => void) {
 export function OwnerProfile() {
   const s = useBuddy()
   const router = useRouter()
+  const todoAll = attention(s, s.pets, router)
   const hydrated = useHydrated()
   // ?edit (Clue's "Edit my profile") opens the form straight away
   const [editing, setEditing] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("edit"))
@@ -222,7 +277,8 @@ export function OwnerProfile() {
   if (!s.profile)
     return (
       <div className="flex flex-col items-center gap-4 pt-6 text-center">
-        <Clue state="empty" width={140} />
+        <Clue state="empty" width={140} className="xl:hidden" />
+        <ClueCalm width={180} className="hidden xl:block" />
         <PageTitle title="Profile">You’re browsing as a guest.</PageTitle>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/signin" className={whiteBtn}>
@@ -244,16 +300,29 @@ export function OwnerProfile() {
   return (
     <AccountLayout s={s}>
       {/* a phone: calm — the photo, the name, the details. Tablet and computer: on the soft lilac banner of Home */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center md:rounded-[36px] md:bg-[#efedfc] md:bg-[url(/assets/home/hero-bg.webp)] md:bg-cover md:bg-center md:px-8 md:py-8 md:shadow-[0_12px_32px_rgb(16_40_139/0.06)] lg:px-10 lg:py-9">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center md:rounded-[36px] md:bg-[#efedfc] md:bg-[url(/assets/home/hero-bg.webp)] md:bg-cover md:bg-center md:px-8 md:py-8 md:shadow-[0_12px_32px_rgb(16_40_139/0.06)] lg:px-10 lg:py-9 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[#e3e8f9] xl:bg-[linear-gradient(110deg,rgb(255_255_255/0.7),rgb(255_255_255/0.15))] xl:p-8 xl:shadow-[0_16px_40px_rgb(16_40_139/0.06)]">
         <div className="flex items-center gap-4 md:gap-7">
           <Avatar name={me.name} photo={me.photo} />
           <div className="flex min-w-0 flex-col gap-1 md:gap-1.5">
-            <h1 className="text-h1 leading-tight md:text-[34px] md:leading-[38px] md:tracking-[-1px] lg:text-[46px] lg:leading-[50px] lg:tracking-[-1.4px]">{me.name}</h1>
-            <span className="text-sm break-all text-navy md:text-[17px] md:font-bold">{me.email}</span>
-            <span className="text-sm text-muted-foreground md:text-[16px] md:text-sub">{[me.phone, me.city].filter(Boolean).join(" · ") || "No phone or city yet"}</span>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <h1 className="text-h1 leading-tight md:text-[34px] md:leading-[38px] md:tracking-[-1px] lg:text-[46px] lg:leading-[50px] lg:tracking-[-1.4px] xl:text-[32px] xl:leading-[42px] xl:font-bold xl:tracking-normal xl:text-[#101036]">{me.name}</h1>
+              {/* computer: "Edit profile" sits right after the name, an underlined link with the pencil */}
+              <button
+                type="button"
+                onClick={() => setEditing((v) => !v)}
+                aria-expanded={editing}
+                className="hidden cursor-pointer items-center gap-1.5 text-[17px] leading-6 font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1] xl:inline-flex"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+                <img src="/assets/desktop/edit-pencil.svg" alt="" width={18} height={18} />
+                {editing ? "Close" : "Edit profile"}
+              </button>
+            </div>
+            <span className="text-sm break-all text-navy md:text-[17px] md:font-bold xl:leading-[26px] xl:font-normal xl:text-[#69649a]">{me.email}</span>
+            <span className="text-sm text-muted-foreground md:text-[16px] md:text-sub xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">{[me.phone, me.city].filter(Boolean).join(" · ") || "No phone or city yet"}</span>
           </div>
         </div>
-        <Button variant="outline" size="sm" className="self-start sm:ml-auto sm:self-center md:h-12 md:gap-2 md:self-start md:bg-white md:px-6 md:text-[16px]" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+        <Button variant="outline" size="sm" className="self-start sm:ml-auto sm:self-center md:h-12 md:gap-2 md:self-start md:bg-white md:px-6 md:text-[16px] xl:hidden" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
           {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
           <img src="/assets/edit.svg" alt="" width={18} height={18} className="hidden md:block" />
           {editing ? "Close" : "Edit profile"}
@@ -272,11 +341,11 @@ export function OwnerProfile() {
         />
       )}
 
-      <section className="flex flex-col gap-3 md:gap-5">
+      <section className="flex flex-col gap-3 md:gap-5 xl:gap-6">
         <SectionTitle
-          className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]"
+          className={DESK_H2}
           action={
-            <Link href="/pets" className={cn(textBtn, "md:flex md:items-center md:gap-1.5 md:text-[16px]")}>
+            <Link href="/pets" className={cn(textBtn, "md:flex md:items-center md:gap-1.5 md:text-[16px] xl:hidden")}>
               <PlusIcon size={18} className="hidden md:block" />
               <span className="md:hidden">+ </span>Add pet
             </Link>
@@ -291,7 +360,7 @@ export function OwnerProfile() {
         ) : (
           // one tinted plate per pet, in the topic colours of Home: small tiles on a phone (as on its Home), big ones from
           // a tablet up — the photo, the name, what it is and "View profile"
-          <ul className="grid grid-cols-2 gap-2.5 md:gap-5">
+          <ul className="grid grid-cols-2 gap-2.5 md:gap-5 xl:gap-6">
             {s.pets.map((p, i) => {
               const st = petStatus(s, p)
               return (
@@ -299,13 +368,15 @@ export function OwnerProfile() {
                   <Link
                     href={`/pets/${p.id}`}
                     className={cn(
-                      "group flex h-full min-h-[70px] items-center gap-2.5 rounded-[20px] p-2.5 shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px md:flex-col md:items-start md:gap-4 md:rounded-[28px] md:p-4 lg:flex-row lg:items-center lg:gap-5 lg:p-5",
-                      PLATE[i % PLATE.length]
+                      "group flex h-full min-h-[70px] items-center gap-2.5 rounded-[20px] p-2.5 shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px md:flex-col md:items-start md:gap-4 md:rounded-[28px] md:p-4 lg:flex-row lg:items-center lg:gap-5 lg:p-5 xl:min-h-[192px] xl:gap-5 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[linear-gradient(120deg,rgb(255_255_255/0.6),rgb(255_255_255/0.1))] xl:p-6 xl:shadow-[0_12px_32px_rgb(16_40_139/0.06)]",
+                      PLATE[i % PLATE.length],
+                      PLATE_DESK[i % PLATE_DESK.length]
                     )}
                   >
                     <span className="relative shrink-0">
                       <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={48} className="rounded-[14px] md:hidden" />
-                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={128} className="hidden rounded-[22px] md:grid lg:size-[140px]!" />
+                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={128} className="hidden rounded-[22px] md:grid lg:size-[140px]! xl:hidden" />
+                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={112} className="hidden rounded-[18px] xl:grid" />
                       {st.kind === "lost" && (
                         <Badge variant="lost" className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 text-[10px] md:text-[11px]">
                           Lost
@@ -313,11 +384,11 @@ export function OwnerProfile() {
                       )}
                     </span>
                     <span className="flex min-w-0 flex-col gap-0.5 md:gap-1.5">
-                      <b className="truncate text-[14.5px] leading-[18px] font-extrabold tracking-[-0.3px] text-navy md:text-[26px] md:leading-[30px] md:tracking-[-0.6px]">{p.name}</b>
+                      <b className="truncate text-[14.5px] leading-[18px] font-extrabold tracking-[-0.3px] text-navy md:text-[26px] md:leading-[30px] md:tracking-[-0.6px] xl:text-[24px] xl:leading-[34px] xl:font-bold xl:tracking-normal xl:text-[#101036]">{p.name}</b>
                       <span className="truncate text-[11.5px] leading-[15px] text-sub md:hidden">{p.breed || p.species}</span>
-                      <span className="hidden text-[15px] leading-[21px] text-sub md:block">{petLine(p)}</span>
-                      <span className="hidden items-center gap-1.5 pt-1 text-[16px] font-bold text-navy group-hover:underline md:flex">
-                        View profile <ArrowRightIcon size={18} />
+                      <span className="hidden text-[15px] leading-[21px] text-sub md:block xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]">{petLine(p)}</span>
+                      <span className="hidden items-center gap-1.5 pt-1 text-[16px] font-bold text-navy group-hover:underline md:flex xl:pt-2 xl:text-[17px] xl:underline xl:underline-offset-[3px] xl:group-hover:text-[#8052c1]">
+                        View profile <ArrowRightIcon size={18} className="xl:hidden" />
                       </span>
                     </span>
                   </Link>
@@ -326,23 +397,43 @@ export function OwnerProfile() {
             })}
           </ul>
         )}
+        {/* computer: "Add pet" under the plates — a lilac round "+" and the words */}
+        <Link href="/pets" className="hidden w-fit items-center gap-3 text-[16px] font-bold text-navy hover:text-[#8052c1] xl:flex">
+          <span className="grid size-10 place-items-center rounded-full bg-[#e5daf8]" aria-hidden>
+            <PlusIcon size={18} />
+          </span>
+          Add pet
+        </Link>
       </section>
 
       <section className="flex flex-col gap-2 md:gap-3">
-        <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]">What needs your attention</SectionTitle>
-        <Rows rows={attention(s, s.pets, router)} empty="All good — nothing needs your attention right now." />
+        {/* computer: the section status before the heading — lilac ! and a lilac heading while something needs doing,
+            a green check when it's all done (Figma 1588:6275) */}
+        <SectionTitle className={cn(DESK_H2, "[&>h2]:xl:flex [&>h2]:xl:items-center [&>h2]:xl:gap-2.5", todoAll.length > 0 && "[&>h2]:xl:text-[#a133e5]")}>
+          <SectionStatus done={!todoAll.length} className="hidden xl:block" />
+          What needs your attention
+        </SectionTitle>
+        <Rows peach rows={todoAll} empty="All good — nothing needs your attention right now." />
       </section>
 
-      <section className="flex flex-col gap-2 md:gap-3">
-        <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]">Upcoming</SectionTitle>
+      {/* computer: Upcoming on one white plate, with the way to Services & Care */}
+      <section className="flex flex-col gap-2 md:gap-3 xl:gap-4 xl:rounded-[20px] xl:border xl:border-[#e5d9f8] xl:bg-white xl:p-6">
+        <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px] [&>h2]:xl:text-[24px] [&>h2]:xl:leading-[34px] [&>h2]:xl:font-bold [&>h2]:xl:tracking-normal [&>h2]:xl:text-[#101036]">Upcoming</SectionTitle>
         <Rows
           rows={events}
           empty={
             <>
-              No bookings yet. Visits and services you request in <Link href="/services" className="font-bold text-navy underline">Services & Care</Link> show up here.
+              No bookings yet. Visits and services you request in{" "}
+              <Link href="/services" className="font-bold text-navy underline xl:font-normal xl:text-inherit xl:no-underline">
+                Services & Care
+              </Link>{" "}
+              show up here.
             </>
           }
         />
+        <Link href="/services" className={cn(whiteBtn, "hidden h-12 w-[180px] rounded-[12px] text-[16px] font-bold xl:flex")}>
+          Services & Care
+        </Link>
       </section>
 
       <Button
@@ -375,8 +466,11 @@ function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
   if (st.kind === "home") return null
   if (st.kind === "draft")
     return (
-      <section className="flex flex-col gap-3 rounded-[22px] bg-pink p-4 text-navy md:p-5" aria-live="polite">
-        <b className="text-[19px] leading-6 font-extrabold">Continue and publish {p.name}’s report?</b>
+      <section
+        className="flex flex-col gap-3 rounded-[22px] bg-pink p-4 text-navy md:p-5 xl:gap-4 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[#d6def8] xl:bg-[linear-gradient(144deg,rgb(255_255_255/0.85)_13%,rgb(255_255_255/0.35)_51%,rgb(255_255_255/0.2)_87%)] xl:p-6 xl:shadow-[0_12px_16px_rgb(117_97_206/0.12)]"
+        aria-live="polite"
+      >
+        <b className="text-[19px] leading-6 font-extrabold xl:text-[24px] xl:leading-[34px] xl:font-bold">Continue and publish {p.name}’s report?</b>
         <p className="text-[14px] leading-5">
           Most of it is already filled in from {p.name}’s profile. Clue only asks what’s missing — where and when — then the report goes on the search map.
         </p>
@@ -391,20 +485,26 @@ function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
       </section>
     )
   return (
-    <section className="flex flex-col gap-3 rounded-[22px] bg-pink p-4 text-navy md:p-5" aria-live="polite">
-      <span className="self-start rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-pink-ink">On the search map since {day(st.since)}</span>
-      <b className="text-[19px] leading-6 font-extrabold">
+    // computer (D · S08): a lilac-blue glass panel instead of the pink band; the date goes into the line under the title
+    <section
+      className="flex flex-col gap-3 rounded-[22px] bg-pink p-4 text-navy md:p-5 xl:gap-4 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[#d6def8] xl:bg-[linear-gradient(144deg,rgb(255_255_255/0.85)_13%,rgb(255_255_255/0.35)_51%,rgb(255_255_255/0.2)_87%)] xl:p-6 xl:shadow-[0_12px_16px_rgb(117_97_206/0.12)]"
+      aria-live="polite"
+    >
+      <span className="self-start rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-pink-ink xl:hidden">On the search map since {day(st.since)}</span>
+      <b className="text-[19px] leading-6 font-extrabold xl:text-[24px] xl:leading-[34px] xl:font-bold">
         {st.newMatches ? `${st.newMatches} new potential match${st.newMatches > 1 ? "es" : ""} for ${p.name}` : `We’re looking for ${p.name}`}
       </b>
-      <p className="text-[14px] leading-5">
+      <p className="text-[14px] leading-5 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">
+        <span className="hidden xl:inline">On the search map since {day(st.since)}. </span>
         {st.newMatches ? "Check them below or on the map." : "Every new found and spotted report is compared with yours."}
       </p>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={navyBtn}>
+      <div className="flex flex-col gap-2 sm:flex-row xl:gap-4">
+        <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={cn(navyBtn, "xl:h-12 xl:min-w-[200px] xl:rounded-[12px] xl:px-6")}>
           Open the search & map
         </Link>
         <Button
           variant="green"
+          className="xl:h-12 xl:min-w-[178px] xl:rounded-[12px] xl:bg-[#20865a] xl:px-6 xl:text-[16px] xl:font-bold"
           onClick={() => {
             openSearch(st.id)
             setClosing(true)
@@ -431,7 +531,7 @@ function PetMatches({ p, st }: { p: MyPet; st: Exclude<PetStatus, { kind: "home"
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
-        <SectionTitle>Potential matches</SectionTitle>
+        <SectionTitle className={DESK_H2}>Potential matches</SectionTitle>
         {all.length > 0 && (
           <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={textBtn}>
             {all.length > show.length ? `All ${all.length} on the map →` : "See on the map →"}
@@ -453,13 +553,14 @@ function PetMatches({ p, st }: { p: MyPet; st: Exclude<PetStatus, { kind: "home"
 
 function TabBody({ tab, p }: { tab: Tab; p: MyPet }) {
   // nothing recorded yet: one bold line saying so, and the way to do something about it
+  // (computer: a plain grey line, then the way as an underlined link)
   const empty = (title: string, href: string, link: string, note?: string) => (
-    <div className="flex flex-col gap-1.5 md:gap-2">
-      <b className="text-[16px] leading-[22px] text-navy md:text-[20px] md:leading-[26px]">{title}</b>
-      {note && <span className="text-[13.5px] leading-[19px] text-sub md:text-[15.5px] md:leading-[22px]">{note}</span>}
-      <Link href={href} className="flex w-fit items-center gap-1.5 text-[14.5px] font-bold text-navy hover:underline md:text-[17px]">
+    <div className="flex flex-col gap-1.5 md:gap-2 xl:gap-5">
+      <b className="text-[16px] leading-[22px] text-navy md:text-[20px] md:leading-[26px] xl:text-[17px] xl:font-normal xl:text-[#69649a]">{title}</b>
+      {note && <span className="text-[13.5px] leading-[19px] text-sub md:text-[15.5px] md:leading-[22px] xl:-mt-3 xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]">{note}</span>}
+      <Link href={href} className="flex w-fit items-center gap-1.5 text-[14.5px] font-bold text-navy hover:underline md:text-[17px] xl:leading-[26px] xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
         {link}
-        <ArrowRightIcon size={18} />
+        <ArrowRightIcon size={18} className="xl:hidden" />
       </Link>
     </div>
   )
@@ -533,9 +634,10 @@ export function PetProfile({ id }: { id: string }) {
   const markLost = () => {
     router.push(lostPathFor(p))
   }
+  // computer: one white plate — the tabs as pills, the lilac one is open
   const care = (
-    <section className="flex flex-col gap-3">
-      <div role="tablist" aria-label={`${p.name}’s care`} className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+    <section className="flex flex-col gap-3 xl:gap-5 xl:rounded-[24px] xl:border xl:border-[#e5d9f8] xl:bg-white xl:p-6">
+      <div role="tablist" aria-label={`${p.name}’s care`} className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 xl:gap-3">
         {tabs.map((t) => (
           <button
             key={t}
@@ -544,8 +646,8 @@ export function PetProfile({ id }: { id: string }) {
             aria-selected={shown === t}
             onClick={() => setTab(t)}
             className={cn(
-              "h-9 shrink-0 cursor-pointer rounded-full px-4 text-[14px] font-semibold text-navy transition-colors hover:bg-tint md:h-11 md:px-5 md:text-[16px] md:font-bold",
-              shown === t && "bg-navy text-white hover:bg-navy"
+              "h-9 shrink-0 cursor-pointer rounded-full px-4 text-[14px] font-semibold text-navy transition-colors hover:bg-tint md:h-11 md:px-5 md:text-[16px] md:font-bold xl:min-w-[120px] xl:px-7 xl:hover:bg-[#f1ebfb]",
+              shown === t && "bg-navy text-white hover:bg-navy xl:bg-[#e5daf8] xl:text-navy xl:hover:bg-[#e5daf8]"
             )}
           >
             {t}
@@ -559,16 +661,26 @@ export function PetProfile({ id }: { id: string }) {
   )
   return (
     <AccountLayout s={s}>
-      <BackLink href="/profile">My profile</BackLink>
+      <BackLink href="/profile" className="xl:text-[17px] xl:leading-[26px] xl:text-navy xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
+        My profile
+      </BackLink>
       {/* the photo, then (beside it from a tablet up) the status, the name and what to do. Lost: a smaller photo next to
           the name, so the alarm below is on the first screen of a phone */}
-      <header className={cn("-mt-3 flex gap-5 lg:flex-row lg:items-center lg:gap-10", lost ? "flex-row items-center gap-4" : "flex-col")}>
+      <header
+        className={cn(
+          "-mt-3 flex gap-5 lg:flex-row lg:items-center lg:gap-10",
+          lost ? "flex-row items-center gap-4" : "flex-col",
+          // computer: a mint glass plate (Desktop / Pet profile / Overview glass), lost or not (D · 16, S08)
+          "xl:mt-0 xl:gap-7 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[linear-gradient(150deg,rgb(255_255_255/0.85)_13%,rgb(255_255_255/0.35)_51%,rgb(255_255_255/0.2)_87%)] xl:p-7 xl:shadow-[0_12px_16px_rgb(117_97_206/0.12)]",
+          "xl:bg-[#cdeadb]"
+        )}
+      >
         {lost ? (
           p.photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- local photos, often data: URLs from the camera
-            <img src={p.photo} alt="" className="h-auto w-[140px] shrink-0 self-start rounded-[20px] md:w-[240px] md:rounded-[24px]" />
+            <img src={p.photo} alt="" className="h-auto w-[140px] shrink-0 self-start rounded-[20px] md:w-[240px] md:rounded-[24px] xl:h-[212px] xl:w-[300px] xl:self-center xl:rounded-[20px] xl:object-cover" />
           ) : (
-            <PetPhoto emoji={speciesEmoji(p.species)} size={112} className="shrink-0 rounded-[20px]" />
+            <PetPhoto emoji={speciesEmoji(p.species)} size={112} className="shrink-0 rounded-[20px] xl:h-[212px]! xl:w-[300px]!" />
           )
         ) : p.photo ? (
           // the whole photo in its own shape: a long gecko or dachshund isn't cut to a square
@@ -576,33 +688,57 @@ export function PetProfile({ id }: { id: string }) {
           <img
             src={p.photo}
             alt=""
-            className="h-auto max-h-[420px] w-full max-w-[480px] shrink-0 rounded-[24px] object-contain object-left shadow-[0_12px_28px_rgb(16_40_139/0.12)] md:rounded-[28px] lg:w-[360px]"
+            className="h-auto max-h-[420px] w-full max-w-[480px] shrink-0 rounded-[24px] object-contain object-left shadow-[0_12px_28px_rgb(16_40_139/0.12)] md:rounded-[28px] lg:w-[360px] xl:h-[212px] xl:max-h-none xl:w-[300px] xl:rounded-[20px] xl:object-cover xl:object-center xl:shadow-none"
           />
         ) : (
-          <PetPhoto emoji={speciesEmoji(p.species)} size={200} className="aspect-square h-auto! w-full! max-w-[320px] rounded-[24px] lg:w-[220px]!" />
+          <PetPhoto emoji={speciesEmoji(p.species)} size={200} className="aspect-square h-auto! w-full! max-w-[320px] rounded-[24px] lg:w-[220px]! xl:aspect-[300/212] xl:w-[300px]! xl:rounded-[20px]" />
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5">
-          <div className="flex flex-col items-start gap-1.5 md:gap-2">
-            <Badge variant={lost ? "lost" : "other"} className="text-xs md:h-7 md:px-3 md:text-[14px]">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5 xl:gap-3">
+          <div className="flex flex-col items-start gap-1.5 md:gap-2 xl:gap-3">
+            <Badge variant={lost ? "lost" : "other"} className={cn("text-xs md:h-7 md:px-3 md:text-[14px] xl:font-bold", lost ? "xl:bg-[#a133e5]" : "xl:bg-[#e5daf8] xl:text-[#188166]")}>
               {st.kind === "lost" ? "Lost" : st.kind === "draft" ? "Lost · not published" : "At home"}
             </Badge>
-            <h1 className="text-h1 leading-tight md:text-[46px] md:leading-[50px] md:tracking-[-1.4px] lg:text-[56px] lg:leading-[60px] lg:tracking-[-1.8px]">{p.name}</h1>
-            <span className="text-sm text-sub md:text-[18px] md:leading-6">{[p.breed || p.species, p.size].filter(Boolean).join(" · ")}</span>
+            <div className="flex flex-wrap items-center gap-x-4">
+              <h1 className="text-h1 leading-tight md:text-[46px] md:leading-[50px] md:tracking-[-1.4px] lg:text-[56px] lg:leading-[60px] lg:tracking-[-1.8px] xl:text-[40px] xl:leading-[50px] xl:font-bold xl:tracking-normal xl:text-[#101036]">{p.name}</h1>
+              {/* computer: "Edit profile" right after the name */}
+              <button
+                type="button"
+                onClick={() => setEditing((v) => !v)}
+                aria-expanded={editing}
+                className="hidden cursor-pointer items-center gap-2 text-[17px] leading-[26px] font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1] xl:inline-flex"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+                <img src="/assets/desktop/edit-pencil.svg" alt="" width={18} height={18} />
+                {editing ? "Close" : "Edit profile"}
+              </button>
+            </div>
+            <span className="text-sm text-sub md:text-[18px] md:leading-6 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">{[p.breed || p.species, p.size].filter(Boolean).join(" · ")}</span>
           </div>
-          <div className="flex flex-wrap gap-2.5 md:gap-3">
+          <div className={cn("flex flex-wrap gap-2.5 md:gap-3", lost && "xl:hidden")}>
             {!lost && (
-              <Button className="md:h-12 md:px-7 md:text-[16px]" onClick={markLost}>
+              <Button className="md:h-12 md:px-7 md:text-[16px] xl:w-[176px] xl:rounded-[12px] xl:font-bold" onClick={markLost}>
                 Mark as lost
               </Button>
             )}
-            <Button variant="outline" className="gap-2 bg-white md:h-12 md:px-6 md:text-[16px]" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+            <Button variant="outline" className="gap-2 bg-white md:h-12 md:px-6 md:text-[16px] xl:hidden" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
               {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
               <img src="/assets/edit.svg" alt="" width={18} height={18} />
               {editing ? "Close" : "Edit profile"}
             </Button>
           </div>
+          {/* computer, a lost pet: the way to the search right in the header, and since when */}
+          {st.kind === "lost" && (
+            <div className="hidden flex-col items-start gap-3 xl:flex">
+              <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className="text-[17px] leading-[26px] font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1]">
+                Open search & map
+              </Link>
+              <p className="text-[16px] leading-[26px] text-[#69649a]">
+                On the search map since {day(st.since)}. We’re checking new reports for {p.name}.
+              </p>
+            </div>
+          )}
           {!lost && (
-            <p className="max-w-[560px] text-[13px] leading-[18px] text-sub md:text-[15px] md:leading-[21px]">
+            <p className="max-w-[560px] text-[13px] leading-[18px] text-sub md:text-[15px] md:leading-[21px] xl:max-w-none xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]">
               Mark as lost fills in a report from this profile. Clue only asks where and when — then it goes on the search map.
             </p>
           )}
@@ -632,13 +768,14 @@ export function PetProfile({ id }: { id: string }) {
       {/* the facts as one soft lilac plate (the banner colour of My profile) with a plain list in it: the name of each
           on the left, what we know on the right — no lines, nothing boxed inside */}
       {!editing && (
-        <section className="flex flex-col gap-2 rounded-[24px] bg-[#efedfc] px-5 py-4 shadow-[0_12px_32px_rgb(16_40_139/0.06)] md:gap-3 md:rounded-[28px] md:px-7 md:py-6">
-          <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px]">About {p.name}</SectionTitle>
-          <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[14.5px] leading-[20px] md:grid-cols-[150px_minmax(0,1fr)] md:gap-y-3 md:text-[17px] md:leading-[24px]">
+        // (computer: a white plate with a thin grey edge, the names in navy, the facts near-black)
+        <section className="flex flex-col gap-2 rounded-[24px] bg-[#efedfc] px-5 py-4 shadow-[0_12px_32px_rgb(16_40_139/0.06)] md:gap-3 md:rounded-[28px] md:px-7 md:py-6 xl:gap-4 xl:rounded-[24px] xl:border xl:border-[#e1e4ea] xl:bg-white xl:p-6 xl:shadow-none">
+          <SectionTitle className={DESK_H2}>About {p.name}</SectionTitle>
+          <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[14.5px] leading-[20px] md:grid-cols-[150px_minmax(0,1fr)] md:gap-y-3 md:text-[17px] md:leading-[24px] xl:grid-cols-[144px_minmax(0,1fr)] xl:gap-x-6 xl:gap-y-4 xl:leading-[26px]">
             {shownFacts.map(([k, v]) => (
               <div key={k} className="contents">
-                <dt className="font-bold text-navy">{k}</dt>
-                <dd className={v === "Not recorded" ? "text-muted-foreground" : "text-sub"}>{v}</dd>
+                <dt className="font-bold text-navy xl:text-[16px] xl:font-normal">{k}</dt>
+                <dd className={cn(v === "Not recorded" ? "text-muted-foreground" : "text-sub", "xl:text-[#101036]")}>{v}</dd>
               </div>
             ))}
           </dl>
@@ -658,9 +795,16 @@ export function PetProfile({ id }: { id: string }) {
         <>
           {/* what needs doing, in the Lost tag's soft tint with its magenta heading; nothing to do → no band */}
           {todo.length > 0 && (
-            <section className="flex flex-col gap-3 rounded-[24px] bg-lost-soft px-5 py-4 md:gap-4 md:rounded-[28px] md:px-7 md:py-5" aria-label="Needs your attention">
-              <h2 className="text-[19px] leading-6 font-extrabold tracking-[-0.4px] text-magenta md:text-[24px] md:leading-[30px]">Needs your attention</h2>
-              <ul className="flex flex-col gap-3 md:gap-4">
+            // (computer: no band — the heading, then each thing on its peach glass plate, as on My profile)
+            <section className="flex flex-col gap-3 rounded-[24px] bg-lost-soft px-5 py-4 md:gap-4 md:rounded-[28px] md:px-7 md:py-5 xl:rounded-none xl:bg-transparent xl:p-0" aria-label="Needs your attention">
+              <h2 className="text-[19px] leading-6 font-extrabold tracking-[-0.4px] text-magenta md:text-[24px] md:leading-[30px] xl:flex xl:items-center xl:gap-2.5 xl:text-[26px] xl:leading-[36px] xl:font-bold xl:tracking-normal xl:text-[#a133e5]">
+                <SectionStatus done={false} className="hidden xl:block" />
+                Needs your attention
+              </h2>
+              <div className="hidden xl:block">
+                <Rows peach rows={todo} show={todo.length} empty="" />
+              </div>
+              <ul className="flex flex-col gap-3 md:gap-4 xl:hidden">
                 {todo.map((r) => (
                   <li key={r.key} className="flex items-center gap-3 md:gap-5">
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">

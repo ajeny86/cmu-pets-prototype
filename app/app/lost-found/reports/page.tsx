@@ -28,7 +28,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/lost-fou
     : listReports(status as Status | null)
   return (
     <Screen width="wide">
-      <div className="flex flex-col gap-4 pt-2">
+      <div className="flex flex-col gap-4 pt-2 xl:gap-6 xl:pt-0">
         <BackLink href="/lost-found">Lost & Found</BackLink>
         <PageTitle title="Lost & found reports">
           Animals people found, saw or lost, newest first. Contact goes through buddy. AI assistants can search these too.
@@ -37,7 +37,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/lost-fou
         {reports.length ? (
           <>
             <p className="text-xs text-muted-foreground">{reports.length} reports</p>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:gap-6">
               {reports.map((r) => (
                 <ReportCard key={r.id} r={r} />
               ))}

@@ -17,6 +17,7 @@ import { Clue } from "@/components/buddy/clue"
 import { AiNote, LinkCard, PetPhoto, PhotoPicker, SectionTitle, speciesEmoji, StatusSteps } from "@/components/buddy/kit"
 import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
 import { Pill } from "@/components/buddy/lost-report"
+import { ClueCalm, ClueHearts } from "@/components/buddy/desktop"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -103,7 +104,8 @@ export function FoundAnalyse() {
   }, [result, animDone, router])
   return (
     <div className="flex flex-col items-center gap-4 pt-6 text-center">
-      <Clue state="loading" width={140} alt="Clue is working" />
+      <Clue state="loading" width={140} alt="Clue is working" className="xl:hidden" />
+      <ClueCalm width={180} className="hidden xl:block" />
       <PageTitle title="Creating the report">AI analyses the picture.</PageTitle>
       <PetPhoto src={photo} size={120} />
       <StatusSteps
@@ -249,7 +251,8 @@ export function FoundCreated() {
     )
   return (
     <div className="flex flex-col gap-4">
-      <Clue state="success" width={130} alt="Clue is happy" className="self-center" />
+      <Clue state="success" width={130} alt="Clue is happy" className="self-center xl:hidden" />
+      <ClueHearts width={160} className="hidden self-center xl:block" />
       <PageTitle title="Report created">Owners nearby can now see it.</PageTitle>
       <div className="rounded-[20px] bg-white/85 p-4 shadow-soft">
         <p className="text-xs font-bold text-muted-foreground">✧ Status</p>
@@ -364,7 +367,8 @@ export function FoundShare() {
 export function FoundThanks() {
   return (
     <div className="flex flex-col items-center gap-4 pt-8 text-center">
-      <Clue state="success" width={160} alt="Clue is happy" />
+      <Clue state="success" width={160} alt="Clue is happy" className="xl:hidden" />
+      <ClueHearts width={160} className="hidden xl:block" />
       <PageTitle title="Good job, thank you!">You may have just helped a pet get home. We’ll let you know if the owner is found.</PageTitle>
       <Link href="/" className="inline-flex h-12 items-center justify-center rounded-full bg-navy px-8 text-[15px] font-semibold text-white shadow-btn">
         Back home

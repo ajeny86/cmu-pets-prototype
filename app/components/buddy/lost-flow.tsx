@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 
+import { cn } from "@/lib/utils"
 import { CITY_LL, type LatLng } from "@/lib/ai/engine"
 import { cap, counts, field, petLabel, reportProgress, setField, type FieldKey, type LostDraft } from "@/lib/ai/story"
 import { DEFAULT_CENTER, fmtKm, kmBetween } from "@/lib/demo-data"
@@ -19,6 +20,7 @@ import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/bud
 import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { centerFor, Pill, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
+import { ClueCalm, DesktopActionCard } from "@/components/buddy/desktop"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -37,6 +39,36 @@ function useCenter(d: LostDraft) {
   return c
 }
 
+const PICK_PET = "I’m sorry. Pick your pet — I’ll fill in the report from their profile, so you only add when and where."
+
+/** One choice on "Which pet is missing?" on a computer (Desktop / Lost flow / Choose pet): a 192 px glass plate in
+    the pet's tint — the photo, the name, what it is and an underlined "Choose pet". */
+function PetChoice({ tint, media, title, text, action, href, onClick }: { tint: string; media: React.ReactNode; title: string; text: string; action: string; href?: string; onClick?: () => void }) {
+  const cls = cn(
+    "group flex h-[192px] cursor-pointer items-center gap-5 rounded-[24px] border border-white/70 bg-[linear-gradient(144deg,rgb(255_255_255/0.85)_13%,rgb(255_255_255/0.35)_51%,rgb(255_255_255/0.2)_87%)] p-6 text-left shadow-[0_12px_16px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)] transition-transform hover:-translate-y-0.5",
+    tint
+  )
+  const body = (
+    <>
+      {media}
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
+        <b className="text-[24px] leading-[34px] font-bold text-[#101036]">{title}</b>
+        <span className="text-[16px] leading-6 text-[#69649a]">{text}</span>
+        <span className="text-[17px] leading-[26px] font-bold text-navy underline underline-offset-[3px] group-hover:text-[#8052c1]">{action}</span>
+      </span>
+    </>
+  )
+  return href ? (
+    <Link href={href} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {body}
+    </button>
+  )
+}
+
 /* ---------- 10 · Already a member? ---------- */
 export function MemberChoice() {
   const s = useBuddy()
@@ -45,10 +77,19 @@ export function MemberChoice() {
   // signed in with saved pets: no member question — pick the pet, its profile fills the report
   if (hydrated && s.profile && s.pets.length)
     return (
-      <div className="flex flex-col gap-4 pt-2">
-        <BackLink href="/lost-found">Lost & Found</BackLink>
-        <PageTitle title="Which pet is missing?">I’m sorry. Pick your pet — I’ll fill in the report from their profile, so you only add when and where.</PageTitle>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="flex flex-col gap-4 pt-2 xl:mx-auto xl:w-full xl:max-w-[936px] xl:gap-7 xl:pt-0">
+        <BackLink href="/lost-found" className="xl:text-[17px] xl:leading-[26px] xl:text-navy xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
+          Lost & Found
+        </BackLink>
+        <PageTitle title="Which pet is missing?" className="xl:[&_h1]:text-[40px] xl:[&_h1]:leading-[52px] xl:[&_h1]:tracking-normal xl:[&_h1]:text-[#101036] xl:[&>p]:hidden">
+          {PICK_PET}
+        </PageTitle>
+        {/* computer (Figma D · M01): Clue, calm, says it in his bubble */}
+        <div className="hidden items-center gap-6 xl:flex">
+          <ClueCalm width={100} />
+          <p className="relative w-[366px] bg-[url(/assets/desktop/choose-pet-speech.svg)] bg-[length:100%_100%] py-5 pr-7 pl-9 text-[17px] leading-[26px] text-[#69649a]">{PICK_PET}</p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
           {s.pets.map((p) => {
             const lost = petStatus(s, p).kind === "lost"
             return (
@@ -69,15 +110,65 @@ export function MemberChoice() {
             description="Not in your profile. Tell Clue what happened — by voice or text."
           />
         </div>
+        {/* computer: a glass plate per pet in its tint, then "Another animal" in the Lost & Found blue */}
+        <div className="hidden grid-cols-2 gap-6 xl:grid">
+          {s.pets.map((p, i) => {
+            const lost = petStatus(s, p).kind === "lost"
+            return (
+              <PetChoice
+                key={p.id}
+                tint={i % 2 ? "bg-[#dfd9fc]" : "bg-[#cdeadb]"}
+                onClick={() => router.push(lostPathFor(p))}
+                media={<PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={112} className="rounded-[18px]" />}
+                title={p.name}
+                text={lost ? "Already on the search map — open the search" : [p.species, p.breed, p.colour].filter(Boolean).join(" · ")}
+                action={lost ? "Open the search" : "Choose pet"}
+              />
+            )
+          })}
+          <PetChoice
+            tint="bg-[#d6def8]"
+            href="/lost-found/lost/report"
+            media={
+              <span className="flex size-28 shrink-0 flex-col items-center justify-center gap-1.5 rounded-[18px] border border-navy text-[9px] text-[#8a76b3]">
+                {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+                <img src="/assets/desktop/empty-pet.svg" alt="" width={42} height={42} />
+                No photo
+              </span>
+            }
+            title="Another animal"
+            text="Not in your profile. Tell Clue what happened — by voice or text."
+            action="Tell Clue"
+          />
+        </div>
       </div>
     )
   // to the sign-in page; back here afterwards, where the member picks the pet that is missing
   const signIn = () => router.push(signInPath("/lost-found/lost"))
+  // computer (≥ 1280 px): Desktop · redis D · L01 (Figma 1243:1961) — the two big glass choices
   return (
-    <div className="flex flex-col gap-4 pt-2">
+    <div className="flex flex-col gap-4 pt-2 xl:gap-0 xl:pt-0">
       <BackLink href="/lost-found">Lost & Found</BackLink>
-      <PageTitle title="Are you already a member?">Members report in seconds — your pet’s profile is already saved.</PageTitle>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <PageTitle title="Are you already a member?" className="xl:mt-[30px] xl:[&_h1]:text-[46px] xl:[&_h1]:leading-[60px]">
+        Members report in seconds — your pet’s profile is already saved.
+      </PageTitle>
+      <div className="hidden grid-cols-2 gap-10 xl:mt-[60px] xl:grid">
+        <DesktopActionCard
+          wide
+          action="signin"
+          onClick={signIn}
+          title={s.profile ? `Continue as ${s.profile.name}` : "Sign in to your account"}
+          description="Your pet’s name, photo and the details in its profile fill in automatically. Just add when and where."
+        />
+        <DesktopActionCard
+          wide
+          action="guest"
+          href="/lost-found/lost/report"
+          title="Continue as guest"
+          description="No account needed. Tell the AI Guide what happened — by voice or text."
+        />
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
         <LinkCard
           dark
           onClick={signIn}
@@ -92,7 +183,7 @@ export function MemberChoice() {
           description="No account needed. Tell the AI Guide what happened — by voice or text."
         />
       </div>
-      <p className="text-xs text-muted-foreground">Signing in opens the sign-in page; you come back here to pick your pet.</p>
+      <p className="text-xs text-muted-foreground xl:mt-10 xl:text-[14px] xl:text-d-secondary">Signing in opens the sign-in page; you come back here to pick your pet.</p>
     </div>
   )
 }

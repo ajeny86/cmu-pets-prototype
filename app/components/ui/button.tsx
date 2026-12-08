@@ -8,17 +8,18 @@ const buttonVariants = cva(
     variants: {
       variant: {
         // Pill button · navy (Figma: "Navy 48 h")
+        // computer (Figma Desktop / Interactive / Upload photo): 14 px corners, flat; hover lighter blue with a rim
         default:
-          "bg-primary text-primary-foreground shadow-btn hover:bg-primary-hover",
+          "bg-primary text-primary-foreground shadow-btn hover:bg-primary-hover xl:rounded-[14px] xl:font-bold xl:shadow-none xl:hover:bg-[#254bc2] xl:hover:shadow-[inset_0_0_0_1.5px_#5278ed,0_5px_8px_rgb(117_81_189/0.2)]",
         // Pill button · white (Figma: "white 44 h")
         outline:
-          "border-0 bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white aria-expanded:bg-white aria-pressed:bg-tint",
+          "border-0 bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white aria-expanded:bg-white aria-pressed:bg-tint xl:rounded-[14px] xl:bg-white xl:font-bold xl:shadow-[inset_0_0_0_1px_var(--d-line)] xl:hover:bg-[#ddd0f8] xl:hover:shadow-[inset_0_0_0_1.5px_#9162ce,0_3px_5px_rgb(117_81_189/0.15)]",
         green:
-          "bg-green text-white shadow-[0_6px_8px_rgb(0_89_77/0.12)] hover:bg-[#049a3f]",
+          "bg-green text-white shadow-[0_6px_8px_rgb(0_89_77/0.12)] hover:bg-[#049a3f] xl:rounded-[14px] xl:font-bold",
         // AI actions: the pink accent is reserved for Clue
-        ai: "bg-pink text-white shadow-[0_8px_18px_rgb(243_124_255/0.45)] hover:brightness-105",
+        ai: "bg-pink text-white shadow-[0_8px_18px_rgb(243_124_255/0.45)] hover:brightness-105 xl:rounded-[14px] xl:font-bold",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-tint-2 aria-expanded:bg-secondary",
+          "bg-secondary text-secondary-foreground hover:bg-tint-2 aria-expanded:bg-secondary xl:rounded-[14px] xl:bg-[#e7deff] xl:font-bold xl:hover:bg-d-hover xl:hover:shadow-[inset_0_0_0_1.5px_var(--d-hover-line),0_5px_8px_rgb(117_81_189/0.2)]",
         ghost:
           "hover:bg-tint hover:text-navy aria-expanded:bg-tint aria-expanded:text-navy",
         destructive:
@@ -57,6 +58,7 @@ function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
+      data-variant={variant ?? "default"}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />

@@ -6,11 +6,13 @@
    Clue opens the same components the form shows — there is no second version of any tool.
    Nothing is published, posted, sent or deleted without the owner. */
 
+import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Fragment, useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
+import { openReportEditor } from "@/components/buddy/report-editor"
 import { atBearing, type LatLng } from "@/lib/ai/engine"
 import {
   cap,
@@ -68,9 +70,11 @@ import {
   kindTag,
   markEnding,
   MatchList,
+  navyBtn,
   NoPhoto,
   Outdated,
   textBtn,
+  whiteBtn,
   useDismiss,
   useOpenSearch,
 } from "@/components/buddy/lost-search"
@@ -79,6 +83,7 @@ import { TRAVEL_MODES, type TravelMode } from "@/lib/routing"
 import { readAsk, type Lookalike, type WsAsk } from "@/lib/workspace-ask"
 import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { BackLink } from "@/components/buddy/page-title"
+import { ClueGlass, DeskChatHead, deskChat, deskDialog } from "@/components/buddy/desktop"
 import {
   PhotoRow,
   ReadButton,
@@ -167,7 +172,9 @@ export function SearchWorkspace() {
         )
       else setDialog(t)
     } else if (t === "found") setDialog("found")
-    else if (t === "edit") router.push(REPORT_PATH)
+    else if (t === "edit") {
+      if (!openReportEditor()) router.push(REPORT_PATH)
+    }
     else if (t === "publish") {
       if (window.matchMedia("(min-width: 1024px)").matches)
         window.dispatchEvent(new Event(PUBLISH_EVENT))
@@ -183,16 +190,18 @@ export function SearchWorkspace() {
     open(groups.fresh.length || groups.unreviewed.length ? "matches" : "saved")
 
   return (
-    <div className="flex flex-col gap-5 pb-20 md:pb-24 lg:gap-6 lg:pb-40">
+    // computer (≥ 1280 px): Desktop · redis D · L12 / S04b (Figma 1243:4035, 1243:4333) — the report and the matches
+    // side by side, the steps and the post/poster on glass panels, Clue's invitation at the foot of the page
+    <div className="flex flex-col gap-5 pb-20 md:pb-24 lg:gap-6 lg:pb-40 xl:pb-16">
       <BackLink href="/">Home</BackLink>
       {/* "My pet is found" belongs to the search, so it sits with its title: under the status on a phone, beside the title on a wide screen.
           On a computer the status moves under the report, in one line, and the title gets a line of its own under it. */}
-      <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6">
+      <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6 xl:mt-2">
         <header className="flex min-w-0 flex-col gap-2">
-          <h1 className="text-h1 lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px]">
+          <h1 className="text-h1 lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px] xl:text-[46px] xl:leading-[54px] xl:font-bold xl:tracking-[-1px]">
             Search for {nameOrKind(d)}
           </h1>
-          <p className="hidden text-[17px] leading-[24px] text-muted-foreground lg:block">
+          <p className="hidden text-[17px] leading-[24px] text-muted-foreground lg:block xl:mt-3.5 xl:text-[19px] xl:leading-[27px] xl:text-d-secondary">
             Manage your search and find help nearby.
           </p>
           <div className="flex flex-col gap-2 lg:hidden">
@@ -208,41 +217,65 @@ export function SearchWorkspace() {
         <Button
           variant="green"
           size="sm"
-          className="h-10 shrink-0 px-5 md:mt-2 lg:h-11 lg:px-6 lg:text-[15px]"
+          className="h-10 shrink-0 px-5 md:mt-2 lg:h-11 lg:px-6 lg:text-[15px] xl:mt-1.5 xl:h-12 xl:w-[240px] xl:rounded-[12px] xl:bg-[#20865a] xl:text-[16px] xl:shadow-none xl:hover:bg-[#1a744d]"
           onClick={() => setDialog("found")}
         >
           My pet is found
         </Button>
       </div>
 
-      <h2 className="hidden text-section lg:mt-2 lg:block lg:text-[24px] lg:leading-[28px]">
+      <h2 className="hidden text-section lg:mt-2 lg:block lg:text-[24px] lg:leading-[28px] xl:hidden">
         Your report
       </h2>
-      <ReportSummary
-        d={d}
-        onShare={() => setDialog("share")}
-        onClose={() => setDialog("close")}
-      />
-      <div className="hidden flex-col gap-1.5 lg:flex">
-        <SearchStatus
+      {/* computer: the report card (300) and the matches card side by side; what the report opens spans both */}
+      <div className="contents xl:mt-8 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-x-12 xl:gap-y-6">
+        <ReportSummary
           d={d}
-          groups={groups}
-          checking={checking}
-          onOpen={openMatches}
-          row
+          onShare={() => setDialog("share")}
+          onClose={() => setDialog("close")}
         />
-        {d.submitted && <Publication d={d} />}
+        {/* computer: green only when there are potential matches; none yet (or not checked) — lilac glass
+            (Figma 1571:5091) */}
+        <div
+          className={cn(
+            "hidden flex-col gap-1.5 lg:flex xl:col-start-2 xl:row-start-1 xl:min-h-[230px] xl:gap-4 xl:rounded-[20px] xl:border xl:p-[23px]",
+            !checking && groups.fresh.length + groups.saved.length + groups.unreviewed.length > 0
+              ? "xl:border-[#b9dfc7] xl:bg-[#ecf7ef]"
+              : "xl:border-white/70 xl:bg-[#dfd9fc] xl:bg-[linear-gradient(156deg,rgb(255_255_255/0.85)_13%,rgb(255_255_255/0.35)_51%,rgb(255_255_255/0.2)_87%)] xl:shadow-[0_12px_32px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)] xl:backdrop-blur-[11px]"
+          )}
+        >
+          <span className="contents xl:hidden">
+            <SearchStatus
+              d={d}
+              groups={groups}
+              checking={checking}
+              onOpen={openMatches}
+              row
+            />
+          </span>
+          <DeskStatus
+            d={d}
+            groups={groups}
+            checking={checking}
+            onOpen={openMatches}
+          />
+          {d.submitted && <Publication d={d} />}
+        </div>
+        {searchOutdated(d) && (
+          <div className="contents xl:col-span-2 xl:block">
+            <Outdated />
+          </div>
+        )}
       </div>
-      {searchOutdated(d) && <Outdated />}
 
       {/* one page, in the order to work through it; Clue at the bottom for questions.
           On a computer a thin line parts the steps from what's nearby. */}
       <div className="flex flex-col gap-10 lg:gap-8">
-        <div className="flex flex-col gap-10 lg:gap-0 lg:border-t lg:border-line lg:pt-8">
+        <div className="flex flex-col gap-10 lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:mt-4 xl:gap-10 xl:border-t-0 xl:pt-0">
           <NextSteps {...tools} title="Your steps" />
           <SharingSection onTool={open} />
         </div>
-        <div className="lg:border-t lg:border-line lg:pt-8">
+        <div className="lg:border-t lg:border-line lg:pt-8 xl:border-t-0 xl:pt-[37px]">
           <Nearby {...tools} />
         </div>
         <AskClue {...tools} />
@@ -427,6 +460,91 @@ function SearchStatus({
   )
 }
 
+/** computer: the matches card (Figma "Potential matches · overview") — how many, when last checked, and the two
+    actions as buttons. */
+function DeskStatus({
+  d,
+  groups,
+  checking,
+  onOpen,
+}: {
+  d: LostDraft
+  groups: Groups
+  checking: boolean
+  onOpen: () => void
+}) {
+  const x = d.search
+  const n = nameOrKind(d)
+  const { fresh, unreviewed, saved } = groups
+  let title: string
+  let sub = ""
+  if (checking) title = "Checking for potential matches..."
+  else if (x?.error) {
+    title = "Search unavailable"
+    sub =
+      "We couldn’t check for matches because of a technical problem. It doesn’t mean there are none."
+  } else if (!x?.ranAt) title = "Not checked for matches yet"
+  else if (fresh.length) {
+    title = plural(fresh.length, "new potential match")
+    sub = `We’ve found animals that could be ${n}.`
+  } else if (saved.length) title = `${plural(saved.length, "saved match")} to check`
+  else if (unreviewed.length)
+    title = `${plural(unreviewed.length, "potential match")} to check`
+  else {
+    title = "No potential matches yet."
+    sub = d.submitted
+      ? "We’ll keep checking new reports and notify you when we find a potential match."
+      : ""
+  }
+  const any = fresh.length || saved.length || unreviewed.length
+  return (
+    <div className="hidden flex-1 flex-col xl:flex" role="status">
+      <b
+        className={cn(
+          "text-[26px] leading-[34px] font-bold text-[#246746]",
+          // no matches: navy on the lilac plate
+          (checking || !any) && "text-[24px] text-navy",
+          x?.error && !checking && "text-magenta"
+        )}
+      >
+        {title}
+      </b>
+      {sub && (
+        <p className="mt-3 text-[18px] leading-[26px] text-d-secondary">{sub}</p>
+      )}
+      {!!x?.ranAt && !x.error && !checking && !searchOutdated(d) && (
+        <p className="mt-3 text-[15px] leading-[23px] text-[#77738d]">
+          Last checked {fmtWhen(x.ranAt).toLowerCase()}
+        </p>
+      )}
+      {!checking && (
+        <div className="mt-auto flex gap-4 pt-6">
+          {any ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              className={cn(navyBtn, "xl:w-[200px] xl:min-w-0 xl:h-12")}
+            >
+              View matches
+            </button>
+          ) : null}
+          <Link
+            href={SEARCH.searching}
+            className={cn(
+              // "Check for matches" (never checked) is the main action; "Check again" sits beside them, white
+              any || (x?.ranAt && !x.error) ? whiteBtn : navyBtn,
+              "xl:w-[180px] xl:min-w-0 xl:h-12",
+              !x?.ranAt && "xl:w-[220px]"
+            )}
+          >
+            {x?.error ? "Try again" : x?.ranAt ? "Check again" : "Check for matches"}
+          </Link>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /* ---------- the owner's own report: collapsed by default ---------- */
 
 /** "Last seen at …, Lisbon · missing since 3 December" — on the report and on the map's last-seen pin. */
@@ -502,10 +620,80 @@ function ReportSummary({
   return (
     <section
       ref={box}
-      className="flex scroll-mt-24 flex-col gap-3 rounded-[22px] bg-lost-soft p-3.5 lg:rounded-[26px] lg:p-5"
+      className="flex scroll-mt-24 flex-col gap-3 rounded-[22px] bg-lost-soft p-3.5 lg:rounded-[26px] lg:p-5 xl:contents"
       aria-label="Your lost pet report"
     >
-      <div className="flex items-start gap-3 lg:gap-5">
+      {/* computer: Desktop / Lost flow / Report summary · status — lilac while unpublished, green once it's out */}
+      <div
+        className={cn(
+          "hidden min-h-[230px] scroll-mt-24 flex-col rounded-[24px] border p-[23px] xl:col-start-1 xl:row-start-1 xl:flex",
+          d.submitted
+            ? "border-[#b9dfc7] bg-[#ecf7ef] hover:border-white hover:bg-[linear-gradient(127deg,rgb(255_255_255/0.4)_13.4%,rgb(255_255_255/0.05)_50%,rgb(255_255_255/0.1)_86.6%),linear-gradient(#90d5b4,#90d5b4)]"
+            : "border-[#c89ae9] bg-[#e7ccfa] hover:border-white hover:bg-[linear-gradient(127deg,rgb(255_255_255/0.4)_13.4%,rgb(255_255_255/0.05)_50%,rgb(255_255_255/0.1)_86.6%),linear-gradient(#b8a0f3,#b8a0f3)]"
+        )}
+      >
+        <div className="flex items-center gap-4">
+          {d.lostPhoto ? (
+            <PetPhoto src={d.lostPhoto} size={44} className="rounded-[12px]" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- small static icon
+            <img
+              src="/assets/desktop/report-document.svg"
+              alt=""
+              width={40}
+              height={40}
+            />
+          )}
+          <b
+            className={cn(
+              "min-w-0 text-[22px] leading-[30px] font-bold",
+              d.submitted ? "text-[#246746]" : "text-[#653097]"
+            )}
+          >
+            Your report{d.pet?.trim() ? `: ${d.pet.trim()}` : ""}
+          </b>
+        </div>
+        <b
+          className={cn(
+            "mt-3.5 text-[22px] leading-[30px] font-bold",
+            d.submitted ? "text-[#20865a]" : "text-[#8232c8]"
+          )}
+        >
+          {d.submitted ? "Published" : "Unpublished"}
+        </b>
+        <p
+          className={cn(
+            "mt-2 text-[13px] leading-[18px]",
+            d.submitted ? "text-[#246746]" : "text-[#76519e]"
+          )}
+        >
+          {looks.length > 0 && <span className="block">{looks.join(" · ")}</span>}
+          <span className="block">{lastSeenText(d)}</span>
+        </p>
+        <div className="mt-auto flex items-center gap-5 pt-3">
+          <button
+            type="button"
+            aria-expanded={editing}
+            onClick={() => openReportEditor() || setView(editing ? null : "edit")}
+            className="flex h-8 cursor-pointer items-center gap-2 text-[15px] font-bold text-navy underline decoration-1 underline-offset-[6px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} />
+            {editing ? "Done" : "Edit"}
+          </button>
+          {!editing && (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setView(open ? null : "full")}
+              className="h-8 cursor-pointer text-[15px] font-bold text-navy hover:underline"
+            >
+              {open ? "Hide full report ▴" : "Full report ▾"}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="flex items-start gap-3 lg:gap-5 xl:hidden">
         <PetPhoto
           src={d.lostPhoto}
           emoji={speciesEmoji(sp)}
@@ -548,7 +736,7 @@ function ReportSummary({
         <button
           type="button"
           aria-expanded={editing}
-          onClick={() => setView(editing ? null : "edit")}
+          onClick={() => openReportEditor() || setView(editing ? null : "edit")}
           className="flex shrink-0 cursor-pointer items-center gap-1 text-[13.5px] font-bold text-navy hover:underline lg:gap-1.5 lg:text-[15px]"
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
@@ -557,7 +745,7 @@ function ReportSummary({
         </button>
       </div>
       {editing && (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 xl:col-span-2 xl:row-start-2 xl:rounded-[20px] xl:border xl:border-[#e8dff2] xl:bg-[#faf8fd] xl:p-6">
           <PhotoRow d={d} thumb={false} />
           <ReportFields d={d} />
           <p className="text-xs text-muted-foreground">
@@ -575,7 +763,7 @@ function ReportSummary({
         </div>
       )}
       {open && (
-        <div className="flex flex-col gap-4 pl-0 md:pl-[76px]">
+        <div className="flex flex-col gap-4 pl-0 md:pl-[76px] xl:col-span-2 xl:row-start-2 xl:rounded-[20px] xl:border xl:border-[#e8dff2] xl:bg-[#faf8fd] xl:p-6">
           <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[14px] leading-[19px]">
             {rows.map((f) => (
               <div key={f.k} className="contents">
@@ -739,12 +927,13 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
     return () => window.removeEventListener(MAKE_EVENT, open)
   }, [])
   return (
-    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8">
+    // computer: Desktop / Sharing — one lilac glass panel, the post and the poster as two buttons; the one chosen opens under them
+    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:mt-0 xl:rounded-[20px] xl:border xl:border-[#e1d5ee] xl:bg-linear-to-r xl:from-[#fcf9ff] xl:via-[rgb(242_234_251/0.8)] xl:to-[#faf6fe] xl:p-6">
       <SectionHead
         id="ws-share"
         title="Help more people find your pet"
-        titleClass="lg:text-[24px] lg:leading-[28px]"
-        textClass="lg:text-[15px] lg:leading-[21px] lg:text-sub"
+        titleClass="lg:text-[24px] lg:leading-[28px] xl:leading-[32px] xl:font-bold xl:text-d-title"
+        textClass="lg:text-[15px] lg:leading-[21px] lg:text-sub xl:mt-3 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary"
       >
         <span className="lg:hidden">
           A square post for social media and an A4 poster to print — both made
@@ -759,10 +948,18 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
       </Button>
 
       {/* a computer: one row each — picture, what it is, its button; the one chosen opens under its row */}
-      <ul className="mt-2 hidden flex-col lg:flex">
+      <ul className="mt-2 hidden flex-col lg:flex xl:mt-6 xl:grid xl:grid-cols-[364px_364px_minmax(0,1fr)] xl:gap-x-6 xl:gap-y-6">
         {SHARE_ROWS.map((r) => (
-          <li key={r.format}>
-            <div className="flex items-center gap-8 py-6">
+          <li key={r.format} className="xl:contents">
+            <button
+              type="button"
+              aria-expanded={making === r.format}
+              onClick={() => setMaking(making === r.format ? null : r.format)}
+              className="hidden h-12 cursor-pointer items-center rounded-[12px] border border-[#cfc1e1] bg-white px-[19px] text-left text-[17px] font-bold text-navy transition-colors hover:border-[#9162ce] hover:bg-[#f3edfc] aria-expanded:border-navy aria-expanded:bg-[#e5daf8] xl:row-start-1 xl:flex"
+            >
+              {r.title}
+            </button>
+            <div className="flex items-center gap-8 py-6 xl:hidden">
               {/* eslint-disable-next-line @next/next/no-img-element -- small static picture */}
               <img
                 src={r.pic}
@@ -791,16 +988,18 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
               </Button>
             </div>
             {making === r.format && (
-              <Maker
-                key={making}
-                format={making}
-                onClose={() => setMaking(null)}
-              />
+              <div className="xl:col-span-3 xl:row-start-2">
+                <Maker
+                  key={making}
+                  format={making}
+                  onClose={() => setMaking(null)}
+                />
+              </div>
             )}
           </li>
         ))}
       </ul>
-      <p className="mt-2 hidden text-[15px] leading-[21px] text-sub lg:block">
+      <p className="mt-2 hidden text-[15px] leading-[21px] text-sub lg:block xl:mt-5 xl:text-[#77738d]">
         Both use your report details. Check your contact information before
         sharing.
       </p>
@@ -836,6 +1035,9 @@ const SHARE_ROWS: {
 
 /** A computer: the post or the poster, opened in place — the contact to put on it on the left, the picture on the
     right (click it to see it big), and what to do with it. Nothing is posted by the app. */
+/** computer: the Maker's actions, 48 high with 12 px corners */
+const MAKER_BTN = "xl:h-12 xl:rounded-[12px] xl:px-6 xl:text-[16px]"
+
 function Maker({
   format,
   onClose,
@@ -851,19 +1053,25 @@ function Maker({
   useEffect(() => {
     box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
   }, [])
-  const label = "flex flex-col gap-1 text-[13.5px] font-bold text-navy"
+  const label =
+    "flex flex-col gap-1 text-[13.5px] font-bold text-navy xl:gap-2 xl:text-[16px] xl:text-d-title"
+  // computer: the design system's form field (48 high, 14 px corners, a lilac rim)
+  const field = cn(
+    inputCls,
+    "xl:h-12 xl:rounded-[14px] xl:border xl:border-[#d9cfea] xl:px-4 xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:hover:border-[#ad8bd7] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.14)]"
+  )
   const opt = (
     <span className="font-normal text-muted-foreground">(optional)</span>
   )
   return (
     <div
       ref={box}
-      className="grid scroll-mb-40 grid-cols-[minmax(0,1fr)_auto] gap-x-12 pb-8 pl-28"
+      className="grid scroll-mb-40 grid-cols-[minmax(0,1fr)_auto] gap-x-12 pb-8 pl-28 xl:gap-x-14 xl:pt-2 xl:pb-0 xl:pl-0"
       aria-label={isPost ? "Social media post" : "Printable poster"}
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 xl:max-w-[752px] xl:gap-5">
         <div className="flex items-start justify-between gap-4">
-          <p className="text-[15px] leading-[21px] text-sub">
+          <p className="text-[15px] leading-[21px] text-sub xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">
             Add the contact to show on the {isPost ? "post" : "poster"}.
           </p>
           <button
@@ -882,11 +1090,11 @@ function Maker({
             onChange={(e) => k.setName(e.target.value)}
             placeholder="First name is enough"
             autoComplete="given-name"
-            className={inputCls}
+            className={field}
             aria-invalid={k.tried && !k.name.trim()}
           />
         </label>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 xl:gap-5">
           <label className={label}>
             <span>Phone number {opt}</span>
             <input
@@ -895,7 +1103,7 @@ function Maker({
               onChange={(e) => k.setPhone(e.target.value)}
               placeholder="+351 900 000 000"
               autoComplete="tel"
-              className={inputCls}
+              className={field}
               aria-invalid={(k.tried && !k.ph && !k.em) || !k.phoneOk}
             />
             {!k.phoneOk && (
@@ -912,7 +1120,7 @@ function Maker({
               onChange={(e) => k.setEmail(e.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
-              className={inputCls}
+              className={field}
               aria-invalid={(k.tried && !k.ph && !k.em) || !k.emailOk}
             />
             {!k.emailOk && (
@@ -922,19 +1130,20 @@ function Maker({
             )}
           </label>
         </div>
-        <p className="text-[13px] font-semibold text-magenta">
+        <p className="text-[13px] font-semibold text-magenta xl:text-[15px] xl:leading-[23px] xl:font-normal xl:text-[#77738d]">
           A phone number, an email or both. Everyone who sees the{" "}
           {isPost ? "post" : "poster"} will see this contact.
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
           {isPost ? (
             <>
-              <Button onClick={k.share} disabled={!pic} className="h-11 px-6">
+              <Button onClick={k.share} disabled={!pic} className={cn("h-11 px-6", MAKER_BTN)}>
                 <ShareIcon />
                 Share
               </Button>
               <Button
                 variant="outline"
+                className={MAKER_BTN}
                 onClick={() => k.save("post")}
                 disabled={!pic}
               >
@@ -944,12 +1153,13 @@ function Maker({
             </>
           ) : (
             <>
-              <Button onClick={k.print} disabled={!pic} className="h-11 px-6">
+              <Button onClick={k.print} disabled={!pic} className={cn("h-11 px-6", MAKER_BTN)}>
                 <PrintIcon />
                 Print
               </Button>
               <Button
                 variant="outline"
+                className={MAKER_BTN}
                 onClick={() => k.save("poster")}
                 disabled={!pic}
               >
@@ -962,7 +1172,7 @@ function Maker({
             type="button"
             onClick={() => setBig(true)}
             disabled={!pic}
-            className={cn(textBtn, "ml-2 text-[14px] underline")}
+            className={cn(textBtn, "ml-2 text-[14px] underline xl:text-[15px]")}
           >
             See it full size
           </button>
@@ -983,8 +1193,8 @@ function Maker({
             className={cn(
               "rounded-[14px] shadow-lift",
               isPost
-                ? "aspect-square w-[260px]"
-                : "aspect-[1240/1754] w-[220px]"
+                ? "aspect-square w-[260px] xl:w-[340px]"
+                : "aspect-[1240/1754] w-[220px] xl:w-[260px]"
             )}
           />
         ) : (
@@ -992,8 +1202,8 @@ function Maker({
             className={cn(
               "grid place-items-center rounded-[14px] bg-tint text-xs text-muted-foreground",
               isPost
-                ? "aspect-square w-[260px]"
-                : "aspect-[1240/1754] w-[220px]"
+                ? "aspect-square w-[260px] xl:w-[340px]"
+                : "aspect-[1240/1754] w-[220px] xl:w-[260px]"
             )}
           >
             …
@@ -1003,23 +1213,54 @@ function Maker({
       {big && pic && (
         <BigPicture
           url={pic.url}
-          alt={isPost ? "Social media post" : "A4 poster"}
+          alt={isPost ? "Social media post" : "A4 print poster"}
           onClose={() => setBig(false)}
+          actions={
+            isPost ? (
+              <>
+                <button type="button" onClick={k.share} className={BIG_ACT}>
+                  <ShareIcon />
+                  Share
+                </button>
+                <button type="button" onClick={() => k.save("post")} className={BIG_ACT}>
+                  <SaveIcon />
+                  Save
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" onClick={k.print} className={BIG_ACT}>
+                  <PrintIcon />
+                  Print
+                </button>
+                <button type="button" onClick={() => k.save("poster")} className={BIG_ACT}>
+                  <SaveIcon />
+                  Save A4
+                </button>
+              </>
+            )
+          }
         />
       )}
     </div>
   )
 }
 
+/** Share / Save under the big picture on a computer: navy words with their icon. */
+const BIG_ACT = "flex cursor-pointer items-center gap-2 text-[15px] font-bold text-navy hover:text-[#8052c1]"
+
 /** The post or the poster big, over the page; a click anywhere, × or Esc closes it. */
 function BigPicture({
   url,
   alt,
   onClose,
+  actions,
 }: {
   url: string
   alt: string
   onClose: () => void
+  /** computer: what to do with it, under the picture (Share · Save, Print · Save A4) */
+  actions?: React.ReactNode
 }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose()
@@ -1027,25 +1268,46 @@ function BigPicture({
     return () => window.removeEventListener("keydown", esc)
   }, [onClose])
   return (
+    // computer (D · L13b / L13c): a white card over a lilac veil — the title and ×, the picture with a thin lilac
+    // edge, and what to do with it underneath; a click outside still closes it
     <div
       role="dialog"
       aria-modal="true"
       aria-label={alt}
       onClick={onClose}
-      className="fixed inset-0 z-[950] grid cursor-zoom-out place-items-center bg-navy/55 p-8"
+      className="fixed inset-0 z-[950] grid cursor-zoom-out place-items-center bg-navy/55 p-8 xl:cursor-default xl:bg-[rgb(77_92_170/0.4)]"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- a picture drawn on this device (blob: URL) */}
-      <img
-        src={url}
-        alt={alt}
-        className="max-h-[calc(100svh-64px)] max-w-full rounded-[16px] shadow-[0_24px_60px_rgb(16_40_139/0.35)]"
-      />
+      <div
+        onClick={(e) => {
+          if (window.matchMedia("(min-width: 1280px)").matches) e.stopPropagation()
+        }}
+        className="contents xl:flex xl:w-[470px] xl:flex-col xl:items-center xl:gap-6 xl:rounded-[24px] xl:bg-white xl:px-7 xl:pt-6 xl:pb-7 xl:shadow-[0_24px_60px_rgb(40_40_120/0.22)]"
+      >
+        <div className="hidden w-full items-center justify-between xl:flex">
+          <b className="text-[20px] leading-7 font-bold text-[#101036]">{alt}</b>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="grid size-8 cursor-pointer place-items-center rounded-[10px] text-[26px] leading-none text-[#69649a] hover:bg-[#f1ebfb]"
+          >
+            ×
+          </button>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a picture drawn on this device (blob: URL) */}
+        <img
+          src={url}
+          alt={alt}
+          className="max-h-[calc(100svh-64px)] max-w-full rounded-[16px] shadow-[0_24px_60px_rgb(16_40_139/0.35)] xl:max-h-[min(420px,calc(100svh-240px))] xl:max-w-[416px] xl:rounded-[18px] xl:border xl:border-[#d8c8ee] xl:shadow-none"
+        />
+        {actions && <div className="hidden items-center gap-8 xl:flex">{actions}</div>}
+      </div>
       <button
         type="button"
         onClick={onClose}
         autoFocus
         aria-label="Close"
-        className="absolute top-5 right-5 grid size-11 cursor-pointer place-items-center rounded-full bg-white text-2xl leading-none text-navy shadow-soft hover:bg-tint"
+        className="absolute top-5 right-5 grid size-11 cursor-pointer place-items-center rounded-full bg-white text-2xl leading-none text-navy shadow-soft hover:bg-tint xl:hidden"
       >
         ×
       </button>
@@ -1896,7 +2158,8 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             onClick={() =>
               setFolds((f) => ({ ...f, [fold.key]: !f[fold.key] }))
             }
-            className="flex cursor-pointer items-baseline gap-2 self-start text-left text-navy"
+            // computer hover (Figma Desktop / Nearby / Places to ask): a lilac highlight behind the words
+            className="flex cursor-pointer items-baseline gap-2 self-start text-left text-navy xl:-mx-1 xl:rounded-[4px] xl:px-1 xl:hover:bg-[#d6c4f2]"
           >
             <b className="text-[13px] font-extrabold">{title}</b>
             {!open && (
@@ -2193,7 +2456,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                   onClick={() => setDir(dir === p.id ? null : p.id)}
                   className={cn(
                     textBtn,
-                    "flex shrink-0 items-center gap-1 pt-0.5 text-[13.5px] underline"
+                    "flex shrink-0 items-center gap-1 pt-0.5 text-[13.5px] underline",
+                    // computer hover (Figma Desktop / Nearby / Directions): a lilac highlight behind the link
+                    "xl:-mx-1 xl:rounded-[4px] xl:px-1 xl:hover:bg-[#d6c4f2]"
                   )}
                 >
                   Directions
@@ -2471,17 +2736,18 @@ function NextSteps({
             ? "Check them"
             : "Show"
   return (
-    <section className="flex flex-col gap-3">
+    // computer: Desktop / Search workspace / Your next steps — a quiet lilac panel; the count and "All steps" on the right
+    <section className="flex flex-col gap-3 xl:gap-4 xl:rounded-[18px] xl:border xl:border-[#e8dff2] xl:bg-[#faf8fd] xl:p-6">
       <div
         id="ws-steps"
-        className="flex scroll-mt-24 items-end justify-between gap-3"
+        className="flex scroll-mt-24 items-end justify-between gap-3 xl:items-center xl:gap-0"
       >
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-section lg:text-[24px] lg:leading-[28px]">
+        <div className="flex flex-col gap-0.5 xl:contents">
+          <h2 className="text-section lg:text-[24px] lg:leading-[28px] xl:mr-auto xl:leading-[32px] xl:font-bold xl:text-d-title">
             <span className="lg:hidden">{title}</span>
             <span className="hidden lg:inline">Your next steps</span>
           </h2>
-          <p className="text-[13.5px] leading-[19px] text-muted-foreground lg:text-[15px] lg:leading-[21px]">
+          <p className="text-[13.5px] leading-[19px] text-muted-foreground lg:text-[15px] lg:leading-[21px] xl:mr-14 xl:text-[#77738d]">
             {done} of {steps.length} done
             {open ? " · tick what you’ve done — nothing here is required." : ""}
           </p>
@@ -2490,7 +2756,7 @@ function NextSteps({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cn(textBtn, "shrink-0 text-[13px] lg:text-[15px]")}
+          className={cn(textBtn, "shrink-0 text-[13px] lg:text-[15px] xl:min-w-[120px] xl:text-left xl:text-[#8052c1]")}
         >
           {open ? "Hide ▴" : `All steps ▾`}
         </button>
@@ -2509,7 +2775,7 @@ function NextSteps({
               />
               <span className="flex min-w-0 flex-col gap-0.5 lg:flex-1">
                 {st.id === first && (
-                  <span className="text-[11px] font-extrabold tracking-wide text-teal uppercase lg:text-[12px]">
+                  <span className="text-[11px] font-extrabold tracking-wide text-teal uppercase lg:text-[12px] xl:hidden">
                     Do this first
                   </span>
                 )}
@@ -2518,14 +2784,14 @@ function NextSteps({
                     "text-[14px] leading-[19px] lg:text-[17px] lg:leading-[23px]",
                     st.done
                       ? "text-muted-foreground line-through decoration-1"
-                      : "text-navy",
-                    st.id === first && "font-bold lg:font-extrabold"
+                      : "text-navy xl:text-d-title",
+                    st.id === first && "font-bold lg:font-extrabold xl:text-[19px] xl:leading-[26px] xl:font-bold"
                   )}
                 >
                   {st.text}
                 </span>
                 {why[st.id] && !st.done && (
-                  <span className="hidden text-[15px] leading-[21px] text-muted-foreground lg:block">
+                  <span className="hidden text-[15px] leading-[21px] text-muted-foreground lg:block xl:text-[#77738d]">
                     {why[st.id]}
                   </span>
                 )}
@@ -2554,7 +2820,7 @@ function NextSteps({
                   <Button
                     variant={st.id === first ? "default" : "outline"}
                     size="sm"
-                    className="hidden h-11 shrink-0 px-6 text-[15px] lg:inline-flex"
+                    className="hidden h-11 shrink-0 px-6 text-[15px] lg:inline-flex xl:h-12 xl:min-w-[196px] xl:rounded-[12px] xl:text-[16px]"
                     aria-expanded={
                       st.tool === "publish" ? publishing : undefined
                     }
@@ -2872,7 +3138,6 @@ function AskClue(p: ToolProps) {
   const { d, groups } = p
   const chat = d.search?.chat ?? []
   const { speaking, toggle } = useReadAloud()
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [v, setV] = useState("")
   const [thinking, setThinking] = useState(false)
@@ -3161,11 +3426,11 @@ function AskClue(p: ToolProps) {
         ? `The ${it} was found near ${place} and is ${(x.now ?? "with someone who took it in").toLowerCase()}.`
         : `The ${it} was only spotted near ${place} — nobody has taken it in.`
     if (a.action === "contact") {
-      say(`${about} I’m opening a message to ${who} — it goes through buddy.`, {
+      // the contact link is under the message: the person opens it — Clue doesn't leave the workspace by himself
+      return say(`${about} You can write to ${who} with the link below — it goes through buddy.`, {
         animals: [x.key],
         contact: true,
       })
-      return router.push(`${SEARCH.match(x.key)}?contact=1`)
     }
     if (a.action === "show") {
       say(`${about} I’ve marked it on the map.`, {
@@ -3238,8 +3503,10 @@ function AskClue(p: ToolProps) {
     ask(hit, t, true)
   }
   // suggestions are tinted, not white: white is Clue's side of the conversation
-  const chip =
-    "cursor-pointer rounded-full bg-periwinkle/25 px-3 py-1.5 text-[13px] font-bold text-navy hover:bg-periwinkle/40"
+  const chip = cn(
+    "cursor-pointer rounded-full bg-periwinkle/25 px-3 py-1.5 text-[13px] font-bold text-navy hover:bg-periwinkle/40",
+    deskChat.chip
+  )
 
   // folded, Clue waits in the corner and says what to do with him; tapping him opens the line and his answers
   if (!open)
@@ -3248,9 +3515,17 @@ function AskClue(p: ToolProps) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask Clue a question"
-        className="group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))]"
+        className="group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] xl:static xl:z-auto xl:mt-4 xl:items-center xl:gap-6 xl:self-end"
       >
-        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
+        {/* computer (Figma Desktop / Clue / Ask me invitation): at the foot of the page, a lavender glass bubble and the big Clue */}
+        <span className="relative hidden h-[108px] w-[396px] flex-col justify-center gap-2 pr-10 pl-6 text-left xl:flex">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the bubble's shape */}
+          <img src="/assets/desktop/ask-bubble.svg" alt="" aria-hidden width={396} height={108} className="absolute inset-0 size-full" />
+          <b className="relative text-[22px] leading-[28px] font-bold text-[#8052c1]">Have a question?</b>
+          <span className="relative text-[19px] leading-[28px] text-[#76519e] underline group-hover:text-[#5e3a8c]">Click me — I’m here to help.</span>
+        </span>
+        <Image src="/assets/desktop/clue-ask.png" alt="" width={220} height={220} className="pointer-events-none hidden size-[220px] transition-transform select-none group-hover:-translate-y-1 xl:block" />
+        <span className="speech-right mb-9 xl:hidden rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px]">
           {/* tap on a phone or tablet, click on a computer */}
           <span className="lg:hidden">Questions? Tap me</span>
           <span className="hidden lg:inline">Questions? Click me</span>
@@ -3265,33 +3540,40 @@ function AskClue(p: ToolProps) {
           state="hello"
           width={92}
           alt=""
-          className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block"
+          className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block xl:hidden"
         />
       </button>
     )
 
   return (
     // open: Clue's answers above the line; on a computer on the right, level with the page's right edge
-    <div className="fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] lg:left-auto lg:mx-0 lg:w-[460px]">
+    // (computer: one card — Desktop / Chat / Floating Clue assistant, D · S06)
+    <div
+      className={cn(
+        "fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] lg:left-auto lg:mx-0 lg:w-[460px] xl:right-[max(2rem,calc((100vw-1240px)/2))] xl:bottom-8 xl:max-w-none",
+        deskChat.card
+      )}
+    >
       {open && (
         <div
           ref={panelRef}
-          className="relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift"
+          className={cn("relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift xl:gap-4", deskChat.panel)}
           role="dialog"
           aria-label="Clue"
         >
+          <DeskChatHead />
           {/* the close cross stays in the top right corner while the answers scroll */}
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close"
-            className="absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-[#f6f7fc] text-2xl leading-none text-navy hover:bg-tint"
+            className={cn("absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-[#f6f7fc] text-2xl leading-none text-navy hover:bg-tint", deskChat.close)}
           >
             ×
           </button>
           <div
             ref={scrollRef}
-            className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-12"
+            className={cn("flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-12", deskChat.list)}
           >
             {!chat.length && (
               <Bubble
@@ -3305,7 +3587,7 @@ function AskClue(p: ToolProps) {
               m.from === "me" ? (
                 <p
                   key={m.id}
-                  className="speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white"
+                  className={cn("speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white", deskChat.mine)}
                 >
                   {m.text}
                 </p>
@@ -3373,7 +3655,7 @@ function AskClue(p: ToolProps) {
                 Clue is thinking…
               </p>
             )}
-            <div className="flex flex-wrap gap-1.5" aria-label="Suggestions">
+            <div className={cn("flex flex-wrap gap-1.5", deskChat.chips)} aria-label="Suggestions">
               <button
                 type="button"
                 onClick={() => send("What should I do first?")}
@@ -3409,7 +3691,7 @@ function AskClue(p: ToolProps) {
       )}
       <div className="relative flex items-center gap-2">
         <form
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift lg:rounded-[32px] lg:p-2 lg:pl-3"
+          className={cn("flex min-w-0 flex-1 items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift lg:rounded-[32px] lg:p-2 lg:pl-3", deskChat.line)}
           onSubmit={(e) => {
             e.preventDefault()
             // while Clue is still thinking, keep what was typed
@@ -3425,19 +3707,20 @@ function AskClue(p: ToolProps) {
             autoFocus
             placeholder="Ask Clue a question…"
             aria-label="Ask Clue"
-            className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3] lg:h-12 lg:text-[16px]"
+            className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3] lg:h-12 lg:text-[16px] xl:pl-0 xl:text-[17px] xl:placeholder:text-[#69649a]"
           />
           <MicButton value={v} onText={setV} />
           <Button
             type="submit"
             size="icon-sm"
             aria-label="Send"
-            className="size-10"
+            className="size-10 xl:rounded-[14px] xl:bg-[#0b1e70]"
           >
             <ArrowRightIcon />
           </Button>
         </form>
       </div>
+      <p className={deskChat.foot}>Helping with {name === "your pet" ? "your pet’s" : `${name}’s`} search</p>
     </div>
   )
 }
@@ -3473,7 +3756,7 @@ function Bubble({
   // Clue speaking: a bubble as wide as what he says — not a full-width white bar, which reads as a field to type
   // in; the read-aloud button sits in line with the words
   const bubble = (
-    <div className="speech-left flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft">
+    <div className={cn("speech-left flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft", deskChat.msg)}>
       <p className="py-[7px] whitespace-pre-line">
         {!a ? (
           text
@@ -3527,7 +3810,7 @@ function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
   if (tool === "share") return <PostInChat format="post" />
   if (tool === "poster") return <PostInChat format="poster" />
   if (tool === "edit")
-    return btn("Edit my report", () => router.push(REPORT_PATH), "outline")
+    return btn("Edit my report", () => openReportEditor() || router.push(REPORT_PATH), "outline")
   if (tool === "publish")
     return p.d.submitted
       ? null
@@ -3668,17 +3951,31 @@ const PrintIcon = () => (
 
 type Pic = { blob: Blob; url: string }
 
+/** A computer (≥ 1280 px): the pictures take the computer's design (D · L13b / L13c). */
+function useDesk() {
+  const [desk, setDesk] = useState(false)
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 1280px)")
+    const on = () => setDesk(m.matches)
+    on()
+    m.addEventListener("change", on)
+    return () => m.removeEventListener("change", on)
+  }, [])
+  return desk
+}
+
 /** Both pictures, redrawn from the report and the contact whenever they change. */
 function usePictures(card: string, only?: PostFormat) {
   const [pics, setPics] = useState<Partial<Record<PostFormat, Pic>>>({})
   const urls = useRef<string[]>([])
+  const desk = useDesk()
   useEffect(() => {
     let live = true
     const t = setTimeout(async () => {
       try {
         const formats: PostFormat[] = only ? [only] : ["post", "poster"]
         const blobs = await Promise.all(
-          formats.map((f) => drawMissingPost(JSON.parse(card), f))
+          formats.map((f) => drawMissingPost(JSON.parse(card), f, desk))
         )
         if (!live) return
         urls.current.forEach((u) => URL.revokeObjectURL(u))
@@ -3694,7 +3991,7 @@ function usePictures(card: string, only?: PostFormat) {
       live = false
       clearTimeout(t)
     }
-  }, [card, only])
+  }, [card, only, desk])
   return pics
 }
 
@@ -4144,29 +4441,30 @@ function CloseSearchDialog({
   if (!open) return null
   return (
     <div
-      className="fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-5"
+      className={cn("fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-5", deskDialog.overlay)}
       role="dialog"
       aria-modal="true"
       aria-labelledby="close-search-title"
     >
-      <div className="flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]">
-        <div className="flex items-center gap-3">
-          <Clue state="no-results" width={56} alt="" />
-          <h2 id="close-search-title" className="text-[18px] font-extrabold">
+      <div className={cn("flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]", deskDialog.card)}>
+        <div className={cn("flex items-center gap-3", deskDialog.head)}>
+          <Clue state="no-results" width={56} alt="" className="xl:hidden" />
+          <ClueGlass width={48} className="hidden xl:block" />
+          <h2 id="close-search-title" className={cn("text-[18px] font-extrabold", deskDialog.title)}>
             Close your search?
           </h2>
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className={cn("text-sm text-muted-foreground", deskDialog.text)}>
           {published
             ? "Your report will be removed from the map, and you will stop receiving notifications about potential matches."
             : "Your saved report and its potential matches will be deleted from this device."}
         </p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
+        <div className={cn("flex flex-wrap justify-end gap-2", deskDialog.row)}>
+          <Button variant="outline" className={cn(deskDialog.btn, deskDialog.white)} onClick={onClose}>
             Keep searching
           </Button>
           <Button
-            className="bg-magenta hover:bg-magenta/90"
+            className={cn("bg-magenta hover:bg-magenta/90", deskDialog.btn, "xl:bg-primary xl:hover:bg-[#254bc2]")}
             onClick={() => {
               markEnding()
               router.push("/")

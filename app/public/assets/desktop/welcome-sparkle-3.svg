@@ -1,0 +1,34 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="13.44" height="13.44" viewBox="0 0 13.44 13.44" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Welcome sparkle" clip-path="url(#clip0_0_101)">
+<g id="Vector" filter="url(#filter0_di_0_101)">
+<path d="M6.72 0.56C6.16 5.04 5.04 6.16 0.56 6.72C5.04 7.28 6.16 8.4 6.72 12.88C7.28 8.4 8.4 7.28 12.88 6.72C8.4 6.16 7.28 5.04 6.72 0.56Z" fill="url(#paint0_linear_0_101)" stroke-width="0.7" stroke="#E8F7FF"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_di_0_101" x="-4.48341" y="-2.48341" width="22.4068" height="22.4068" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2"/>
+<feGaussianBlur stdDeviation="2.5"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.407843 0 0 0 0 0.552941 0 0 0 0 1 0 0 0 0.4 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_101"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_101" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="-0.7" dy="-0.7"/>
+<feGaussianBlur stdDeviation="0.75"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.8 0"/>
+<feBlend mode="normal" in2="shape" result="effect2_innerShadow_0_101"/>
+</filter>
+<linearGradient id="paint0_linear_0_101" x1="2.02964" y1="2.65503" x2="11.4104" y2="10.785" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="0.32" stop-color="#D9FAFF"/>
+<stop offset="0.58" stop-color="#85BBFF"/>
+<stop offset="0.8" stop-color="#B6ADFF"/>
+<stop offset="1" stop-color="#F2E6FF"/>
+</linearGradient>
+<clipPath id="clip0_0_101">
+<rect width="13.44" height="13.44" fill="white"/>
+</clipPath>
+</defs>
+</svg>

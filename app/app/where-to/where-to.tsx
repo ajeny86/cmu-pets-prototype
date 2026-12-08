@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { REPORT_PATH, startLostReport } from "@/lib/guide"
 import { update, useBuddy } from "@/lib/store"
 import { Clue } from "@/components/buddy/clue"
+import { ClueCalm } from "@/components/buddy/desktop"
 import { AiNote, LinkCard } from "@/components/buddy/kit"
 import { Badge } from "@/components/ui/badge"
 
@@ -34,7 +35,8 @@ export function WhereTo() {
   return (
     <>
       <div className="flex items-end gap-2">
-        <Clue state="no-results" width={96} />
+        <Clue state="no-results" width={96} className="xl:hidden" />
+        <ClueCalm width={110} className="hidden xl:block" />
         <AiNote className="flex-1">
           {s.pending && <p className="mb-1 text-muted-foreground italic">“{s.pending}”</p>}
           I’m not sure what you need. Where should I take you?

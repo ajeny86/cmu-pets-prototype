@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
+import { DESK_INPUT_STATES } from "@/components/buddy/desktop"
 import { usePhotoBusy, whilePhotoLoads } from "@/lib/photo-busy"
 import { dismissToast, useToast } from "@/lib/toast"
 import { useDictation } from "@/lib/ai/speech"
@@ -224,11 +225,15 @@ export function MicButton({
         toggle()
       }}
       className={cn(
-        "shrink-0 hover:bg-mint aria-pressed:animate-pulse aria-pressed:bg-topic-pink aria-busy:animate-spin aria-busy:bg-mint",
+        "group/mic shrink-0 hover:bg-mint aria-pressed:animate-pulse aria-pressed:bg-topic-pink aria-busy:animate-spin aria-busy:bg-mint xl:rounded-full xl:hover:bg-[rgb(239_235_255/0.35)]",
         className
       )}
     >
-      <Image src="/assets/mic.svg" alt="" width={22} height={22} />
+      <Image src="/assets/mic.svg" alt="" width={22} height={22} className="xl:hidden" />
+      {/* computer: Desktop / Interactive / Dictate */}
+      <Image src="/assets/desktop/mic.svg" alt="" width={14.39} height={19.89} className="hidden xl:block xl:group-hover/mic:hidden" style={{ width: 14.39, height: 19.89 }} />
+      {/* hover: the filled microphone, like the camera (Figma 1625:552) */}
+      <Image src="/assets/desktop/mic-filled.svg" alt="" width={14.39} height={19.89} className="hidden xl:group-hover/mic:block" style={{ width: 14.39, height: 19.89 }} />
     </Button>
   )
 }
@@ -255,7 +260,13 @@ export function AskBar({
   }
   return (
     <form
-      className={cn("flex items-center gap-1.5 rounded-[28px] bg-white py-1.5 pr-1.5 pl-4 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]", className)}
+      className={cn(
+        "flex items-center gap-1.5 rounded-[28px] bg-white py-1.5 pr-1.5 pl-4 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]",
+        // computer: Desktop / Chat / Message composer
+        "xl:min-h-16 xl:gap-3 xl:rounded-[20px] xl:border xl:border-[#dfd4f6] xl:pr-3 xl:pl-5 xl:shadow-[0_8px_24px_rgb(117_97_206/0.12)] xl:focus-within:shadow-[0_8px_24px_rgb(117_97_206/0.12)]",
+        DESK_INPUT_STATES,
+        className
+      )}
       onSubmit={(e) => {
         e.preventDefault()
         send()
@@ -266,7 +277,7 @@ export function AskBar({
         onChange={(e) => setV(e.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-navy outline-none placeholder:text-[#767fa3]"
+        className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-navy outline-none placeholder:text-[#767fa3] xl:text-[17px] xl:placeholder:text-d-secondary"
       />
       <MicButton value={v} onText={setV} />
       {sendLabel ? (
@@ -274,8 +285,8 @@ export function AskBar({
           {sendLabel}
         </Button>
       ) : (
-        <Button type="submit" size="icon-sm" aria-label="Send" className="size-10">
-          <ArrowRightIcon />
+        <Button type="submit" size="icon-sm" aria-label="Send" className="size-10 xl:bg-d-send xl:hover:bg-[#203b9c] xl:hover:shadow-none">
+          <ArrowRightIcon className="xl:size-4" />
         </Button>
       )}
     </form>

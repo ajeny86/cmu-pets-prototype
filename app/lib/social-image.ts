@@ -141,8 +141,9 @@ function fitOne(ctx: CanvasRenderingContext2D, family: string, text: string, wid
   return size
 }
 
-/** Draws the announcement and returns it as a PNG. */
-export async function drawMissingPost(card: PostCard, format: PostFormat): Promise<Blob> {
+/** Draws the announcement and returns it as a PNG. `desk`: the computer's design (Figma D · L13b / L13c) — a white
+    card with a navy headline and contact bar, and a plain black-and-white poster; phones and tablets keep the classic one. */
+export async function drawMissingPost(card: PostCard, format: PostFormat, desk = false): Promise<Blob> {
   const { w: W, h: H } = POST_SIZE[format]
   const canvas = document.createElement("canvas")
   canvas.width = W
@@ -160,9 +161,130 @@ export async function drawMissingPost(card: PostCard, format: PostFormat): Promi
   const how = card.phone && card.email ? "Contact" : card.phone ? "Call or text" : card.email ? "Email" : "Contact"
   const ask = `Seen ${card.name || `this ${card.species}`}? ${how} ${card.contactName}`
 
-  if (format === "post") drawPost()
-  else drawPoster()
+  if (format === "post") (desk ? drawPostDesk : drawPost)()
+  else (desk ? drawPosterDesk : drawPoster)()
   return new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error("no image"))), "image/png"))
+
+  /* Computer · square social post (D · L13b): white, "MISSING DOG" in navy with buddy in green, the photo with the name
+     and what it looks like beside it, "Last seen near" in lilac, the date under the photo, the contact on a navy bar. */
+  function drawPostDesk() {
+    const pad = 62
+    const inner = W - pad * 2
+    const D = { title: "#101036", sub: "#69649a", lilac: "#8052c1", navy: "#10288b", green: "#12a150" }
+    ctx.fillStyle = C.white
+    ctx.fillRect(0, 0, W, H)
+
+    // the headline and buddy
+    const hs = fitOne(ctx, family, headline, inner - 200, 92)
+    ctx.textBaseline = "alphabetic"
+    ctx.fillStyle = D.navy
+    ctx.font = `700 ${hs}px ${family}`
+    ctx.fillText(headline, pad, pad + hs * 0.86)
+    ctx.textAlign = "right"
+    ctx.fillStyle = D.green
+    ctx.font = `700 52px ${family}`
+    ctx.fillText("buddy", W - pad, pad + hs * 0.86 - 6)
+    ctx.textAlign = "left"
+
+    // the contact bar at the bottom
+    const askSize = 42
+    const valueSize = 42
+    const barH = 36 + askSize * 1.25 + values.length * valueSize * 1.25 + 28
+    const barY = H - pad - barH
+    ctx.fillStyle = D.navy
+    ctx.beginPath()
+    ctx.roundRect(pad, barY, inner, barH, 31)
+    ctx.fill()
+    ctx.fillStyle = C.white
+    ctx.font = `700 ${fitOne(ctx, family, ask, inner - 84, askSize, 700)}px ${family}`
+    ctx.fillText(ask, pad + 42, barY + 36 + askSize * 0.9)
+    values.forEach((v, i) => {
+      ctx.font = `700 ${fitOne(ctx, family, v, inner - 84, valueSize, 700)}px ${family}`
+      ctx.fillText(v, pad + 42, barY + 36 + askSize * 1.25 + valueSize * 1.25 * (i + 1) - valueSize * 0.3)
+    })
+
+    // "Missing since" right above the bar
+    const sinceSize = 47
+    const sinceY = card.since ? barY - 46 : barY
+    if (card.since) {
+      ctx.fillStyle = D.sub
+      ctx.font = `400 ${fitOne(ctx, family, `Missing since ${card.since}`, inner, sinceSize, 400)}px ${family}`
+      ctx.fillText(`Missing since ${card.since}`, pad, sinceY)
+    }
+
+    // the photo on the left, the name and the details beside it
+    const top = pad + hs + 66
+    const boxH = (card.since ? sinceY - sinceSize - 40 : barY - 46) - top
+    const f = frameFor(img, Math.min(inner * 0.46, boxH * 1.3), boxH)
+    drawPhoto(ctx, family, img, card.species, pad, top, f.w, f.h, 36)
+    const tx = pad + f.w + 64
+    const tw = W - pad - tx
+    const looks = (card.details[0] ?? "").split(" · ").filter(Boolean).map(cap)
+    const text = (scale: number) => [
+      block(ctx, family, title, tw, { size: Math.round((card.name ? 94 : 56) * scale), min: 34, max: 3, weight: 700, color: D.title }),
+      ...looks.map((t, i) => block(ctx, family, t, tw, { size: Math.round(42 * scale), min: 24, max: 2, weight: 400, color: D.sub, gap: i ? 6 : 26 })),
+      ...card.details.slice(1, 2).map((t) => block(ctx, family, t, tw, { size: Math.round(32 * scale), min: 22, max: 3, weight: 400, color: D.sub, gap: 10 })),
+      ...(card.place ? [block(ctx, family, "Last seen near", tw, { size: Math.round(39 * scale), min: 22, max: 1, weight: 700, color: D.lilac, gap: 34 }), block(ctx, family, card.place, tw, { size: Math.round(47 * scale), min: 24, max: 3, weight: 700, color: D.title, gap: 12 })] : []),
+    ]
+    let scale = 1
+    let bs = text(scale)
+    while (heightOf(bs) > boxH && scale > 0.5) bs = text((scale -= 0.05))
+    drawBlocks(ctx, family, bs, tx, top + Math.max(0, (Math.min(boxH, f.h) - heightOf(bs)) / 2))
+  }
+
+  /* Computer · A4 poster (D · L13c): black on white for any printer — "MISSING DOG" and the name in capitals on the
+     left, the photo in the middle, what it looks like, where and when, and the contact in big type. */
+  function drawPosterDesk() {
+    const pad = 90
+    const inner = W - pad * 2
+    const ink = "#101036"
+    ctx.fillStyle = C.white
+    ctx.fillRect(0, 0, W, H)
+
+    let y = 88
+    const hs = fitOne(ctx, family, headline, inner, 118, 700)
+    ctx.fillStyle = ink
+    ctx.font = `700 ${hs}px ${family}`
+    ctx.fillText(headline, pad, y + hs * 0.86)
+    y += Math.round(hs * 1.4)
+    if (card.name) {
+      const ns = fitOne(ctx, family, card.name.toUpperCase(), inner, 118, 700)
+      ctx.font = `700 ${ns}px ${family}`
+      ctx.fillText(card.name.toUpperCase(), pad, y + ns * 0.86)
+      y += Math.round(ns * 1.4)
+    }
+    y += 20
+
+    // the contact at the bottom
+    const askSize = 55
+    const valueSize = values.length > 1 ? 88 : 110
+    const contactH = askSize * 1.3 + values.length * valueSize * 1.2
+    const contactY = H - 110 - contactH
+    ctx.font = `400 ${fitOne(ctx, family, ask, inner, askSize, 400)}px ${family}`
+    ctx.fillText(ask, pad, contactY + askSize)
+    values.forEach((v, i) => {
+      ctx.font = `700 ${fitOne(ctx, family, v, inner, valueSize, 700)}px ${family}`
+      ctx.fillText(v, pad, contactY + askSize * 1.3 + valueSize * 1.2 * (i + 1) - valueSize * 0.2)
+    })
+
+    // the text under the photo
+    const look = card.details[0] ?? ""
+    const text = (scale: number) => [
+      ...(look ? [block(ctx, family, cap(look), inner, { size: Math.round(63 * scale), min: 34, max: 2, weight: 700, color: ink })] : []),
+      ...card.details.slice(1, 2).map((t) => block(ctx, family, t, inner, { size: Math.round(48 * scale), min: 28, max: 2, weight: 400, color: ink, gap: 10 })),
+      ...(card.place ? [block(ctx, family, `Last seen in ${card.place}`, inner, { size: Math.round(63 * scale), min: 34, max: 3, weight: 700, color: ink, gap: 30 })] : []),
+      ...(card.since ? [block(ctx, family, `Missing since ${card.since}`, inner, { size: Math.round(55 * scale), min: 30, max: 2, weight: 400, color: ink, gap: 18 })] : []),
+    ]
+    // the photo takes its own shape first (up to about half the room), the text gets smaller only if it must
+    const room = contactY - 70 - y
+    const f = frameFor(img, inner * 0.8, Math.min(720, room * 0.45))
+    let scale = 1
+    let bs = text(scale)
+    while (heightOf(bs) > room - f.h - 50 && scale > 0.5) bs = text((scale -= 0.05))
+    drawPhoto(ctx, family, img, card.species, (W - f.w) / 2, y, f.w, f.h, 0)
+    y += f.h + 50
+    drawBlocks(ctx, family, bs, pad, y)
+  }
 
   /* Square social post: a magenta headline band, the photo beside the details, the contact at the bottom. */
   function drawPost() {
