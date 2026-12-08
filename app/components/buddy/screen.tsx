@@ -24,11 +24,11 @@ export function Screen({
   width?: "narrow" | "wide"
 }) {
   return (
-    <div className="min-h-svh bg-(image:--page-grad) md:bg-[#eef1f9]">
+    <div className="min-h-svh bg-(image:--page-grad) md:bg-[#eef1f9] xl:bg-white xl:bg-none">
       <TopNav />
       <main
         className={cn(
-          "relative mx-auto flex min-h-svh w-full max-w-[393px] flex-col md:min-h-[calc(100svh-64px)] md:max-w-none md:px-8 md:pt-8 md:pb-16",
+          "relative mx-auto flex min-h-svh w-full max-w-[393px] flex-col md:min-h-[calc(100svh-64px)] md:max-w-none md:px-8 md:pt-8 md:pb-16 xl:px-[100px] xl:pt-10",
           tabBar && "pb-[calc(120px+env(safe-area-inset-bottom))]"
         )}
       >
@@ -37,9 +37,9 @@ export function Screen({
           className={cn(
             "mx-auto flex w-full flex-1 flex-col px-5 md:px-0",
             aside
-              ? "md:grid md:max-w-[1100px] md:grid-cols-[minmax(0,1fr)_minmax(300px,420px)] md:items-start md:gap-8"
+              ? "md:grid md:max-w-[1100px] md:grid-cols-[minmax(0,1fr)_minmax(300px,420px)] md:items-start md:gap-8 xl:max-w-[1240px]"
               : width === "wide"
-                ? "md:max-w-[1100px]"
+                ? "md:max-w-[1100px] xl:max-w-[1240px]"
                 : "md:max-w-[680px]",
             className
           )}

@@ -71,6 +71,13 @@ export const INTENT_PATH: Record<NonNullable<Intent>, string> = {
   shop: "/shop",
 }
 
+/** What Clue says about each part of the site, and its button. */
+const OFFER: Record<"adoption" | "services" | "shop", [string, string]> = {
+  adoption: ["Wonderful! Here are the animals looking for a new home.", "Open Adoption"],
+  services: ["Here are vets, grooming and other care for your pet.", "Open Services & Care"],
+  shop: ["Here’s the Shop — food, toys and everyday essentials.", "Open the Shop"],
+}
+
 /** Starts a new lost report (a new draft_id) from a message — everything the person said goes into its fields
     (animal, name, breed, colour, size, when, where…); nothing is made up. */
 export function startLostReport(message: string) {
@@ -98,6 +105,9 @@ export type Plan =
   | { kind: "which-pet"; text: string; pets: { id: string; name: string }[] }
   /** "Check my report" with several: which one — a published search or a draft? */
   | { kind: "which-report"; reports: { id: string; label: string; draft: boolean }[] }
+  /** Clue answers and offers the way there — he never opens a page by himself: the person taps the button.
+      `to` does what's needed (starts the report, opens the search…) and gives the page. */
+  | { kind: "offer"; say: string; button: string; to: () => string }
   /** "Take me to the shop": Clue answers with a link to that part of the site. */
   | { kind: "link"; path: string | null; label: string }
   /** A change to the owner's own details (a pet's name, home area, phone): Clue asks before making it. */
@@ -126,34 +136,72 @@ export function planMessage(typed: string, petId?: string): Plan {
   if (intent === "lost") {
     // a signed-in owner: the report fills in from the pet's profile, so only when and where are left
     const mine = petForMessage(getState(), text)
-    if (mine.kind === "pet") return { kind: "go", path: lostPathFor(mine.pet, text) }
+    if (mine.kind === "pet") {
+      const pet = mine.pet
+      return {
+        kind: "offer",
+        say: `I’m so sorry ${pet.name} is missing. I’ll fill in the report from ${pet.name}’s profile — only when and where are left.`,
+        button: `Report ${pet.name} as lost`,
+        to: () => lostPathFor(pet, text),
+      }
+    }
     if (mine.kind === "ask") return { kind: "which-pet", text, pets: mine.pets.map((p) => ({ id: p.id, name: p.name })) }
     const candidate = understandMessage(freshDraft(), text, null).draft
     // the same pet already has a published search: open it instead of a second report
     const live = similarReport(candidate)
     if (live) {
-      openSearch(live.id)
-      toast(`${live.draft.pet || "Your pet"} already has a report — here’s the search.`)
-      return { kind: "go", path: SEARCH.workspace }
+      const name = live.draft.pet || "Your pet"
+      return {
+        kind: "offer",
+        say: `${name} already has a published report — let’s carry on with that search instead of starting a new one.`,
+        button: "Open the search",
+        to: () => (openSearch(live.id), SEARCH.workspace),
+      }
     }
     const dup = similarDraft(candidate)
     if (dup?.id) return { kind: "duplicate", draftId: dup.id, pet: dup.pet || (dup.species ? `your ${dup.species}` : "your pet"), text }
-    startLostReport(text)
-    return { kind: "go", path: REPORT_PATH }
+    // nothing is started until they tap: the report then fills in from what they said
+    return {
+      kind: "offer",
+      say: "I’m so sorry your pet is missing. Let’s fill in a lost pet report together — I’ll guide you step by step.",
+      button: "Report a lost pet",
+      to: () => (startLostReport(text), REPORT_PATH),
+    }
   }
   if ((intent === "found" || (!intent && ANIMAL.test(text))) && SEEN.test(text) && !TOOK.test(text)) return { kind: "found-or-seen", text }
-  if (intent === "found") return { kind: "go", path: goFound(text, false) }
+  if (intent === "found")
+    return {
+      kind: "offer",
+      say: "Thank you for helping! Let’s report the animal you found — I’ll guide you step by step.",
+      button: "Report a found animal",
+      to: () => goFound(text, false),
+    }
   if (intent) {
-    update((s) => {
-      s.query = text
-      s.pending = null
-    })
-    return { kind: "go", path: INTENT_PATH[intent] }
+    const [say, button] = OFFER[intent]
+    return {
+      kind: "offer",
+      say,
+      button,
+      to: () => {
+        update((s) => {
+          s.query = text
+          s.pending = null
+        })
+        return INTENT_PATH[intent]
+      },
+    }
   }
-  update((s) => {
-    s.pending = text
-  })
-  return { kind: "go", path: "/where-to" }
+  return {
+    kind: "offer",
+    say: "I’m not sure what you need yet. Tell me a little more — or see where I can take you.",
+    button: "Show me the options",
+    to: () => {
+      update((s) => {
+        s.pending = text
+      })
+      return "/where-to"
+    },
+  }
 }
 
 // (\b doesn't see Cyrillic letters as word characters, so Russian words are matched as stems)
@@ -236,7 +284,16 @@ function myReport(text: string): Plan | null {
   const live = s.reports.filter((r) => r.draft.submitted && r.status !== "reunited")
   const drafts = onePerPet(s.drafts)
   if (live.length + drafts.length === 0) return null
-  if (live.length + drafts.length === 1) return { kind: "go", path: openReport(live[0]?.id ?? drafts[0].id!, !live.length) }
+  if (live.length + drafts.length === 1) {
+    const one = live[0]?.draft ?? drafts[0]
+    const name = petLabel(one).replace(/^your /, "")
+    return {
+      kind: "offer",
+      say: live.length ? `Here’s the search for ${name}.` : `Here’s your report for ${name} — it isn’t published yet.`,
+      button: live.length ? "Open the search" : "Open my report",
+      to: () => openReport(live[0]?.id ?? drafts[0].id!, !live.length),
+    }
+  }
   const label = (d: LostDraft) => petLabel(d).replace(/^your /, "Your ")
   return {
     kind: "which-report",

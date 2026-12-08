@@ -7,8 +7,8 @@ export const metadata: Metadata = { title: "Potential matches" }
 
 export default function Page() {
   return (
-    <Screen>
-      <div className="flex flex-col gap-4 pt-2">
+    <Screen className="xl:max-w-[1240px]">
+      <div className="flex flex-col gap-4 pt-2 xl:pt-0">
         <MatchesScreen />
       </div>
     </Screen>

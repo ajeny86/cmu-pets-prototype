@@ -10,13 +10,17 @@ import { TEST_OWNER, TEST_PET, TEST_PET_PIP, signInTestAccount } from "@/lib/pet
 import { signUp, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
+import { ClueWelcome, glassForm } from "@/components/buddy/desktop"
 import { AiNote } from "@/components/buddy/kit"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+const WELCOME = "Welcome back. Your pets, reports and drafts are kept in your account."
 
 /** Test account for trying the app quickly: the test owner Alex Demo with Max. Not a secret — there is no server. */
 const TEST = { email: TEST_OWNER.email, password: "1" }
@@ -75,18 +79,24 @@ export function SignIn() {
     router.push(next)
   }
 
+  // computer (≥ 1280 px): Desktop · redis D · 05 (Figma 1243:1773) — the title and Clue saying welcome on the left,
+  // the glass form on the right
   return (
-    <div className="flex flex-col gap-4 pt-2">
+    <div className="flex flex-col gap-4 pt-2 xl:pt-0">
       <BackLink href="/">Home</BackLink>
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8">
-        <div className="flex flex-col gap-3">
-          <Clue state="hello" width={120} />
-          <PageTitle title="Sign in">Welcome back. Your pets, reports and drafts are kept in your account.</PageTitle>
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-[46px] xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0">
+        <div className="flex flex-col gap-3 xl:gap-0">
+          <div className="flex flex-col gap-3 xl:hidden">
+            <Clue state="hello" width={120} />
+            <PageTitle title="Sign in">{WELCOME}</PageTitle>
+          </div>
+          <h1 className="hidden text-[52px] leading-[66px] font-bold tracking-[-1.27px] text-navy xl:block">Sign in</h1>
+          <ClueWelcome className="mt-[15px] hidden xl:block">{WELCOME}</ClueWelcome>
         </div>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 xl:gap-0">
           <form
-            className="flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6"
+            className={cn("flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6 xl:gap-0", glassForm)}
             noValidate
             onSubmit={(e) => {
               e.preventDefault()
@@ -97,7 +107,7 @@ export function SignIn() {
               enter(nameFrom(mail), mail)
             }}
           >
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 xl:gap-3">
               <Label htmlFor="si-email">Email</Label>
               <Input
                 id="si-email"
@@ -112,7 +122,7 @@ export function SignIn() {
               {tried && !emailOk && <span className="text-xs font-semibold text-destructive">Enter an email like name@example.com</span>}
             </div>
 
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 xl:mt-[26px] xl:gap-3">
               <Label htmlFor="si-password">Password</Label>
               <div className="relative">
                 <Input
@@ -130,7 +140,7 @@ export function SignIn() {
                   onClick={() => setShow((v) => !v)}
                   aria-pressed={show}
                   aria-label={show ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-3 my-auto h-8 rounded-full px-2 text-[13px] font-semibold text-navy hover:bg-tint"
+                  className="absolute inset-y-0 right-3 my-auto h-8 rounded-full px-2 text-[13px] font-semibold text-navy hover:bg-tint xl:right-[7px] xl:rounded-[16px] xl:font-bold xl:text-d-secondary xl:hover:bg-d-glass"
                 >
                   {show ? "Hide" : "Show"}
                 </button>
@@ -138,32 +148,39 @@ export function SignIn() {
               {tried && !password && <span className="text-xs font-semibold text-destructive">Enter your password</span>}
             </div>
 
-            <Button type="submit" className="mt-1">
+            <Button type="submit" className="mt-1 xl:mt-6 xl:h-[52px] xl:text-[16px]">
               Sign in
             </Button>
 
-            <div className="flex items-center gap-3 text-xs font-semibold text-muted-foreground" aria-hidden="true">
+            <div className="flex items-center gap-3 text-xs font-semibold text-muted-foreground xl:my-[11px] xl:gap-[26px] xl:font-bold xl:text-d-secondary" aria-hidden="true">
               <span className="h-px flex-1 bg-border" />
               or
               <span className="h-px flex-1 bg-border" />
             </div>
 
-            <Button type="button" variant="secondary" onClick={() => setGoogle(true)} aria-describedby={google ? "si-google-note" : undefined}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setGoogle(true)}
+              aria-describedby={google ? "si-google-note" : undefined}
+              // computer: Desktop / Interactive / Continue with Google — white glass with a lilac rim
+              className="xl:bg-white/70 xl:text-[15px] xl:text-d-title xl:shadow-[inset_0_0_0_1px_#dcd0f1]"
+            >
               <GoogleG />
               Continue with Google
             </Button>
             {google && (
-              <p id="si-google-note" role="status" className="text-xs text-muted-foreground">
+              <p id="si-google-note" role="status" className="text-xs text-muted-foreground xl:mt-3 xl:text-[13px] xl:text-d-secondary">
                 Google sign-in needs the buddy server, which isn’t ready yet. For now, sign in with your email.
               </p>
             )}
           </form>
 
-          <p className="text-sm">
+          <p className="text-sm xl:mt-7 xl:text-[15px] xl:text-d-title">
             New to buddy?{" "}
             <Link
               href="/signup"
-              className="font-bold text-navy underline"
+              className="font-bold text-navy underline xl:ml-1.5 xl:text-[17px]"
               // keep "?next=…", so a new account also comes back to the page that sent them
               onClick={(e) => {
                 e.preventDefault()
@@ -173,7 +190,7 @@ export function SignIn() {
               Create account
             </Link>
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground xl:mt-8 xl:text-[13px] xl:leading-[22px] xl:text-d-secondary">
             Test account: <span className="font-semibold text-navy">{TEST.email}</span>, password{" "}
             <span className="font-semibold text-navy">{TEST.password}</span> — {TEST_OWNER.name} with {TEST_PET.name}, a {TEST_PET.breed.toLowerCase()}, and {TEST_PET_PIP.name}, a {TEST_PET_PIP.breed.toLowerCase()}.{" "}
             <button
@@ -188,7 +205,7 @@ export function SignIn() {
               Fill it in
             </button>
           </p>
-          <p className="text-xs text-muted-foreground">Demo: there is no server yet, so the password isn’t checked and nothing leaves this device.</p>
+          <p className="text-xs text-muted-foreground xl:mt-3 xl:text-[13px] xl:text-d-secondary">Demo: there is no server yet, so the password isn’t checked and nothing leaves this device.</p>
         </div>
       </div>
     </div>

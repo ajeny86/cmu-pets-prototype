@@ -72,12 +72,12 @@ export function HeaderActions({ className }: { className?: string }) {
   return (
     <div className={cn("flex items-center gap-2", className)}>
       {path !== "/signin" && (
-        <Link href="/signin" className="rounded-full px-2.5 py-2 text-[14px] font-bold text-navy hover:bg-tint">
+        <Link href="/signin" className="rounded-full px-2.5 py-2 text-[14px] font-bold text-navy hover:bg-tint xl:flex xl:h-[37px] xl:items-center xl:rounded-[12px] xl:px-[10px] xl:py-0 xl:hover:bg-d-glass">
           Sign in
         </Link>
       )}
       {path !== "/signup" && (
-        <Link href="/signup" className="rounded-full bg-white px-3.5 py-2 text-[14px] font-bold text-navy shadow-[0_4px_12px_rgb(16_40_139/0.12)] hover:bg-tint">
+        <Link href="/signup" className="rounded-full bg-white px-3.5 py-2 text-[14px] font-bold text-navy shadow-[0_4px_12px_rgb(16_40_139/0.12)] hover:bg-tint xl:flex xl:h-[37px] xl:items-center xl:rounded-[12px] xl:px-[15px] xl:py-0 xl:shadow-[inset_0_0_0_1px_var(--d-line)] xl:hover:bg-[#ddd0f8] xl:hover:shadow-[inset_0_0_0_1.5px_#9162ce,0_3px_5px_rgb(117_81_189/0.15)]">
           Create account
         </Link>
       )}

@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "I lost my pet" }
 /* 10 · Already a member? (Figma 461:1443) */
 export default function Page() {
   return (
-    <Screen>
-      <div className="flex flex-col gap-4 pt-2">
+    <Screen className="xl:max-w-[1240px]">
+      <div className="flex flex-col gap-4 pt-2 xl:pt-0">
         <MemberChoice />
       </div>
     </Screen>

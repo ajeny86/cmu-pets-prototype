@@ -13,6 +13,7 @@ export function ComingSoon({
   clue = "empty",
   back = { href: "/", label: "Home" },
   note = "This screen is designed in Figma and coming to the app soon.",
+  desktop,
 }: {
   title: string
   lede?: string
@@ -21,10 +22,13 @@ export function ComingSoon({
   clue?: ClueState
   back?: { href: string; label: string }
   note?: string
+  /** the computer's own version of the screen (≥ 1280 px); the phone and tablet one is hidden there */
+  desktop?: React.ReactNode
 }) {
   return (
-    <Screen>
-      <div className="flex flex-1 flex-col gap-4 pt-2">
+    <Screen className={desktop ? "xl:max-w-[1240px]" : undefined}>
+      {desktop}
+      <div className={desktop ? "flex flex-1 flex-col gap-4 pt-2 xl:hidden" : "flex flex-1 flex-col gap-4 pt-2"}>
         <BackLink href={back.href}>{back.label}</BackLink>
         <PageTitle title={title}>{lede}</PageTitle>
         <div className="mt-6 flex flex-col items-center gap-4 rounded-card bg-frost px-6 py-8 text-center shadow-soft">

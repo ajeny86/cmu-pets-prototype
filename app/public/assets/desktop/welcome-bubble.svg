@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="350" height="134" viewBox="0 0 350 134" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Glass welcome bubble / Tail toward Clue">
+<path id="Vector" d="M54 22.5H328C341 22.5 347.5 29 347.5 42V114C347.5 127 341 133.5 328 133.5H42C29 133.5 22.5 127 22.5 114V38L2 2L54 22.5Z" fill="url(#paint0_linear_0_150)" stroke-linejoin="round" stroke="#D8C3F0"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_150" x1="22" y1="22" x2="348" y2="134" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#EEE4FF" stop-opacity="0.8"/>
+</linearGradient>
+</defs>
+</svg>

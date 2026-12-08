@@ -17,6 +17,8 @@ import { Clue } from "@/components/buddy/clue"
 import { AiNote, PetPhoto, PhotoLoading, PhotoPicker, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { usePhotoBusy } from "@/lib/photo-busy"
 import { PageTitle } from "@/components/buddy/page-title"
+import { ClueWelcome, glassForm } from "@/components/buddy/desktop"
+import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,20 +26,20 @@ import { Label } from "@/components/ui/label"
 
 function TextInput({ id, label, value, onChange, type = "text", placeholder }: { id: string; label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 xl:gap-3">
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
   )
 }
 
-export function ProfileForm({ initial, submit, cta }: { initial: Profile; submit: (p: Profile) => void; cta: string }) {
+export function ProfileForm({ initial, submit, cta, className }: { initial: Profile; submit: (p: Profile) => void; cta: string; className?: string }) {
   const [p, setP] = useState(initial)
   const set = (k: keyof Profile) => (v: string) => setP({ ...p, [k]: v })
   const valid = p.name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)
   return (
     <form
-      className="flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6"
+      className={cn("flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6", className)}
       onSubmit={(e) => {
         e.preventDefault()
         if (valid) submit(p)
@@ -48,12 +50,19 @@ export function ProfileForm({ initial, submit, cta }: { initial: Profile; submit
       <TextInput id="email" label="Email" type="email" value={p.email} onChange={set("email")} placeholder="name@example.com" />
       <TextInput id="phone" label="Phone (optional · only shown to finders)" type="tel" value={p.phone} onChange={set("phone")} placeholder="+351 900 000 000" />
       <TextInput id="city" label="City" value={p.city} onChange={set("city")} placeholder="Lisbon" />
-      <Button type="submit" className="mt-1">
+      <Button type="submit" className="mt-1 xl:mt-4 xl:h-[52px] xl:text-[16px]">
         {cta}
       </Button>
     </form>
   )
 }
+
+const WELCOME = "Save your pets and get alerts when someone finds them."
+const PERKS = [
+  "Report a lost pet in seconds with the Lost button",
+  "Instant alerts when a found pet nearby looks like yours",
+  "Private chat with finders — no phone number shared",
+]
 
 export function SignUp() {
   const s = useBuddy()
@@ -66,20 +75,32 @@ export function SignUp() {
         Signed in as {s.profile.name}. <Link href="/profile" className="underline">Open your profile</Link>
       </AiNote>
     )
+  // computer (≥ 1280 px): Desktop · redis D · 06 (Figma 1243:1876) — the title and Clue welcoming you on the left,
+  // the glass registration form on the right, as on Sign in
   return (
-    <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8">
-      <div className="flex flex-col gap-3">
-        <Clue state="hello" width={120} />
-        <PageTitle title="Create account">Save your pets and get alerts when someone finds them.</PageTitle>
-        <ul className="flex flex-col gap-1.5 text-[13.5px]">
-          <li>✓ Report a lost pet in seconds with the Lost button</li>
-          <li>✓ Instant alerts when a found pet nearby looks like yours</li>
-          <li>✓ Private chat with finders — no phone number shared</li>
+    <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-16 xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0">
+      <div className="flex flex-col gap-3 xl:gap-0">
+        <div className="flex flex-col gap-3 xl:hidden">
+          <Clue state="hello" width={120} />
+          <PageTitle title="Create account">{WELCOME}</PageTitle>
+        </div>
+        <h1 className="hidden text-[48px] leading-[62px] font-bold tracking-[-1px] text-navy xl:block">Create account</h1>
+        <ClueWelcome sparkles className="mt-[23px] hidden h-[341px] xl:block" bubbleClassName="top-[165px]">
+          {WELCOME}
+        </ClueWelcome>
+        <ul className="flex flex-col gap-1.5 text-[13.5px] xl:text-[15px] xl:leading-[20px] xl:text-d-secondary">
+          {PERKS.map((perk) => (
+            <li key={perk}>
+              <span className="xl:hidden">✓ </span>
+              {perk}
+            </li>
+          ))}
         </ul>
-        <p className="text-xs text-muted-foreground">Demo: the account is kept on this device only, no password and nothing is sent anywhere.</p>
+        <p className="text-xs text-muted-foreground xl:mt-6 xl:text-[13px] xl:leading-[22px] xl:text-d-secondary">Demo: the account is kept on this device only, no password and nothing is sent anywhere.</p>
       </div>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 xl:gap-0">
         <ProfileForm
+          className={cn("xl:gap-[22px]", glassForm)}
           initial={{ name: "", email: "", phone: "", city: "Lisbon" }}
           cta="Create account"
           submit={(p) => {
@@ -90,10 +111,25 @@ export function SignUp() {
             router.push(next)
           }}
         />
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm xl:mt-6 xl:gap-3 xl:text-[15px] xl:text-d-title">
           <input type="checkbox" checked={demoPet} onChange={(e) => setDemoPet(e.target.checked)} className="size-4 accent-navy" />
           Add the demo pet (Max, a dachshund) to try the Lost button
         </label>
+        {/* computer only: the way back to Sign in (Sign in / Existing account) */}
+        <p className="hidden text-[15px] text-d-secondary xl:mt-6 xl:block">
+          Already have an account?{" "}
+          <Link
+            href="/signin"
+            className="ml-[38px] inline-flex h-[37px] items-center rounded-[18.5px] px-2.5 text-[14px] font-bold text-[#8b2de0] underline hover:bg-d-glass"
+            // keep "?next=…", so signing in also comes back to the page that sent them
+            onClick={(e) => {
+              e.preventDefault()
+              router.push(`/signin${window.location.search}`)
+            }}
+          >
+            Sign in
+          </Link>
+        </p>
       </div>
     </div>
   )

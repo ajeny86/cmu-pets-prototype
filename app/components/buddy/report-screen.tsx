@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
+import { openReportEditor } from "@/components/buddy/report-editor"
 import { DAY_PARTS, TIME_CHIPS, isoDay, type LatLng } from "@/lib/ai/engine"
 import {
   applyProfile,
@@ -73,6 +74,7 @@ import {
 } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
+import { ClueCalm, DESK_ICON_HOVER, DESK_INPUT_STATES } from "@/components/buddy/desktop"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import {
   MicButton,
@@ -270,10 +272,44 @@ function DraftChooser({
       ? `You already have a report you started — ${draftTitle(drafts[0])}. Continue editing it, or start a new one?`
       : `You already have ${drafts.length} reports you started. Continue one of them, or start a new one?`
   return (
-    <div className="flex w-full flex-col gap-3 pt-2 pb-4">
+    // computer (≥ 1280 px): Desktop · redis D · S01 (Figma 1243:2841) — the calm Clue, his bubble beside him and
+    // each draft as a line with its buttons
+    <div className="flex w-full flex-col gap-3 pt-2 pb-4 xl:gap-0 xl:pt-0">
       <BackLink href="/lost-found">Lost & Found</BackLink>
-      <h1 className="text-h1">Report a lost pet</h1>
-      <div className="flex items-end gap-2">
+      <h1 className="text-h1 xl:mt-[30px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">Report a lost pet</h1>
+      <div className="mt-[109px] hidden items-start gap-[42px] pl-[30px] xl:flex">
+        <ClueCalm width={285} />
+        <div className="mt-[101px] flex min-w-0 flex-col">
+          <div className="relative w-[780px] max-w-full rounded-[20px] border border-[#d8c8ee] bg-white px-7 py-6 text-[18px] leading-[28px] text-d-secondary">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static shape */}
+            <img src="/assets/desktop/clue-tail-left.svg" alt="" aria-hidden width={21} height={28} className="absolute top-[71px] -left-[14px]" />
+            {text}
+          </div>
+          <ul className="mt-[15px] ml-[52px] flex flex-col gap-4">
+            {drafts.map((x, i) => (
+              <li key={x.id} className="flex items-center gap-6">
+                <span className="flex w-[200px] min-w-0 flex-col gap-2">
+                  <b className="truncate text-[24px] leading-[33px] font-bold text-d-title">{draftTitle(x)}</b>
+                  <span className="text-[15px] text-d-secondary">Draft · {draftUpdated(x.updatedAt)}</span>
+                </span>
+                <Button
+                  variant={i === 0 ? "default" : "secondary"}
+                  className="h-11 w-[200px] rounded-[12px] text-[16px]"
+                  onClick={() => onPick(x.id!)}
+                >
+                  Continue editing
+                </Button>
+                {i === 0 && (
+                  <Button variant="outline" className="h-11 w-[200px] rounded-[12px] text-[16px] shadow-[inset_0_0_0_1px_#c7cad5]" onClick={() => onPick(null)}>
+                    Start a new report
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <div className="flex items-end gap-2 xl:hidden">
         <Clue
           state="hello"
           width={120}
@@ -285,7 +321,7 @@ function DraftChooser({
           {text}
         </p>
       </div>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2 xl:hidden">
         {drafts.map((x, i) => (
           <li key={x.id}>
             <button
@@ -320,7 +356,7 @@ function DraftChooser({
       </ul>
       <Button
         variant="outline"
-        className="self-start"
+        className="self-start xl:hidden"
         onClick={() => onPick(null)}
       >
         Start a new report
@@ -351,7 +387,7 @@ function ReportFlow({
     const el = cardRef.current
     if (!el) return
     const measure = () =>
-      setCardBottom(parseFloat(getComputedStyle(el).top) + el.offsetHeight)
+      setCardBottom((parseFloat(getComputedStyle(el).top) || 0) + el.offsetHeight)
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     window.addEventListener("resize", measure)
@@ -410,22 +446,30 @@ function ReportFlow({
     )
 
   return (
+    // computer (≥ 1280 px): Desktop · redis D · L02–L05 (Figma 1243:2039) — the report card and Clue in a column on
+    // the left that stays in view, the tabs, Clue's messages and the message box on the right
     <div
-      className="flex w-full flex-col gap-3 pt-2 pb-4"
+      className="flex w-full flex-col gap-3 pt-2 pb-4 xl:gap-0 xl:pt-0"
       style={{ "--card-bottom": `${cardBottom}px` } as React.CSSProperties}
     >
       <BackLink href="/lost-found">Lost & Found</BackLink>
-      <div>
-        <h1 className="text-h1 lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px]">
+      <div className="xl:mt-[30px]">
+        <h1 className="text-h1 lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">
           Report a lost pet
         </h1>
-        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground lg:mt-2 lg:text-[18px] lg:leading-[24px] lg:text-sub">
+        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground lg:mt-2 lg:text-[18px] lg:leading-[24px] lg:text-sub xl:mt-4 xl:text-[19px] xl:leading-[28px] xl:text-d-secondary">
           Create a report and get help to find your pet faster.
         </p>
       </div>
-      <div ref={cardRef} className="sticky top-2 z-30 md:top-20">
+      <div className="contents xl:mt-[34px] xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-x-8">
+      <div className="contents xl:sticky xl:top-[97px] xl:mt-[70px] xl:flex xl:flex-col xl:items-center xl:gap-12">
+      <div ref={cardRef} className="sticky top-2 z-30 md:top-20 xl:static xl:w-full">
         <ReportCard d={d} open={cardOpen} setOpen={setCardOpen} />
       </div>
+      {/* Clue, big, under the report card — the one speaking in the dialog beside */}
+      <ClueCalm width={280} className={cn("hidden", mode === "clue" && !down && "xl:block")} />
+      </div>
+      <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-6">
       <ModeSwitch
         mode={down ? "manual" : mode}
         onClue={toClue}
@@ -433,7 +477,8 @@ function ReportFlow({
       />
       {down && (
         <div className="flex items-center gap-3 rounded-card bg-white p-4 shadow-soft">
-          <Clue state="no-results" width={56} alt="" />
+          <Clue state="no-results" width={56} alt="" className="xl:hidden" />
+          <ClueCalm width={64} className="hidden xl:block" />
           <div className="flex flex-col gap-2 text-[13px]">
             <b className="text-[15px]">Clue is temporarily unavailable</b>
             Your report is saved — carry on in the form, or try again.
@@ -456,7 +501,7 @@ function ReportFlow({
         <>
           <Conversation
             d={d}
-            onEdit={() => setCardOpen(true)}
+            onEdit={() => openReportEditor() || setCardOpen(true)}
             onSpot={() => setSpot(true)}
           />
           {/* asked where the conversation is, right above where you type */}
@@ -466,14 +511,22 @@ function ReportFlow({
           />
           {/* a computer: the privacy line sits under the message box (on a phone it follows Clue's first messages) */}
           {(d.convo ?? []).some((m) => m.data?.benefits) && (
-            <p className="mt-1 hidden items-center justify-center gap-2 text-[15px] text-sub lg:flex">
+            <p className="mt-1 hidden items-center justify-center gap-2 text-[15px] text-sub lg:flex xl:mt-0.5 xl:justify-start xl:gap-3 xl:text-[13px] xl:text-d-secondary">
               {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
               <img
                 src="/assets/icons/lock.svg"
                 alt=""
                 width={20}
                 height={20}
-                className="shrink-0"
+                className="shrink-0 xl:hidden"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+              <img
+                src="/assets/desktop/lock.svg"
+                alt=""
+                width={19}
+                height={25}
+                className="hidden shrink-0 xl:block"
               />
               Your information and photos stay private and are only used for the
               search.
@@ -482,11 +535,13 @@ function ReportFlow({
         </>
       ) : (
         <>
-          <SameReport d={d} />
+          <SameReport d={d} beside={false} />
           <ManualForm d={d} onClue={toClue} />
         </>
       )}
       {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
+      </div>
+      </div>
     </div>
   )
 }
@@ -497,7 +552,7 @@ function ReportFlow({
 /** A new report that looks like one the owner already has — the same name and animal, or the same animal and breed
     (one owner rarely loses two dachshunds at once): Clue asks before a second report of the same pet is made. A
     published search comes first, then a draft. (A saved pet is offered by Clue's own "Is this about Max?".) */
-function SameReport({ d }: { d: LostDraft }) {
+function SameReport({ d, beside = true }: { d: LostDraft; beside?: boolean }) {
   const router = useRouter()
   const report = d.submitted ? null : similarReport(d)
   const draft = d.submitted || report ? null : similarDraft(d)
@@ -519,36 +574,52 @@ function SameReport({ d }: { d: LostDraft }) {
   const text = report
     ? `${Name} already has a published report. Is this the same pet? I’ll open ${name}’s search instead of making a second report.`
     : `This looks like the report you already started for ${name} (${draftUpdated(other.updatedAt).toLowerCase()}). Is it the same pet? I’ll continue that one and add what you’ve just told me.`
+  const buttons = (desk: boolean) => (
+    <div
+      className={cn(
+        "flex flex-wrap gap-2",
+        desk ? cn("hidden gap-1.5 pl-1 xl:flex", REPLIES_DESK) : "xl:hidden"
+      )}
+    >
+      <Button
+        size="sm"
+        onClick={() => {
+          if (report) {
+            dropOpenCopy()
+            openSearch(report.id)
+            router.push(SEARCH.workspace)
+          } else {
+            continueInstead(draft!.id!)
+            act((x) => welcomeBack(x, ctxNow()))
+          }
+        }}
+      >
+        {report ? `Open ${name}’s search` : "Yes, continue that report"}
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => notTheSame(other.id!)}>
+        No, it’s another pet
+      </Button>
+    </div>
+  )
   return (
-    <div ref={ref} className="flex items-end gap-2" role="status">
-      <Clue state="thinking" width={56} alt="Clue" className="shrink-0" />
-      <div className="speech-left mb-1 flex max-w-[460px] flex-col gap-2.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[14.5px] leading-[20px] text-navy shadow-soft">
+    // ≥ 1280 px: one more of Clue's messages in the dialog — no second, small Clue; the big one in the column
+    // beside is the one speaking (the same bubble and quick-answer plates as his other questions)
+    <div
+      ref={ref}
+      className="flex items-end gap-2 xl:flex-col xl:items-stretch xl:gap-4"
+      role="status"
+    >
+      <Clue state="thinking" width={56} alt="Clue" className="shrink-0 xl:hidden" />
+      <div className="speech-left relative mb-1 flex max-w-[460px] flex-col gap-2.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[14.5px] leading-[20px] text-navy shadow-soft xl:mb-0 xl:w-fit xl:min-w-[360px] xl:max-w-[640px] xl:self-start xl:gap-[10px] xl:rounded-[24px] xl:border xl:border-[#d8c8ee] xl:pt-[18px] xl:pr-[70px] xl:pb-5 xl:pl-6 xl:text-[17px] xl:leading-[26px] xl:text-d-title xl:[filter:none] xl:after:hidden">
+        {/* the tail points at the big Clue beside — the form has none, so no tail there */}
+        {beside && <ClueTail />}
+        <span className="hidden text-[16px] leading-[22px] font-semibold text-navy xl:block">
+          Clue
+        </span>
         <p>{text}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            onClick={() => {
-              if (report) {
-                dropOpenCopy()
-                openSearch(report.id)
-                router.push(SEARCH.workspace)
-              } else {
-                continueInstead(draft!.id!)
-                act((x) => welcomeBack(x, ctxNow()))
-              }
-            }}
-          >
-            {report ? `Open ${name}’s search` : "Yes, continue that report"}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => notTheSame(other.id!)}
-          >
-            No, it’s another pet
-          </Button>
-        </div>
+        {buttons(false)}
       </div>
+      {buttons(true)}
     </div>
   )
 }
@@ -575,25 +646,69 @@ function ReportCard({
   setOpen: (v: boolean) => void
 }) {
   const f = facts(d)
+  // computer, a member's report (Figma D · M02): "Your report" and Edit on top, then the pet's photo with its name,
+  // what it is and its colour, then when and where, and "Saved automatically" in green
+  const member = !!(d.lostPhoto && d.pet)
+  const editBtn = (cls: string) => (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => openReportEditor() || setOpen(!open)}
+      className={cn("flex h-8 cursor-pointer items-center gap-2 text-[15px] font-bold text-navy underline decoration-1 underline-offset-[6px] hover:text-[#8052c1]", cls)}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+      <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} />
+      {open ? "Done" : "Edit"}
+    </button>
+  )
+  const what = [field(d, "species").v, field(d, "size").v].filter((v) => v && v !== "Not sure").join(" · ")
+  const colour = field(d, "colour").v
+  const whenWhere = [cap(whenShort(d)), field(d, "lost").v || field(d, "city").v].filter(Boolean).join(" · ")
   return (
-    <section className="rounded-[22px] bg-lost-soft px-3.5 lg:rounded-[26px] lg:px-7">
-      <div className="flex items-center gap-3 py-3 lg:gap-5 lg:py-4">
-        <PetPhoto
-          src={d.lostPhoto}
-          emoji={speciesEmoji(d.species)}
-          size={60}
-          className={d.lostPhoto ? undefined : "bg-transparent"}
-        />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <b className="truncate text-[16px] lg:text-[20px] lg:leading-[26px]">
+    // computer: Desktop / Lost flow / Report summary — mint glass, the document icon (or the photo) beside the title,
+    // what's known under it and Edit with a pencil
+    <section className="rounded-[22px] bg-lost-soft px-3.5 lg:rounded-[26px] lg:px-7 xl:min-h-[230px] xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[linear-gradient(127deg,rgb(255_255_255/0.85)_13.4%,rgb(255_255_255/0.35)_51.5%,rgb(255_255_255/0.2)_86.6%),linear-gradient(#cdeadb,#cdeadb)] xl:p-[23px] xl:shadow-[0_12px_16px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)] xl:hover:bg-[linear-gradient(123deg,rgb(255_255_255/0.4)_13.4%,rgb(255_255_255/0.05)_50%,rgb(255_255_255/0.1)_86.6%),linear-gradient(#90d5b4,#90d5b4)]">
+      {member && (
+        <div className="hidden xl:flex xl:flex-col xl:gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <b className="text-[20px] leading-[30px] font-bold text-d-title">Your report</b>
+            {editBtn("")}
+          </div>
+          <div className="flex items-center gap-3">
+            <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={54} className="rounded-[10px]" />
+            <span className="flex min-w-0 flex-col">
+              <b className="text-[20px] leading-[28px] font-bold text-d-title">{d.pet}</b>
+              {what && <span className="text-[15px] leading-[21px] text-d-secondary">{what}</span>}
+              {colour && colour !== "Not sure" && <span className="text-[15px] leading-[21px] text-d-secondary">{colour}</span>}
+            </span>
+          </div>
+          {whenWhere && <span className="text-[16px] leading-6 text-d-secondary">{whenWhere}</span>}
+          <span className="text-[15px] leading-5 text-[#20865a]">Saved automatically</span>
+        </div>
+      )}
+      <div className={cn("flex items-center gap-3 py-3 lg:gap-5 lg:py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-x-4 xl:gap-y-0 xl:py-0", member && "xl:hidden")}>
+        <span className={d.lostPhoto ? "shrink-0" : "shrink-0 xl:hidden"}>
+          <PetPhoto
+            src={d.lostPhoto}
+            emoji={speciesEmoji(d.species)}
+            size={60}
+            className={d.lostPhoto ? undefined : "bg-transparent"}
+          />
+        </span>
+        {!d.lostPhoto && (
+          // eslint-disable-next-line @next/next/no-img-element -- small static icon
+          <img src="/assets/desktop/report-document.svg" alt="" width={40} height={40} className="hidden xl:block" />
+        )}
+        <span className="flex min-w-0 flex-1 flex-col xl:contents">
+          <b className={cn("truncate text-[16px] lg:text-[20px] lg:leading-[26px] xl:leading-[30px] xl:font-bold xl:whitespace-normal xl:text-d-title", d.pet ? "xl:text-[20px]" : "xl:text-[22px]")}>
             Your report{d.pet ? `: ${d.pet}` : ""}
           </b>
           {f.length > 0 && (
-            <span className="text-[13px] leading-[17px] font-bold lg:text-[15px] lg:leading-[21px]">
+            <span className="text-[13px] leading-[17px] font-bold lg:text-[15px] lg:leading-[21px] xl:col-span-2 xl:mt-[27px] xl:leading-[26px] xl:font-normal xl:text-d-secondary">
               {f.join(" · ")}
             </span>
           )}
-          <span className="text-[11.5px] text-muted-foreground lg:text-[14px]">
+          <span className={cn("text-[11.5px] text-muted-foreground lg:text-[14px] xl:col-span-2 xl:text-[15px] xl:leading-[20px]", f.length ? "xl:leading-[26px] xl:text-d-secondary" : "xl:mt-[29px] xl:text-d-secondary")}>
             {f.length || d.lostPhoto
               ? "Saved automatically"
               : "Nothing added yet"}
@@ -602,8 +717,11 @@ function ReportCard({
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex cursor-pointer items-center gap-1 self-start text-[13.5px] font-bold lg:gap-1.5 lg:self-center lg:text-[17px]"
+          onClick={() => openReportEditor() || setOpen(!open)}
+          className={cn(
+            "flex cursor-pointer items-center gap-1 self-start text-[13.5px] font-bold lg:gap-1.5 lg:self-center lg:text-[17px] xl:col-span-2 xl:h-8 xl:gap-2 xl:justify-self-start xl:text-[15px] xl:text-navy xl:underline xl:decoration-1 xl:underline-offset-[6px]",
+            f.length ? "xl:mt-0" : "xl:mt-[31px]"
+          )}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
           <img
@@ -611,13 +729,15 @@ function ReportCard({
             alt=""
             width={16}
             height={16}
-            className="lg:size-5"
+            className="lg:size-5 xl:hidden"
           />
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+          <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} className="hidden xl:block" />
           {open ? "Done" : "Edit"}
         </button>
       </div>
       {open && (
-        <div className="-mx-3 flex max-h-[62svh] flex-col gap-3 overflow-y-auto px-3 pb-3 md:max-h-[calc(100svh-180px)]">
+        <div className="-mx-3 flex max-h-[62svh] flex-col gap-3 overflow-y-auto px-3 pb-3 md:max-h-[calc(100svh-180px)] xl:mt-4 xl:max-h-[calc(100svh-260px)] xl:pb-0">
           <PhotoRow d={d} />
           <ReportFields d={d} />
           <div className="flex items-center justify-between">
@@ -702,7 +822,7 @@ function PhotoButton({
       <Button
         size={primary ? "default" : "sm"}
         variant={primary ? "default" : "outline"}
-        className={primary ? "w-full" : "w-fit"}
+        className={primary ? "w-full xl:h-12 xl:w-[190px] xl:text-[16px]" : "w-fit"}
         disabled={busy}
         aria-busy={busy}
         onClick={() => ref.current?.click()}
@@ -718,7 +838,7 @@ function PhotoButton({
               alt=""
               width={20}
               height={20}
-              className={primary ? "brightness-0 invert" : ""}
+              className={primary ? "brightness-0 invert xl:hidden" : ""}
             />
             {label}
           </>
@@ -757,9 +877,11 @@ export function ModeSwitch({
   // a phone and tablet: a switch — the chosen option is a filled pill (pink for Clue, navy for the form), the other is
   // plain text, no box around the two. A computer (as in the mockup): two words, the chosen one underlined in lilac.
   const tab =
-    "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold transition-colors lg:flex-none lg:rounded-none lg:border-b-[3px] lg:border-transparent lg:bg-transparent lg:px-3 lg:pt-1 lg:pb-2 lg:text-[18px] lg:text-navy lg:hover:bg-transparent lg:aria-selected:border-[#b584fd]"
+    "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold transition-colors lg:flex-none lg:rounded-none lg:border-b-[3px] lg:border-transparent lg:bg-transparent lg:px-3 lg:pt-1 lg:pb-2 lg:text-[18px] lg:text-navy lg:hover:bg-transparent lg:aria-selected:border-[#b584fd] " +
+    // computer: Desktop / Mode tab — lilac plates; the chosen one a stronger lilac with navy text
+    "xl:h-11 xl:rounded-[12px] xl:border-b-0 xl:bg-[#f7f4fc] xl:px-[18px] xl:py-0 xl:text-[16px] xl:text-d-secondary xl:hover:bg-[#d6c4f2] xl:hover:text-navy xl:aria-selected:bg-[#e5daf8] xl:aria-selected:text-navy xl:aria-selected:hover:bg-[#d6c4f2]"
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 lg:gap-8">
+    <div role="tablist" aria-label={label} className="flex gap-1 lg:gap-8 xl:gap-3">
       <button
         role="tab"
         type="button"
@@ -797,13 +919,13 @@ const NEEDED: FieldKey[] = ["species", "city", "lost", "time", "size", "colour"]
 
 function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
   return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-section">Needed to start the search</h2>
+    <div className="flex flex-col gap-3 xl:gap-4">
+      <h2 className="text-section xl:text-[22px] xl:leading-[30px] xl:font-bold xl:text-d-title">Needed to start the search</h2>
       <ReportFields d={d} keys={NEEDED} />
       {/* right under the required fields — not after all the optional ones */}
       <NextStep d={d} />
-      <h2 className="mt-4 text-section">Photo and more details</h2>
-      <p className="-mt-2 text-[13px] text-muted-foreground">
+      <h2 className="mt-4 text-section xl:mt-10 xl:text-[22px] xl:leading-[30px] xl:font-bold xl:text-d-title">Photo and more details</h2>
+      <p className="-mt-2 text-[13px] text-muted-foreground xl:-mt-1.5 xl:text-[14px] xl:text-d-secondary">
         Optional — they help people recognise your pet.
       </p>
       <PhotoRow d={d} />
@@ -820,7 +942,8 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
 
 /** The form's search button: the full width on a phone; on a tablet or computer a normal-sized button under the
     inputs (148px = the label column + gap of the field rows), not a bar across the whole form. */
-const WIDE_ONLY_ON_PHONE = "md:min-w-64 md:self-start md:px-8"
+const WIDE_ONLY_ON_PHONE =
+  "md:min-w-64 md:self-start md:px-8 xl:h-12 xl:w-64 xl:text-[16px] xl:data-[variant=green]:bg-primary xl:data-[variant=green]:shadow-none xl:data-[variant=green]:hover:bg-[#254bc2]"
 
 /** What happens next: "all set — search", or what's still needed. Once ready it sticks under the report card,
     so the one "Search for my pet" stays in reach while the optional fields scroll up beneath it. */
@@ -830,9 +953,9 @@ function NextStep({ d }: { d: LostDraft }) {
   // not ready yet: the button is there but can't be pressed, and the line above it says what's still missing
   if (!p.ready)
     return (
-      <div className="flex flex-col gap-2 pt-2 pb-3 md:pl-[148px]">
+      <div className="flex flex-col gap-2 pt-2 pb-3 md:pl-[148px] xl:gap-[19px] xl:pl-[168px]">
         {/* the fields by the names they have in the form, so they're easy to find above */}
-        <p id="still-needed" className="text-[14px] text-foreground">
+        <p id="still-needed" className="text-[14px] text-foreground xl:text-[13px] xl:text-d-secondary">
           To start the search, fill in:{" "}
           <b className="text-magenta">
             {p.missing
@@ -855,8 +978,8 @@ function NextStep({ d }: { d: LostDraft }) {
     )
   const outdated = searchOutdated(d)
   return (
-    <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl md:pl-[148px]">
-      <p className="flex items-center gap-2 text-[14px] font-bold text-teal">
+    <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl md:pl-[148px] xl:top-[73px] xl:mx-0 xl:gap-[19px] xl:bg-white/90 xl:px-0 xl:pl-[168px]">
+      <p className="flex items-center gap-2 text-[14px] font-bold text-teal xl:text-[13px] xl:font-normal xl:text-[#188166]">
         <span
           className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold"
           aria-hidden
@@ -929,7 +1052,7 @@ function Conversation({
     if (busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [busy])
   return (
-    <div className="flex flex-col gap-2 py-1 lg:gap-6" aria-live="polite">
+    <div className="flex flex-col gap-2 py-1 lg:gap-6 xl:py-0" aria-live="polite">
       {msgs.map((m, i) =>
         m.from === "me" ? (
           <MyMessage key={m.id} m={m} />
@@ -950,7 +1073,7 @@ function Conversation({
       {busy && (
         <p
           role="status"
-          className="speech-left flex max-w-[min(90%,520px)] items-center gap-2.5 self-start rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft lg:ml-[214px] lg:px-6 lg:py-4 lg:text-[17px] lg:leading-[25px]"
+          className="speech-left flex max-w-[min(90%,520px)] items-center gap-2.5 self-start rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[15px] leading-[21px] text-navy shadow-soft lg:ml-[214px] lg:px-6 lg:py-4 lg:text-[17px] lg:leading-[25px] xl:ml-0 xl:max-w-[640px] xl:rounded-[24px] xl:border xl:border-[#d8c8ee] xl:text-d-title xl:[filter:none] xl:after:hidden"
         >
           <Spinner className="size-5 text-pink-ink" />
           Loading your photo… Please wait, I’m looking at it — it can take up to
@@ -958,7 +1081,7 @@ function Conversation({
         </p>
       )}
       {/* scrolled to stays above the sticky input bar */}
-      <div ref={end} className="scroll-mb-24" />
+      <div ref={end} className="scroll-mb-24 xl:-mt-6" />
     </div>
   )
 }
@@ -984,7 +1107,7 @@ export function ReadButton({
       }
       title={speaking ? "Stop reading" : "Read aloud"}
       className={cn(
-        "absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white",
+        "absolute top-2.5 right-2.5 grid size-9 cursor-pointer place-items-center rounded-full bg-tint text-navy hover:bg-tint-2 aria-pressed:bg-navy aria-pressed:text-white xl:top-[15px] xl:right-[23px] xl:rounded-[18px] xl:bg-transparent xl:hover:bg-d-glass xl:aria-pressed:bg-d-hover xl:aria-pressed:text-navy",
         className
       )}
     >
@@ -1050,11 +1173,15 @@ function ClueMessage({
         "speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft",
         DESK_BUBBLE,
         // a computer: the hello's tail points at Clue beside it; the others keep the tail at the bottom corner
-        m.data?.hero ? "speech-desk-hello" : "lg:rounded-bl-md"
+        m.data?.hero ? "speech-desk-hello" : "lg:rounded-bl-md",
+        // ≥ 1280 px: the hello is the lilac panel (Clue introduction and capabilities), the rest white bubbles with
+        // a lavender outline tail pointing left, at Clue in the column beside
+        !!m.data?.hero && "xl:border-[#e5daf4] xl:bg-[#f5f0fc] xl:text-d-secondary"
       )}
     >
+      {!m.data?.hero && <ClueTail />}
       <ClueName />
-      <p className={cn("whitespace-pre-line", asking && "lg:hidden")}>
+      <p className={cn("whitespace-pre-line", asking && "lg:hidden xl:block")}>
         {/* stays a link until they sign in, even after later answers */}
         {m.data?.signIn && !getState().profile ? (
           <SignInLink text={m.text} />
@@ -1073,27 +1200,35 @@ function ClueMessage({
         </button>
       )}
       {m.kind === "saved" && (
-        <span className="text-[11.5px] font-bold text-green">
+        <span className="text-[11.5px] font-bold text-green xl:-mt-[13px] xl:text-[17px] xl:leading-[26px] xl:font-normal xl:text-d-secondary">
           ✓ Saved to your report
         </span>
       )}
       {help.length > 0 && (
-        <div className="mt-3 hidden flex-col gap-3 lg:flex">
-          <b className="text-[18px] leading-[24px] font-bold">
+        <div className="mt-3 hidden flex-col gap-3 lg:flex xl:mt-[5px] xl:gap-[19px]">
+          <b className="text-[18px] leading-[24px] font-bold xl:text-d-title">
             Here’s how I can help
           </b>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-2 xl:grid xl:grid-cols-2 xl:gap-x-6 xl:gap-y-6">
             {help.map((b) => (
-              <li key={b.icon} className="flex items-center gap-4">
+              <li key={b.icon} className="flex items-center gap-4 xl:gap-[16px]">
                 {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
                 <img
                   src={`/assets/icons/${b.icon}.svg`}
                   alt=""
                   width={52}
                   height={52}
-                  className="shrink-0"
+                  className="shrink-0 xl:hidden"
                 />
-                <span className="text-[17px] leading-[25px]">{b.wide}</span>
+                {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
+                <img
+                  src={`/assets/desktop/${HELP_ICON[b.icon] ?? "help-search"}.svg`}
+                  alt=""
+                  width={52}
+                  height={52}
+                  className="hidden shrink-0 xl:block"
+                />
+                <span className="text-[17px] leading-[25px] xl:text-[15px] xl:leading-[20px] xl:text-d-title">{b.wide}</span>
               </li>
             ))}
           </ul>
@@ -1117,7 +1252,7 @@ function ClueMessage({
           state="hello"
           width={DESK_CLUE}
           alt="Clue"
-          className="hidden shrink-0 lg:block"
+          className="hidden shrink-0 lg:block xl:hidden"
         />
         <div className="mb-3 max-w-[min(100%,420px)] lg:mb-0 lg:max-w-none lg:min-w-0 lg:flex-1">
           {bubble}
@@ -1127,17 +1262,20 @@ function ClueMessage({
   // what Clue can do, then the photo question — a message in the dialog like the others
   if (m.data?.benefits)
     return (
-      <div className="flex flex-col gap-2 lg:gap-4">
+      // a computer: with no question and no photo choice everything in it is hidden — so is the gap it would leave
+      <div className={cn("flex flex-col gap-2 lg:gap-4 xl:gap-6", !m.text && !(!m.done && m.kind === "photo") && "xl:hidden")}>
         <div
           className={cn(
             "speech-left relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft lg:max-w-none",
             DESK_BUBBLE,
             DESK_INDENT,
+            DESK_FIT,
             // a computer: the list is in the hello above, so with nothing to ask this bubble isn't shown
             !m.text && "lg:hidden",
             "lg:rounded-bl-md"
           )}
         >
+          <ClueTail />
           <ClueName />
           <b className="text-[16.5px] leading-[22px] lg:hidden">
             Here’s what we can do together:
@@ -1163,7 +1301,7 @@ function ClueMessage({
             ))}
           </ul>
           {m.text && (
-            <p className={cn("font-bold lg:-mt-1.5", asking && "lg:hidden")}>
+            <p className={cn("font-bold lg:-mt-1.5 xl:mt-0 xl:font-normal", asking && "lg:hidden xl:block")}>
               {m.text}
             </p>
           )}
@@ -1191,8 +1329,8 @@ function ClueMessage({
     )
   // later messages: just the bubble — Clue is already shown once at the top of the dialog
   return (
-    <div className={cn("flex flex-col gap-2", DESK_INDENT)}>
-      <div className="max-w-[min(90%,520px)] lg:max-w-none">{bubble}</div>
+    <div className={cn("flex flex-col gap-2 xl:gap-6", DESK_INDENT)}>
+      <div className={cn("max-w-[min(90%,520px)] lg:max-w-none", DESK_FIT)}>{bubble}</div>
       {!m.done && <Replies m={m} d={d} onSpot={onSpot} onEdit={onEdit} />}
     </div>
   )
@@ -1200,9 +1338,42 @@ function ClueMessage({
 
 /* a computer (≥ 1024 px): a big Clue on the left, his messages in a column beside him */
 const DESK_CLUE = 190
-const DESK_INDENT = "lg:ml-[214px]"
+const DESK_INDENT = "lg:ml-[214px] xl:ml-0"
 const DESK_BUBBLE =
-  "lg:gap-1 lg:rounded-[26px] lg:py-4 lg:pr-16 lg:pl-6 lg:text-[17px] lg:leading-[25px]"
+  "lg:gap-1 lg:rounded-[26px] lg:py-4 lg:pr-16 lg:pl-6 lg:text-[17px] lg:leading-[25px] " +
+  // ≥ 1280 px: Desktop / Lost flow / Clue required details — white, a lilac outline, no shadow, no corner tail
+  "xl:gap-[10px] xl:rounded-[24px] xl:border xl:border-[#d8c8ee] xl:pt-[18px] xl:pr-[70px] xl:pb-5 xl:pl-6 xl:text-d-secondary xl:[filter:none] xl:after:hidden"
+/** ≥ 1280 px: Desktop / Clue / Adaptive message — as wide as its text (360–640 px), never stretched across the column */
+const DESK_FIT = "xl:w-fit xl:min-w-[360px] xl:max-w-[640px] xl:self-start"
+
+/** Clue's quick answers on a computer: 48 high plates — navy for the main one, lilac for the rest (Desktop /
+    Interactive / Upload photo, Answer questions). */
+const REPLIES_DESK =
+  "xl:gap-4 xl:pl-0 xl:[&_button]:h-12 xl:[&_button]:rounded-[14px] xl:[&_button]:px-6 xl:[&_button]:text-[15px] xl:[&_button]:font-bold xl:[&_button:not([data-variant=default]):not([data-variant=green])]:bg-[#e7deff] xl:[&_button:not([data-variant=default]):not([data-variant=green])]:text-navy xl:[&_button:not([data-variant=default]):not([data-variant=green])]:shadow-none xl:[&_button:not([data-variant=default]):not([data-variant=green]):hover]:bg-d-hover xl:[&_button[aria-pressed=true]]:bg-navy xl:[&_button[aria-pressed=true]]:text-white xl:[&_button[data-variant=default]]:bg-navy xl:[&_button[data-variant=default]]:text-white xl:[&_button[data-variant=default]:hover]:bg-[#254bc2]"
+
+/** the help list's icons on a computer (Desktop / Icon / …) */
+const HELP_ICON: Record<string, string> = {
+  "search-found-pets": "help-search",
+  "add-to-database": "help-database",
+  "make-a-poster": "help-poster",
+  "post-on-social-media": "help-share",
+}
+
+/** You / Blue speech tail: the owner's messages point right on a computer. */
+function YouTail() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- small static shape
+    <img src="/assets/desktop/you-tail.svg" alt="" aria-hidden width={20} height={28} className="absolute top-[18px] -right-[19px] hidden xl:block" />
+  )
+}
+
+/** Clue / Lavender outline speech tail: on a computer it points left from the lower corner, at Clue in the column beside. */
+function ClueTail() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- small static shape
+    <img src="/assets/desktop/clue-tail.svg" alt="" aria-hidden width={21} height={28} className="absolute bottom-[25px] -left-[19px] hidden xl:block" />
+  )
+}
 
 /** The question waiting for an answer, on a computer: its first sentence is what to do, a little bigger and bold; the
     rest explains, in plain text. */
@@ -1221,9 +1392,9 @@ function AskingText({ text }: { text: string }) {
     rest = text.slice(stop + 1).trim()
   }
   return (
-    <div className="hidden flex-col gap-1 lg:flex">
-      <p className="text-[19px] leading-[26px] font-extrabold">{head}</p>
-      {rest && <p className="text-[16px] leading-[23px] text-sub">{rest}</p>}
+    <div className="hidden flex-col gap-1 lg:flex xl:hidden">
+      <p className="text-[19px] leading-[26px] font-extrabold xl:text-[17px] xl:font-normal xl:text-d-title">{head}</p>
+      {rest && <p className="text-[16px] leading-[23px] text-sub xl:text-[17px] xl:leading-[26px] xl:text-d-title">{rest}</p>}
     </div>
   )
 }
@@ -1231,7 +1402,7 @@ function AskingText({ text }: { text: string }) {
 /** Who is speaking, over each of Clue's bubbles on a computer. */
 function ClueName() {
   return (
-    <span className="hidden text-[15px] leading-[20px] font-extrabold lg:block">
+    <span className="hidden text-[15px] leading-[20px] font-extrabold lg:block xl:text-[16px] xl:leading-[22px] xl:font-semibold xl:text-navy">
       Clue
     </span>
   )
@@ -1283,7 +1454,7 @@ function PhotoChoice({ m, d }: { m: ConvoMsg; d: LostDraft }) {
     ? "Answer questions"
     : `Describe ${d.pet || "my pet"}`
   return (
-    <div className="grid grid-cols-2 gap-2.5">
+    <div className="grid grid-cols-2 gap-2.5 xl:flex xl:gap-4">
       <PhotoButton
         primary
         label="Upload photo"
@@ -1291,7 +1462,8 @@ function PhotoChoice({ m, d }: { m: ConvoMsg; d: LostDraft }) {
       />
       <Button
         variant="outline"
-        className="w-full"
+        // computer: Desktop / Interactive / Answer questions — a lilac plate beside Upload photo
+        className="w-full xl:h-12 xl:w-[190px] xl:bg-[#e7deff] xl:text-[16px] xl:shadow-none xl:hover:bg-d-hover xl:hover:shadow-[inset_0_0_0_1.5px_var(--d-hover-line)]"
         onClick={() =>
           say(
             { type: "photo", to: "describe" },
@@ -1311,14 +1483,16 @@ function MyMessage({ m }: { m: ConvoMsg }) {
   const [open, setOpen] = useState(false)
   if (!m.voice)
     return (
-      <p className="speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white">
+      <p className="speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white xl:mr-[19px] xl:max-w-[520px] xl:rounded-[20px] xl:px-5 xl:py-[17px] xl:text-[18px] xl:leading-[26px] xl:after:hidden">
         {m.text}
+        <YouTail />
       </p>
     )
   return (
     <div className="flex max-w-[80%] flex-col items-end gap-1 self-end">
-      <span className="speech-right rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] text-white">
+      <span className="speech-right rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] text-white xl:mr-[19px] xl:rounded-[20px] xl:px-5 xl:py-[17px] xl:text-[18px] xl:leading-[26px] xl:after:hidden">
         Voice message · {fmtSec(m.voice)}
+        <YouTail />
       </span>
       <button
         type="button"
@@ -1348,7 +1522,7 @@ function Replies({
   onEdit: () => void
 }) {
   const router = useRouter()
-  const wrap = "flex flex-wrap gap-1.5 pl-1"
+  const wrap = cn("flex flex-wrap gap-1.5 pl-1", REPLIES_DESK)
   const chip = "px-3.5 py-2 text-[13px]"
   switch (m.kind) {
     case "photo":
@@ -1576,8 +1750,8 @@ function LocationReplies({
   // a big area ("Jamor"): its map to mark the spot, or keep the area
   if (mode === "area")
     return (
-      <div className="flex flex-wrap gap-1.5 pl-1">
-        <Pill className={chip} onClick={onSpot}>
+      <div className={cn("flex flex-wrap gap-1.5 pl-1", REPLIES_DESK)}>
+        <Pill className={chip} primary onClick={onSpot}>
           🗺 Show the map of {place || "the area"}
         </Pill>
         <Pill
@@ -1590,8 +1764,32 @@ function LocationReplies({
         </Pill>
       </div>
     )
+  // a computer: Desktop / Action / Underlined link — plain links under Clue's question, no plates
+  const link = "cursor-pointer text-[17px] leading-[26px] font-bold text-navy underline decoration-1 underline-offset-4 hover:text-[#8052c1]"
   return (
-    <div className="flex flex-wrap gap-1.5 pl-1">
+    <>
+    <div className="hidden gap-6 xl:flex">
+      {mode === "precision" ? (
+        <>
+          <button type="button" className={link} onClick={onSpot}>
+            Mark the exact spot
+          </button>
+          <button type="button" className={link} onClick={() => say({ type: "location", to: "approx" }, "Approximate is fine")}>
+            Approximate is fine
+          </button>
+        </>
+      ) : (
+        <>
+          <button type="button" className={link} onClick={onSpot}>
+            Mark on the map
+          </button>
+          <button type="button" className={link} onClick={here}>
+            Use my current location
+          </button>
+        </>
+      )}
+    </div>
+    <div className={cn("flex flex-wrap gap-1.5 pl-1 xl:hidden", REPLIES_DESK)}>
       {mode === "precision" ? (
         <>
           <Pill className={chip} onClick={onSpot}>
@@ -1617,6 +1815,7 @@ function LocationReplies({
         </>
       )}
     </div>
+    </>
   )
 }
 
@@ -1787,7 +1986,11 @@ export function InputBar({
     <form
       className={cn(
         "sticky bottom-3 z-20 flex items-center gap-1.5 rounded-[26px] bg-white p-2 shadow-lift",
-        photos ? "pl-2" : "pl-4"
+        photos ? "pl-2" : "pl-4",
+        // computer: the message box of the design (white, lilac outline, 64 high)
+        "xl:min-h-16 xl:gap-3 xl:rounded-[20px] xl:border xl:border-[#dfd4f6] xl:py-3 xl:pr-3 xl:shadow-[0_8px_20px_rgb(117_97_206/0.08)]",
+        DESK_INPUT_STATES,
+        photos ? "xl:pl-[11px]" : "xl:pl-5"
       )}
       onSubmit={(e) => {
         e.preventDefault()
@@ -1804,6 +2007,7 @@ export function InputBar({
             aria-label={busy ? "Loading photo…" : "Add a photo"}
             disabled={busy}
             onClick={() => photo.current?.click()}
+            className={cn("group/cam", DESK_ICON_HOVER)}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
             <img
@@ -1811,7 +2015,24 @@ export function InputBar({
               alt=""
               width={22}
               height={22}
-              className={busy ? "opacity-40" : undefined}
+              className={cn(busy && "opacity-40", "xl:hidden")}
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            <img
+              src="/assets/desktop/camera.svg"
+              alt=""
+              width={22}
+              height={22}
+              className={cn(busy && "opacity-40", "hidden xl:block xl:group-hover/cam:hidden")}
+            />
+            {/* hover: the filled camera (Figma 1625:552) */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            <img
+              src="/assets/desktop/camera-filled.svg"
+              alt=""
+              width={22}
+              height={22}
+              className={cn(busy && "opacity-40", "hidden xl:group-hover/cam:block")}
             />
           </Button>
           <input
@@ -1834,14 +2055,14 @@ export function InputBar({
         onChange={(e) => setV(e.target.value)}
         placeholder={placeholder}
         aria-label="Message to Clue"
-        className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3]"
+        className="h-10 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#767fa3] xl:text-[17px] xl:text-d-title xl:placeholder:text-d-secondary"
       />
       <MicButton value={v} onText={setV} />
       <Button
         type="submit"
         size="icon-sm"
         aria-label="Send"
-        className="size-10"
+        className="size-10 xl:rounded-[14px] xl:bg-d-send"
       >
         <ArrowRightIcon />
       </Button>

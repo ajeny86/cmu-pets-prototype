@@ -1,14 +1,18 @@
 import { AskPill, ClueGreeting } from "@/components/buddy/ai"
 import { Clue } from "@/components/buddy/clue"
+import { ClueGlass, ClueSpeech, DesktopTopicCard } from "@/components/buddy/desktop"
 import { BagTopicIcon, CareTopicIcon, HeartTopicIcon, PawIcon, SearchTopicIcon } from "@/components/buddy/icons"
+import { ReadAloud } from "@/components/buddy/read-aloud"
 import { RecentActivity } from "@/components/buddy/recent-activity"
 import { Screen } from "@/components/buddy/screen"
 import { TopicCard, TopicTile } from "@/components/buddy/topic-tile"
 
 /* 01 · Home (Figma 461:461). Three layouts:
    - phone (< 768 px): the Figma screen — title, Clue's greeting, the message box, "Try asking me", four small tiles;
-   - tablet (768–1279 px) and desktop (≥ 1280 px): a lilac banner with the title, the message box, "Try asking me" and
-     Clue saying hello, then four big topic cards — two by two on an upright tablet, in one row from 1024 px. */
+   - tablet (768–1279 px): a lilac banner with the title, the message box, "Try asking me" and Clue saying hello, then
+     four big topic cards — two by two on an upright tablet, in one row from 1024 px;
+   - computer (≥ 1280 px): Desktop · redis D · 01 (Figma 1243:1076) — white page, the glass Clue on the right with his
+     glass bubble beside him, glass topic cards. */
 export default function HomePage() {
   return (
     <Screen width="wide" className="xl:max-w-[1240px]">
@@ -36,13 +40,22 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="hidden md:block">
+      <div className="hidden md:block xl:hidden">
         <Hero />
         <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4 xl:mt-8 xl:gap-5">
           <TopicCard href="/lost-found" tone="navy" icon={<PawIcon className="text-navy" />} title="Lost & Found" subtitle="Report or find a pet" />
           <TopicCard href="/adoption" tone="pink" icon={<HeartTopicIcon />} title="Adoption" subtitle="Find a new friend" />
           <TopicCard href="/services" tone="green" icon={<CareTopicIcon />} title="Services & Care" subtitle="Vets, grooming and more" />
           <TopicCard href="/shop" tone="lilac" icon={<BagTopicIcon />} title="Shop" subtitle="Pet essentials for a happy life" />
+        </div>
+      </div>
+      <div className="hidden xl:block">
+        <DesktopHero />
+        <div className="mt-8 grid grid-cols-4 gap-5">
+          <DesktopTopicCard href="/lost-found" topic="lost" title="Lost & Found" subtitle="Report or find a pet" />
+          <DesktopTopicCard href="/adoption" topic="adoption" title="Adoption" subtitle="Find a new friend" />
+          <DesktopTopicCard href="/services" topic="services" title="Services & Care" subtitle="Vets, grooming and more" />
+          <DesktopTopicCard href="/shop" topic="shop" title="Shop" subtitle="Pet essentials for a happy life" />
         </div>
       </div>
       <RecentActivity />
@@ -95,6 +108,36 @@ function Hero() {
           <AskPill className="xl:min-h-[68px] xl:pl-7" />
         </div>
       </div>
+    </section>
+  )
+}
+
+const HELLO = "I’ll help you find the right information step by step."
+
+/** Computer: the title, the message box and "Try asking me" on the left; the glass Clue on the right, his bubble
+    beside him with its tail pointing up at his mouth (Figma 1243:1125). */
+function DesktopHero() {
+  return (
+    <section className="relative h-[513.5px] pt-12 pl-14">
+      <div className="relative z-10 w-[498px]">
+        <h1 className="text-[54px] leading-[64px] font-extrabold tracking-[-2px] whitespace-nowrap text-navy">
+          How can we
+          <br />
+          help you today?
+        </h1>
+        <p className="mt-4 text-[19px] leading-[26px] text-d-secondary">Find, report and care for pets — all in one place.</p>
+        <div className="mt-9">
+          <AskPill />
+        </div>
+      </div>
+      <ClueGlass width={370} priority className="absolute top-[54px] left-[875px] rotate-[0.48deg]" />
+      <ClueSpeech
+        className="absolute top-[344px] left-[585px]"
+        title="Hi! I’m Clue."
+        action={<ReadAloud text={`Hi! I’m Clue. ${HELLO}`} className="-mt-[3px] -mr-1" />}
+      >
+        {HELLO}
+      </ClueSpeech>
     </section>
   )
 }

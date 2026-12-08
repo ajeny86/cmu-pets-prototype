@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="396" height="108" viewBox="0 0 396 108" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Matte lavender speech glass &#194;&#183; unified tail" clip-path="url(#clip0_0_10)">
+<path id="Vector" d="M20 0.5H360C373 0.5 379.5 7 379.5 20V42L395 55L379.5 68V88C379.5 101 373 107.5 360 107.5H20C7 107.5 0.5 101 0.5 88V20C0.5 7 7 0.5 20 0.5Z" fill="url(#paint0_linear_0_10)" stroke-linejoin="round" stroke="#D7C2EE"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_10" x1="0.5" y1="0.5" x2="54.5657" y2="199.836" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FAF7FF" stop-opacity="0.94"/>
+<stop offset="0.55" stop-color="#EEE3FA" stop-opacity="0.82"/>
+<stop offset="1" stop-color="#F6F0FD" stop-opacity="0.94"/>
+</linearGradient>
+<clipPath id="clip0_0_10">
+<rect width="396" height="108" fill="white"/>
+</clipPath>
+</defs>
+</svg>

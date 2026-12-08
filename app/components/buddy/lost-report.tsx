@@ -31,6 +31,7 @@ import { update, useBuddy } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { DEFAULT_CENTER } from "@/lib/demo-data"
 import { Clue } from "@/components/buddy/clue"
+import { SectionStatus } from "@/components/buddy/desktop"
 import { AskBar, PetPhoto, PhotoLoading, PhotoPicker, speciesEmoji } from "@/components/buddy/kit"
 import { BuddyMap, placeLL, placeName } from "@/components/buddy/map"
 import { wholeArea } from "@/lib/report/places"
@@ -106,6 +107,11 @@ export function PhotoBlock({ d }: { d: LostDraft }) {
 }
 
 /* ---------- the fields, editable in place ---------- */
+
+/** computer (≥ 1280 px): Desktop / Report form / Field — 48 high, a pale lilac fill once something's in it, white
+    while empty; a stronger lilac outline on hover, violet with a glow while typing */
+const FIELD_DESK =
+  " xl:h-12 xl:rounded-[14px] xl:border xl:border-[#d9cfea] xl:bg-[#faf8fe] xl:px-[15px] xl:py-0 xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:transition-colors xl:placeholder:text-[#81799b] xl:placeholder-shown:bg-white xl:hover:border-[#ad8bd7] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.15)]"
 const PLACEHOLDER: Partial<Record<FieldKey, string>> = {
   species: "Dog, cat, bird…",
   name: "Pet’s name",
@@ -131,24 +137,34 @@ function isReq(d: LostDraft, k: FieldKey) {
   return k === "lost" ? req.includes("location") && !field(d, "city").v : k === "city" ? req.includes("location") && !field(d, "lost").v : req.includes(k as ReqKey)
 }
 
+/** The mark beside a field. Computer (≥ 1280 px): the shared section icons — green ✓ in a circle when it's done,
+    lilac ! in a circle when it's required but still empty (or needs fixing). Phone and tablet keep the small marks. */
 function Status({ f, d }: { f: Field; d: LostDraft }) {
   if (f.s === "check") return <span title="Filled by AI — check it" className="text-xs font-bold text-pink-ink">✧</span>
-  if (f.k === "species" && f.v.trim() && !isAnimal(f.v)) return <span title="Not a kind of animal" className="text-xs font-bold text-magenta">•</span>
-  if (f.s === "ok") return <span title="Confirmed" className="text-xs font-bold text-green">✓</span>
+  const mark = (done: boolean, title: string, small: React.ReactNode) => (
+    <span title={title}>
+      <span className="xl:hidden">{small}</span>
+      <SectionStatus done={done} size={24} className="hidden xl:block" />
+    </span>
+  )
+  if (f.k === "species" && f.v.trim() && !isAnimal(f.v))
+    return mark(false, "Not a kind of animal", <span className="text-xs font-bold text-magenta">•</span>)
+  if (f.s === "ok") return mark(true, "Confirmed", <span className="text-xs font-bold text-green">✓</span>)
   const pinned = (f.k === "lost" || f.k === "city") && !!d.lostPin
-  if (isReq(d, f.k) && !f.v && !pinned) return <span title="Needed" className="text-xs font-bold text-magenta">•</span>
+  if (isReq(d, f.k) && !f.v && !pinned) return mark(false, "Needed", <span className="text-xs font-bold text-magenta">•</span>)
   return <span />
 }
 
 function Row({ f, d, children }: { f: Field; d: LostDraft; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 py-2 md:grid-cols-[140px_minmax(0,1fr)_16px]">
-      <span className="pt-2.5 text-[12.5px] font-bold text-navy-muted">
+    // computer: the labels in a 168 px column, the field filling the rest; the AI/✓ mark hangs just outside it
+    <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 py-2 md:grid-cols-[140px_minmax(0,1fr)_16px] xl:grid-cols-[168px_minmax(0,1fr)_0px] xl:gap-0 xl:py-[9px]">
+      <span className="pt-2.5 text-[12.5px] font-bold text-navy-muted xl:pt-[13px] xl:text-[15px] xl:text-d-title">
         {f.label}
         {isReq(d, f.k) && <i className="text-magenta not-italic">*</i>}
       </span>
-      <div className="flex min-w-0 flex-col gap-1.5">{children}</div>
-      <span className="pt-2.5">
+      <div className="flex min-w-0 flex-col gap-1.5 xl:gap-[7px]">{children}</div>
+      <span className="pt-2.5 xl:pt-3 xl:pl-3">
         <Status f={f} d={d} />
       </span>
     </div>
@@ -157,12 +173,12 @@ function Row({ f, d, children }: { f: Field; d: LostDraft; children: React.React
 
 function TextField({ f, list, area }: { f: Field; d?: LostDraft; list?: string; area?: boolean }) {
   const cls = cn(
-    "w-full rounded-[14px] bg-white px-3 py-2 text-[14.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:font-normal placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]",
-    f.s === "check" && "shadow-[inset_0_0_0_1.5px_var(--pink)]"
+    "w-full rounded-[14px] bg-white px-3 py-2 text-[14.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:font-normal placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]" + FIELD_DESK,
+    f.s === "check" && "shadow-[inset_0_0_0_1.5px_var(--pink)] xl:border-pink"
   )
   const onChange = (v: string) => setDraft((x) => setField(x, f.k, v))
   return area ? (
-    <textarea rows={2} value={f.v} placeholder={PLACEHOLDER[f.k]} onChange={(e) => onChange(e.target.value)} className={cn(cls, "field-sizing-content min-h-[42px] resize-none")} />
+    <textarea rows={2} value={f.v} placeholder={PLACEHOLDER[f.k]} onChange={(e) => onChange(e.target.value)} className={cn(cls, "field-sizing-content min-h-[42px] resize-none xl:h-auto xl:min-h-[60px] xl:py-[11px]")} />
   ) : (
     <input value={f.v} list={list} placeholder={PLACEHOLDER[f.k]} onChange={(e) => onChange(e.target.value)} className={cls} />
   )
@@ -175,10 +191,10 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
   const [custom, setCustom] = useState(false)
   return (
     <Row f={f} d={d}>
-      <span className={cn("pt-2 text-[14.5px] font-semibold", f.v ? "text-navy" : "text-periwinkle-2")}>
+      <span className={cn("pt-2 text-[14.5px] font-semibold xl:pt-[13px] xl:text-[15px] xl:font-bold", f.v ? "text-navy xl:text-d-title" : "text-periwinkle-2 xl:text-[#81799b]")}>
         {f.v ? `${f.s === "check" ? "✧ " : ""}${f.v}` : `When did you last see ${petLabel(d)}?`}
       </span>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5 xl:gap-2">
         {TIME_CHIPS.map((t) => (
           <Pill key={t} on={f.chip === t} onClick={() => setDraft((x) => setTimeChip(x, t))}>
             {t}
@@ -189,12 +205,12 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
         </Pill>
       </div>
       {(custom || (f.date && !f.chip)) && (
-        <input type="date" max={today} value={f.date ?? ""} onChange={(e) => e.target.value && setDraft((x) => setTimeDate(x, e.target.value))} className="w-fit rounded-[12px] bg-white px-3 py-1.5 text-sm text-navy shadow-soft" />
+        <input type="date" max={today} value={f.date ?? ""} onChange={(e) => e.target.value && setDraft((x) => setTimeDate(x, e.target.value))} className={cn("w-fit rounded-[12px] bg-white px-3 py-1.5 text-sm text-navy shadow-soft xl:w-full", FIELD_DESK)} />
       )}
       {parts.length > 0 && !f.chip?.match(/Just now|hours/) && (
         <>
-          <span className="text-[11.5px] text-muted-foreground">What part of the day?</span>
-          <div className="flex flex-wrap gap-1.5">
+          <span className="text-[11.5px] text-muted-foreground xl:text-[14px] xl:text-d-title">What part of the day?</span>
+          <div className="flex flex-wrap gap-1.5 xl:gap-2">
             {parts.map((p) => (
               <Pill key={p[0]} on={f.part === p[0]} onClick={() => setDraft((x) => setTimeDate(x, f.date!, p[0]))}>
                 {p[0]}
@@ -207,13 +223,19 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
   )
 }
 
-export function Pill({ on, onClick, children, className }: { on?: boolean; onClick?: () => void; children: React.ReactNode; className?: string }) {
+export function Pill({ on, onClick, children, className, primary }: { on?: boolean; onClick?: () => void; children: React.ReactNode; className?: string; /** the main answer: navy on a computer */ primary?: boolean }) {
   return (
     <button
       type="button"
+      data-variant={primary ? "default" : undefined}
       aria-pressed={!!on}
       onClick={onClick}
-      className={cn("cursor-pointer rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-navy shadow-[0_2px_6px_rgb(16_40_139/0.07)] hover:bg-tint aria-pressed:bg-navy aria-pressed:text-white", className)}
+      className={cn(
+        "cursor-pointer rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-navy shadow-[0_2px_6px_rgb(16_40_139/0.07)] hover:bg-tint aria-pressed:bg-navy aria-pressed:text-white",
+        // computer: Desktop / Report form / Choice chip — a lilac plate, navy when chosen
+        "xl:h-[34px] xl:rounded-[10px] xl:border xl:border-[#e5dcf2] xl:bg-[#f3eefc] xl:px-3 xl:py-0 xl:text-[13px] xl:font-bold xl:text-d-secondary xl:shadow-none xl:transition-colors xl:hover:bg-d-hover xl:hover:text-navy xl:aria-pressed:border-navy xl:aria-pressed:bg-navy xl:aria-pressed:text-white",
+        className
+      )}
     >
       {children}
     </button>
@@ -264,7 +286,7 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
   return (
     <Row f={f} d={d}>
       <TextField f={f} d={d} list="buddy-places" />
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5 xl:gap-2">
         <Pill onClick={here}>📍 Current location</Pill>
         <Pill
           on={map}
@@ -306,11 +328,11 @@ function SpeciesField({ f, d }: { f: Field; d: LostDraft }) {
         onChange={(e) => setDraft((x) => setField(x, "species", e.target.value))}
         aria-invalid={wrong}
         className={cn(
-          "w-full rounded-[14px] bg-white px-3 py-2 text-[14.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:font-normal placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]",
-          wrong && "shadow-[inset_0_0_0_1.5px_var(--magenta)]"
+          "w-full rounded-[14px] bg-white px-3 py-2 text-[14.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:font-normal placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]" + FIELD_DESK,
+          wrong && "shadow-[inset_0_0_0_1.5px_var(--magenta)] xl:border-magenta"
         )}
       />
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5 xl:gap-2">
         {main.map((o) => (
           <Pill
             key={o}
@@ -356,7 +378,7 @@ export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
           <Row key={f.k} f={f} d={d}>
             <TextField f={f} d={d} list={f.k === "city" ? "buddy-cities" : undefined} area={f.k === "traits"} />
             {OPTIONS[f.k] && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5 xl:gap-2">
                 {OPTIONS[f.k]!.map((o) => (
                   <Pill key={o} on={f.v === o} onClick={() => setDraft((x) => setField(x, f.k, o))}>
                     {o}
