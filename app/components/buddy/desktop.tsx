@@ -418,3 +418,36 @@ export function SectionStatus({ done, size = 24, className }: { done: boolean; s
     </svg>
   )
 }
+
+/* ---------- shared links (Figma 1642:552 · Desktop / Action / Underlined link 1537:3840, Section toggle link 1639:560) ----------
+   Navy bold 17/26 with one continuous 1 px line under the pencil and the words; violet on hover. No fill, border or
+   pill. DESK_LINK where the element is only on a computer, DESK_LINK_XL where a phone shows the same element its way. */
+export const DESK_LINK =
+  "relative inline-flex w-fit shrink-0 cursor-pointer items-center gap-2 text-[17px] leading-[26px] font-bold text-navy no-underline hover:no-underline after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-current hover:text-[#a133e5] disabled:cursor-wait disabled:opacity-60"
+export const DESK_LINK_XL =
+  "xl:relative xl:inline-flex xl:w-fit xl:shrink-0 xl:cursor-pointer xl:items-center xl:gap-2 xl:text-[17px] xl:leading-[26px] xl:font-bold xl:text-navy xl:no-underline xl:hover:no-underline xl:after:pointer-events-none xl:after:absolute xl:after:inset-x-0 xl:after:bottom-0 xl:after:h-px xl:after:bg-current xl:hover:text-[#a133e5]"
+
+/** Desktop / Icon / Edit pencil — 18 px, drawn in the link's colour (navy, violet on hover). */
+export function DeskPencil({ className }: { className?: string }) {
+  return (
+    <svg viewBox="-1.9 -1.28 20 20" width={18} height={18} fill="none" aria-hidden className={cn("shrink-0", className)}>
+      <path
+        d="M11.1 2.72132L14.1 5.72132M2.10002 11.7213L1.10002 15.7213L5.10002 14.7213L15.1 4.72132C15.4978 4.3235 15.7213 3.78393 15.7213 3.22132C15.7213 2.65871 15.4978 2.11915 15.1 1.72132C14.7022 1.3235 14.1626 1.1 13.6 1.1C13.0374 1.1 12.4978 1.3235 12.1 1.72132L2.10002 11.7213Z"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/** Desktop / Action / Section toggle link: "Expand section" / "Collapse section", top right of a section's heading.
+    The section keeps what was typed or chosen while it is folded. */
+export function SectionToggle({ open, onToggle, className }: { open: boolean; onToggle: () => void; className?: string }) {
+  return (
+    <button type="button" aria-expanded={open} onClick={onToggle} className={cn(DESK_LINK, className)}>
+      {open ? "Collapse section" : "Expand section"}
+    </button>
+  )
+}

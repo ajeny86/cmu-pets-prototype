@@ -84,7 +84,7 @@ import { TRAVEL_MODES, type TravelMode } from "@/lib/routing"
 import { readAsk, type Lookalike, type WsAsk } from "@/lib/workspace-ask"
 import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { BackLink } from "@/components/buddy/page-title"
-import { ClueGlass, DeskChatHead, deskChat, deskDialog, SectionStatus } from "@/components/buddy/desktop"
+import { ClueGlass, DESK_LINK, DESK_LINK_XL, DeskChatHead, deskChat, deskDialog, DeskPencil, SectionStatus, SectionToggle } from "@/components/buddy/desktop"
 import {
   PhotoRow,
   ReadButton,
@@ -676,10 +676,9 @@ function ReportSummary({
             type="button"
             aria-expanded={editing}
             onClick={() => openReportEditor() || setView(editing ? null : "edit")}
-            className="flex h-8 cursor-pointer items-center gap-2 text-[15px] font-bold text-navy underline decoration-1 underline-offset-[6px]"
+            className={DESK_LINK}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-            <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} />
+            <DeskPencil />
             {editing ? "Done" : "Edit"}
           </button>
           {!editing && (
@@ -687,9 +686,9 @@ function ReportSummary({
               type="button"
               aria-expanded={open}
               onClick={() => setView(open ? null : "full")}
-              className="h-8 cursor-pointer text-[15px] font-bold text-navy hover:underline"
+              className={DESK_LINK}
             >
-              {open ? "Hide full report ▴" : "Full report ▾"}
+              {open ? "Hide full report" : "Full report"}
             </button>
           )}
         </div>
@@ -1057,15 +1056,7 @@ function DeskSharing() {
         <h2 id="ws-share" className="scroll-mt-24 text-[25px] leading-[34px] font-bold text-d-title">
           Create a post or printable poster
         </h2>
-        {/* a link, not a button: it only folds the form away or opens it */}
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="shrink-0 cursor-pointer text-[16px] leading-6 font-bold text-navy underline decoration-1 underline-offset-4 hover:text-[#8052c1]"
-        >
-          {open ? "Collapse section" : "Expand section"}
-        </button>
+        <SectionToggle open={open} onToggle={() => setOpen(!open)} />
       </div>
       <p className="text-[17px] leading-[26px] text-d-secondary">
         {open
@@ -2967,9 +2958,11 @@ function NextSteps({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cn(textBtn, "shrink-0 text-[13px] lg:text-[15px] xl:min-w-[120px] xl:text-left xl:text-[#8052c1]")}
+          className={cn(textBtn, "shrink-0 text-[13px] lg:text-[15px]", DESK_LINK_XL)}
         >
-          {open ? "Hide ▴" : `All steps ▾`}
+          {/* a computer: the shared section toggle (Figma 1642:552) */}
+          <span className="xl:hidden">{open ? "Hide ▴" : `All steps ▾`}</span>
+          <span className="hidden xl:inline">{open ? "Collapse section" : "Expand section"}</span>
         </button>
       </div>
       <ul className="flex flex-col gap-1">

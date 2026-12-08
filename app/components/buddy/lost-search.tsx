@@ -44,7 +44,7 @@ import {
 import { getState, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue, type ClueState } from "@/components/buddy/clue"
-import { ClueCalm, ClueGlass, deskDialog, DeskNoPhoto, DotsLoading } from "@/components/buddy/desktop"
+import { ClueCalm, ClueGlass, DESK_LINK, deskDialog, DeskNoPhoto, DeskPencil, DotsLoading } from "@/components/buddy/desktop"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
 import { centerFor } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
@@ -1055,10 +1055,9 @@ function DeskReportSummary({ title, lines, photo }: { title: string; lines: stri
       <button
         type="button"
         onClick={() => openReportEditor() || router.push(REPORT_PATH)}
-        className="mt-1 flex h-8 cursor-pointer items-center gap-2 self-start text-[15px] font-bold text-navy underline decoration-1 underline-offset-[6px]"
+        className={cn(DESK_LINK, "mt-1")}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-        <img src="/assets/desktop/edit-pencil.svg" alt="" width={17} height={17} />
+        <DeskPencil />
         Edit
       </button>
     </section>
