@@ -140,7 +140,7 @@ function isReq(d: LostDraft, k: FieldKey) {
 /** The mark beside a field. Computer (≥ 1280 px): the shared section icons — green ✓ in a circle when it's done,
     lilac ! in a circle when it's required but still empty (or needs fixing). Phone and tablet keep the small marks. */
 function Status({ f, d }: { f: Field; d: LostDraft }) {
-  if (f.s === "check") return <span title="Filled by AI — check it" className="text-xs font-bold text-pink-ink">✧</span>
+  if (f.s === "check") return <span title={f.why ? `${f.why} Please check.` : "Filled by AI — check it"} className="text-xs font-bold text-pink-ink">✧</span>
   const mark = (done: boolean, title: string, small: React.ReactNode) => (
     <span title={title}>
       <span className="xl:hidden">{small}</span>
@@ -377,6 +377,11 @@ export function ReportFields({ d, keys }: { d: LostDraft; keys?: FieldKey[] }) {
         ) : (
           <Row key={f.k} f={f} d={d}>
             <TextField f={f} d={d} list={f.k === "city" ? "buddy-cities" : undefined} area={f.k === "traits"} />
+            {f.inferred === "breed" && f.why && (
+              <span className="text-xs leading-4 font-semibold text-pink-ink">
+                ✧ {f.why} The usual size for the breed — change it if {petLabel(d)} is different.
+              </span>
+            )}
             {OPTIONS[f.k] && (
               <div className="flex flex-wrap gap-1.5 xl:gap-2">
                 {OPTIONS[f.k]!.map((o) => (

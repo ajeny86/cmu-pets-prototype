@@ -14,16 +14,18 @@ export const CLUE_SYSTEM = `You are Clue, the friendly AI guide in "buddy", a pe
 - Found pet: thank them, suggest checking for a collar or tag and taking a photo. The app helps them make a found report.
 - Health: never diagnose. If anything sounds urgent (bleeding, poisoning, breathing trouble, injury), tell them to go to a 24h vet now.
 - Adoption, services and shop: give a helpful short answer. The app shows buttons to the right screen under your reply, so don't invent links, prices, pets or reports.
-- If you don't know or it's outside pets, say so briefly and offer what you can help with.`
+- If you don't know or it's outside pets, say so briefly and offer what you can help with.
+- Breeds: when the user names a breed, use only the breed facts you are given — never guess a breed's size. If the size can't be told (mixed breed, puppy or kitten, a breed with several sizes), don't state one. Don't ask for details the facts already answer.`
 
 /** Starts a streamed chat. Returns Ollama's NDJSON body; throws if Ollama can't be reached or answers with an error. */
-export async function ollamaChat(messages: OllamaMessage[], signal?: AbortSignal) {
+export async function ollamaChat(messages: OllamaMessage[], signal?: AbortSignal, facts?: string) {
   const res = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: OLLAMA_MODEL,
-      messages: [{ role: "system", content: CLUE_SYSTEM }, ...messages.slice(-12)],
+      // facts: what buddy's own data says (the breed knowledge base) — the model must not contradict it
+      messages: [{ role: "system", content: CLUE_SYSTEM }, ...(facts ? [{ role: "system" as const, content: facts }] : []), ...messages.slice(-12)],
       stream: true,
       think: false,
       options: { temperature: 0.6 },

@@ -1,5 +1,6 @@
 /* Typed helpers around the ported prototype logic (./engine.js) for the lost-pet report. */
 
+import { applyBreed, type BreedNote } from "@/lib/breeds/infer"
 import {
   autocorrect,
   bindReport,
@@ -57,7 +58,13 @@ export type ConvoMsg = {
   voice?: number
 }
 
-export type PendingChange = { k: FieldKey; from: string; to: string }
+export type PendingChange = {
+  k: FieldKey
+  from: string
+  to: string
+  /** Why Clue suggests it (a breed's usual size). */
+  why?: string
+}
 
 /* ---------- the search for a lost pet (AI Matching) ---------- */
 
@@ -168,6 +175,10 @@ export type LostDraft = ReportState & {
   photoSize?: string | null
   /** Photo or a description instead (spec §5). Undecided until asked. */
   photoChoice?: "photo" | "describe"
+  /** Why the size can't be told from the breed (mixed, a puppy…): Clue asks it that way (lib/breeds/infer.ts). */
+  breedNote?: BreedNote
+  /** Breed-vs-size questions Clue already asked, so it asks each one once. */
+  breedAsked?: string[]
   /** A value that would overwrite a saved one — waits for the user's yes (spec §10). */
   pending?: PendingChange | null
   /** The location is an area, not a pinned spot (spec §9.1). */
@@ -335,10 +346,14 @@ export function setField(d: LostDraft, k: FieldKey, v: string, s: Field["s"] = "
   const f = field(next, k)
   f.v = v
   f.fromPhoto = false
+  delete f.inferred // typed or picked by the owner: theirs now, not a suggestion
+  delete f.why
   f.s = v ? s : f.req ? "missing" : "optional"
   if (k === "name") next.pet = v
   if (k === "species") next.species = v ? v.toLowerCase() : null
   if (k === "lost") next.saidPlace = v || null
+  // the breed knowledge base fills (or takes back) the species and size it suggested
+  if (k === "breed" || k === "age" || k === "species" || k === "size") applyBreed(next)
   return next
 }
 

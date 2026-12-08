@@ -1,6 +1,8 @@
 /* Size from what the photo model sees. A photo has no scale, so this is the size the breed (or the
    animal) usually is — shown as "✧ please check", never as a fact. A puppy of a large breed reads as large. */
 
+import { adultSize, recogniseBreed } from "@/lib/breeds/lookup"
+
 export type Size = "Small" | "Medium" | "Large"
 
 /** The 118 dog classes of the photo model (ImageNet 151–268), in order, with the size the breed usually is.
@@ -34,10 +36,17 @@ const DOGS: [string, "S" | "M" | "L"][] = [
 export const FIRST_DOG = 151
 
 const NAME: Record<"S" | "M" | "L", Size> = { S: "Small", M: "Medium", L: "Large" }
+const LETTER: Record<Size, "S" | "M" | "L"> = { Small: "S", Medium: "M", Large: "L" }
+// the breed knowledge base (lib/breeds) decides when it knows the breed, so the photo and the words agree;
+// the letters above only cover the model's classes it doesn't have
+for (const d of DOGS) {
+  const known = adultSize(recogniseBreed(d[0])).size
+  if (known) d[1] = LETTER[known]
+}
 const BY_NAME = new Map(DOGS.map(([n, s]) => [n.toLowerCase(), NAME[s]]))
 
 /** The size a breed the photo model knows usually is ("Labrador Retriever" → Large). */
-export const dogBreedSize = (breed: string) => BY_NAME.get(breed.trim().toLowerCase()) ?? null
+export const dogBreedSize = (breed: string) => adultSize(recogniseBreed(breed)).size ?? BY_NAME.get(breed.trim().toLowerCase()) ?? null
 
 /** Every dog breed the model weighs votes for its size, so a mixed breed still gets one
     ("40% Labrador, 30% golden retriever" → Large). Too close to call → null, and Clue asks. */
