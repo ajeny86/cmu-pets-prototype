@@ -170,7 +170,7 @@ export async function drawMissingPost(card: PostCard, format: PostFormat, desk =
   function drawPostDesk() {
     const pad = 62
     const inner = W - pad * 2
-    const D = { title: "#101036", sub: "#69649a", lilac: "#8052c1", navy: "#10288b", green: "#12a150" }
+    const D = { title: "#0b1d66", sub: "#69649a", lilac: "#8052c1", navy: "#10288b", green: "#12a150" }
     ctx.fillStyle = C.white
     ctx.fillRect(0, 0, W, H)
 
@@ -237,7 +237,7 @@ export async function drawMissingPost(card: PostCard, format: PostFormat, desk =
   function drawPosterDesk() {
     const pad = 90
     const inner = W - pad * 2
-    const ink = "#101036"
+    const ink = "#0b1d66"
     ctx.fillStyle = C.white
     ctx.fillRect(0, 0, W, H)
 

@@ -11,25 +11,70 @@ import { useEffect, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { SERVICES } from "@/lib/demo-data"
-import { SEARCH, openSearch } from "@/lib/lost-search"
+import { SEARCH, openSearch, searchStatus } from "@/lib/lost-search"
+import { cap, field, petLabel } from "@/lib/ai/story"
 import { lostPathFor, petStatus, type PetStatus } from "@/lib/pet-status"
 import { getState, update, useBuddy, useHydrated, type BuddyState, type MyPet } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
 import { ClueDock } from "@/components/buddy/ai"
-import { ClueCalm, DESK_LINK_XL, DeskPencil, SectionStatus } from "@/components/buddy/desktop"
+import { ClueCalm, DESK_GLASS_SECONDARY, DESK_LINK_XL, DeskPencil, deskBtn, SectionStatus, StatusTag } from "@/components/buddy/desktop"
 import { ArrowRightIcon, PlusIcon, ProfileIcon, SettingsIcon } from "@/components/buddy/icons"
 import { PetForm, ProfileForm } from "@/components/buddy/account"
 import { PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
 import { careKind, careProducts, careServices, careTabs, chipMatters } from "@/lib/pet-care"
 import { CountBadge, noteCount } from "@/components/buddy/app-header"
 import { CompleteDialog, MatchList, navyBtn, textBtn, whiteBtn } from "@/components/buddy/lost-search"
+import { CloseSearchDialog } from "@/components/buddy/search-workspace"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
 const day = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
 const petLine = (p: MyPet) => [p.breed || p.species, p.colour].filter(Boolean).join(" · ")
+
+/** computer: the small white status action beside a pet's tag (Figma 15 · My profile, 16 · Pet profile). */
+const DESK_PILL = cn(
+  "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full px-3 text-[12px] leading-[18px] font-bold",
+  DESK_GLASS_SECONDARY
+)
+
+/** computer: "Needs your attention" — a navy heading, then each thing to do on its own peach plate (Figma 15, 16, S08). */
+function DeskAttention({ rows }: { rows: Row[] }) {
+  if (!rows.length) return null
+  return (
+    <section className="hidden flex-col gap-4 xl:flex" aria-label="Needs your attention">
+      <h2 className="text-[24px] leading-[32px] font-bold text-d-title">Needs your attention</h2>
+      <Rows peach rows={rows} show={rows.length} empty="" />
+    </section>
+  )
+}
+
+/** A pet's status as the shared semantic tag, and the one small action for it. */
+function DeskPetStatus({ p, st, onFound }: { p: MyPet; st: PetStatus; onFound: () => void }) {
+  const router = useRouter()
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {st.kind === "home" ? (
+        <StatusTag status="home" compact>At home</StatusTag>
+      ) : st.kind === "lost" ? (
+        <StatusTag status="lost" compact>Lost</StatusTag>
+      ) : (
+        <StatusTag status="unpublished" compact>Lost · not published</StatusTag>
+      )}
+      {st.kind === "home" && (
+        <button type="button" className={DESK_PILL} onClick={() => router.push(lostPathFor(p))}>
+          Mark as lost
+        </button>
+      )}
+      {st.kind === "lost" && (
+        <button type="button" className={DESK_PILL} onClick={onFound}>
+          Mark as found
+        </button>
+      )}
+    </span>
+  )
+}
 
 /* ---------- account menu ---------- */
 
@@ -54,7 +99,7 @@ function AccountNav({ s }: { s: BuddyState }) {
             <CountBadge n={noteCount(s)} />
           </Link>
         </li>
-        <li className="hidden px-4 pt-5 pb-1 text-[13px] font-bold tracking-wide text-sub uppercase md:block xl:px-0 xl:pt-3 xl:pb-2 xl:font-normal xl:tracking-normal xl:text-[#69649a]">My pets</li>
+        <li className="hidden px-4 pt-5 pb-1 text-[13px] font-bold tracking-wide text-sub uppercase md:block xl:px-0 xl:pt-3 xl:pb-2 xl:text-[12px] xl:leading-[18px] xl:font-normal xl:tracking-normal xl:text-[#686179]">My pets</li>
         {s.pets.map((p) => {
           const href = `/pets/${p.id}`
           const lost = petStatus(s, p).kind === "lost"
@@ -64,9 +109,9 @@ function AccountNav({ s }: { s: BuddyState }) {
                 <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={28} className="rounded-full md:hidden" />
                 <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={44} className="hidden rounded-full md:grid xl:hidden" />
                 <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={40} className="hidden rounded-full xl:grid" />
-                <span className="flex flex-col leading-tight xl:gap-0.5">
+                <span className="flex flex-col leading-tight xl:gap-0.5 xl:leading-6">
                   {p.name}
-                  <span className={cn("hidden text-[13.5px] font-normal md:block xl:text-[14px] xl:text-[#69649a]", path === href ? "text-white/80" : "text-sub")}>{p.breed || p.species}</span>
+                  <span className={cn("hidden text-[13.5px] font-normal md:block xl:text-[14px] xl:leading-5 xl:text-[#686179]", path === href ? "text-white/80" : "text-sub")}>{p.breed || p.species}</span>
                 </span>
                 {lost && (
                   <Badge variant="lost" className="text-[10px]">
@@ -98,8 +143,9 @@ function AccountNav({ s }: { s: BuddyState }) {
             Settings
           </Link>
         </li>
-        {/* tablet and computer: Clue lives here, under the menu, in the free space on the left */}
-        <li className="hidden md:mt-8 md:block xl:mt-10">
+        {/* tablet: Clue lives here, under the menu, in the free space on the left (computer: the fixed help launcher
+            in the bottom right corner, Figma 1913:13201) */}
+        <li className="hidden md:mt-8 md:block xl:hidden">
           <ClueDock inMenu />
         </li>
       </ul>
@@ -111,7 +157,7 @@ function AccountLayout({ s, children }: { s: BuddyState; children: React.ReactNo
   return (
     <div className="flex flex-col gap-5 pt-2 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-10 xl:grid-cols-[248px_minmax(0,1fr)] xl:gap-8">
       <AccountNav s={s} />
-      <div className="flex min-w-0 flex-col gap-7">{children}</div>
+      <div className="flex min-w-0 flex-col gap-7 xl:gap-8">{children}</div>
     </div>
   )
 }
@@ -125,7 +171,7 @@ type Row = {
   text: string
   action?: { label: string; href?: string; onClick?: () => void; edit?: boolean }
   /** a computer's own wording: the title, and the underlined link beside it ("Max’s microchip number · Add microchip") */
-  desk?: { title: string; label: string }
+  desk?: { title: string; label: string; text?: string }
 }
 
 const DOT = { magenta: "bg-magenta", navy: "bg-navy", teal: "bg-teal" }
@@ -152,7 +198,7 @@ function InlineAction({ a, label = a.label }: { a: NonNullable<Row["action"]>; l
 
 function Rows({ rows, empty, show = 3, peach }: { rows: Row[]; empty: React.ReactNode; show?: number; peach?: boolean }) {
   const [all, setAll] = useState(false)
-  if (!rows.length) return <p className="text-sm text-muted-foreground xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">{empty}</p>
+  if (!rows.length) return <p className="text-sm text-muted-foreground xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">{empty}</p>
   const list = all ? rows : rows.slice(0, show)
   return (
     <div className="flex flex-col">
@@ -165,12 +211,10 @@ function Rows({ rows, empty, show = 3, peach }: { rows: Row[]; empty: React.Reac
               // computer: each thing to do on its own peach glass plate, with the document mark
               peach &&
                 // (Figma Desktop / Profile / Microchip reminder: soft peach glass, dark text, an underlined link)
-                "xl:gap-5 xl:rounded-[20px] xl:border xl:border-[rgb(230_184_143/0.48)] xl:bg-[rgb(255_230_209/0.64)] xl:bg-[linear-gradient(rgb(255_255_255/0.32),rgb(255_255_255/0.32))] xl:p-6 xl:shadow-[0_12px_16px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)] xl:backdrop-blur-[11px] xl:first:pt-6 xl:last:border"
+                "xl:gap-5 xl:rounded-[16px] xl:border xl:border-[rgb(230_184_143/0.48)] xl:bg-[rgb(255_230_209/0.64)] xl:bg-[linear-gradient(rgb(255_255_255/0.32),rgb(255_255_255/0.32))] xl:px-4 xl:py-3 xl:shadow-none xl:backdrop-blur-[11px] xl:first:pt-3 xl:last:border"
             )}
           >
             <span className={cn("mt-1.5 hidden size-2.5 shrink-0 self-start rounded-full sm:block", peach && "xl:hidden", DOT[r.tone])} aria-hidden />
-            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-            {peach && <img src="/assets/desktop/report-document.svg" alt="" width={40} height={40} className="hidden shrink-0 xl:block" />}
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 xl:gap-1">
               <b className={cn("flex items-center gap-2 text-[15px] leading-5 text-navy md:text-[18px] md:leading-6", peach && "xl:flex-wrap xl:gap-x-4 xl:text-[20px] xl:leading-7")}>
                 <span className={cn("size-2 shrink-0 rounded-full sm:hidden", DOT[r.tone])} aria-hidden />
@@ -178,7 +222,10 @@ function Rows({ rows, empty, show = 3, peach }: { rows: Row[]; empty: React.Reac
                 {peach && r.desk && <span className="hidden xl:inline">{r.desk.title}</span>}
                 {peach && r.action && <InlineAction a={r.action} label={r.desk?.label} />}
               </b>
-              <span className={cn("text-[13px] leading-[18px] text-muted-foreground md:text-[15px] md:leading-[21px] md:text-sub", peach && "xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]")}>{r.text}</span>
+              <span className={cn("text-[13px] leading-[18px] text-muted-foreground md:text-[15px] md:leading-[21px] md:text-sub", peach && "xl:text-[16px] xl:leading-6 xl:text-d-secondary")}>
+                <span className={cn(peach && r.desk?.text && "xl:hidden")}>{r.text}</span>
+                {peach && r.desk?.text && <span className="hidden xl:inline">{r.desk.text}</span>}
+              </span>
             </span>
             {r.action &&
               (r.action.href ? (
@@ -224,7 +271,7 @@ function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRo
         action: { label: "Continue", onClick: () => router.push(lostPathFor(p)), edit: true },
       })
     if (!p.chip.trim() && chipMatters(p.species))
-      rows.push({ key: `c-${p.id}`, tone: "navy", title: `Add ${p.name}’s microchip number`, text: "It helps vets and shelters find you if your pet gets lost.", action: { label: "Add", href: `/pets/${p.id}?edit=1`, edit: true }, desk: { title: `${p.name}’s microchip number`, label: "Add microchip" } })
+      rows.push({ key: `c-${p.id}`, tone: "navy", title: `Add ${p.name}’s microchip number`, text: "It helps vets and shelters find you if your pet gets lost.", action: { label: "Add", href: `/pets/${p.id}?edit=1`, edit: true }, desk: { title: `${p.name}’s microchip number`, label: "Add microchip", text: `Helps vets and shelters contact you if ${p.name} gets lost.` } })
     if (!p.photo)
       rows.push({ key: `p-${p.id}`, tone: "navy", title: `Add a photo of ${p.name}`, text: "A photo makes a lost report much easier to recognise.", action: { label: "Add", href: `/pets/${p.id}?edit=1`, edit: true } })
   }
@@ -234,7 +281,7 @@ function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRo
 /* ---------- owner profile ---------- */
 
 /** Section titles on a computer: 26/36 bold, near-black (15 My profile). */
-const DESK_H2 = "[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px] [&>h2]:xl:text-[26px] [&>h2]:xl:leading-[36px] [&>h2]:xl:font-bold [&>h2]:xl:tracking-normal [&>h2]:xl:text-[#101036]"
+const DESK_H2 = "[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px] [&>h2]:xl:text-[24px] [&>h2]:xl:leading-[32px] [&>h2]:xl:font-bold [&>h2]:xl:tracking-normal [&>h2]:xl:text-d-title"
 
 /** The pets' plates take Home's topic tints in turn. */
 const PLATE = ["bg-topic-navy", "bg-topic-pink", "bg-topic-green", "bg-topic-lilac"]
@@ -272,6 +319,7 @@ export function OwnerProfile() {
   // ?edit (Clue's "Edit my profile") opens the form straight away
   const [editing, setEditing] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("edit"))
   useEditRequest("/profile?edit", () => setEditing(true))
+  const [found, setFound] = useState(false)
   if (!hydrated) return null
   if (!s.profile)
     return (
@@ -304,7 +352,7 @@ export function OwnerProfile() {
           <Avatar name={me.name} photo={me.photo} />
           <div className="flex min-w-0 flex-col gap-1 md:gap-1.5">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-              <h1 className="text-h1 leading-tight md:text-[34px] md:leading-[38px] md:tracking-[-1px] lg:text-[46px] lg:leading-[50px] lg:tracking-[-1.4px] xl:text-[32px] xl:leading-[42px] xl:font-bold xl:tracking-normal xl:text-[#101036]">{me.name}</h1>
+              <h1 className="text-h1 leading-tight md:text-[34px] md:leading-[38px] md:tracking-[-1px] lg:text-[46px] lg:leading-[50px] lg:tracking-[-1.4px] xl:text-[36px] xl:leading-[44px] xl:font-bold xl:tracking-normal xl:text-[#10288b]">{me.name}</h1>
               {/* computer: "Edit profile" sits right after the name, an underlined link with the pencil */}
               <button
                 type="button"
@@ -316,8 +364,8 @@ export function OwnerProfile() {
                 {editing ? "Close" : "Edit profile"}
               </button>
             </div>
-            <span className="text-sm break-all text-navy md:text-[17px] md:font-bold xl:leading-[26px] xl:font-normal xl:text-[#69649a]">{me.email}</span>
-            <span className="text-sm text-muted-foreground md:text-[16px] md:text-sub xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">{[me.phone, me.city].filter(Boolean).join(" · ") || "No phone or city yet"}</span>
+            <span className="text-sm break-all text-navy md:text-[17px] md:font-bold xl:leading-[26px] xl:font-normal xl:text-d-secondary">{me.email}</span>
+            <span className="text-sm text-muted-foreground md:text-[16px] md:text-sub xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">{[me.phone, me.city].filter(Boolean).join(" · ") || "No phone or city yet"}</span>
           </div>
         </div>
         <Button variant="outline" size="sm" className="self-start sm:ml-auto sm:self-center md:h-12 md:gap-2 md:self-start md:bg-white md:px-6 md:text-[16px] xl:hidden" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
@@ -338,6 +386,9 @@ export function OwnerProfile() {
           }}
         />
       )}
+
+      {/* computer: what needs doing comes first, above the pets (Figma 15 · My profile) */}
+      <DeskAttention rows={todoAll} />
 
       <section className="flex flex-col gap-3 md:gap-5 xl:gap-6">
         <SectionTitle
@@ -361,12 +412,14 @@ export function OwnerProfile() {
           <ul className="grid grid-cols-2 gap-2.5 md:gap-5 xl:gap-6">
             {s.pets.map((p, i) => {
               const st = petStatus(s, p)
+              const alerts = attention(s, [p], router).length
               return (
-                <li key={p.id}>
-                  <Link
-                    href={`/pets/${p.id}`}
+                <li key={p.id} className="relative">
+                  {/* the whole plate opens the profile (the name's link is stretched over it); the status and its small
+                      action sit above the name in the plate's own flow, on top of that link — never over the name */}
+                  <div
                     className={cn(
-                      "group flex h-full min-h-[70px] items-center gap-2.5 rounded-[20px] p-2.5 shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px md:flex-col md:items-start md:gap-4 md:rounded-[28px] md:p-4 lg:flex-row lg:items-center lg:gap-5 lg:p-5 xl:min-h-[192px] xl:gap-5 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[linear-gradient(120deg,rgb(255_255_255/0.6),rgb(255_255_255/0.1))] xl:p-6 xl:shadow-[0_12px_32px_rgb(16_40_139/0.06)]",
+                      "group relative flex h-full min-h-[70px] items-center gap-2.5 rounded-[20px] p-2.5 shadow-[0_6px_16px_rgb(16_40_139/0.07),inset_0_1px_0_rgb(255_255_255/0.65)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px md:flex-col md:items-start md:gap-4 md:rounded-[28px] md:p-4 lg:flex-row lg:items-center lg:gap-5 lg:p-5 xl:min-h-[192px] xl:items-start xl:gap-4 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[linear-gradient(120deg,rgb(255_255_255/0.6),rgb(255_255_255/0.1))] xl:p-6 xl:shadow-[0_12px_32px_rgb(16_40_139/0.06)]",
                       PLATE[i % PLATE.length],
                       PLATE_DESK[i % PLATE_DESK.length]
                     )}
@@ -374,22 +427,41 @@ export function OwnerProfile() {
                     <span className="relative shrink-0">
                       <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={48} className="rounded-[14px] md:hidden" />
                       <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={128} className="hidden rounded-[22px] md:grid lg:size-[140px]! xl:hidden" />
-                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={112} className="hidden rounded-[18px] xl:grid" />
+                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={80} className="hidden rounded-[16px] xl:grid" />
                       {st.kind === "lost" && (
-                        <Badge variant="lost" className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 text-[10px] md:text-[11px]">
+                        <Badge variant="lost" className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 text-[10px] md:text-[11px] xl:hidden">
                           Lost
                         </Badge>
                       )}
                     </span>
                     <span className="flex min-w-0 flex-col gap-0.5 md:gap-1.5">
-                      <b className="truncate text-[14.5px] leading-[18px] font-extrabold tracking-[-0.3px] text-navy md:text-[26px] md:leading-[30px] md:tracking-[-0.6px] xl:text-[24px] xl:leading-[34px] xl:font-bold xl:tracking-normal xl:text-[#101036]">{p.name}</b>
+                      <span className="relative z-10 hidden pb-1 xl:block">
+                        <DeskPetStatus p={p} st={st} onFound={() => {
+                          if (st.kind !== "home") openSearch(st.id)
+                          setFound(true)
+                        }} />
+                      </span>
+                      <b className="truncate text-[14.5px] leading-[18px] font-extrabold tracking-[-0.3px] text-navy md:text-[26px] md:leading-[30px] md:tracking-[-0.6px] xl:flex xl:items-center xl:gap-3 xl:text-[24px] xl:leading-[32px] xl:font-bold xl:tracking-normal xl:text-d-title">
+                        <Link href={`/pets/${p.id}`} className="truncate outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:shadow-[0_0_0_3px_#765f9a]">
+                          {p.name}
+                        </Link>
+                        {/* computer: this pet has something in "Needs your attention" — the design system's shared
+                            exclamation indicator (Section completion's "!") on a soft lilac round */}
+                        {alerts > 0 && (
+                          <span className="hidden size-7 place-items-center rounded-full bg-[#f2e3fd] xl:grid" title={`${alerts} thing${alerts > 1 ? "s" : ""} need${alerts > 1 ? "" : "s"} your attention`}>
+                            <SectionStatus done={false} size={20} />
+                          </span>
+                        )}
+                      </b>
                       <span className="truncate text-[11.5px] leading-[15px] text-sub md:hidden">{p.breed || p.species}</span>
-                      <span className="hidden text-[15px] leading-[21px] text-sub md:block xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]">{petLine(p)}</span>
-                      <span className="hidden items-center gap-1.5 pt-1 text-[16px] font-bold text-navy group-hover:underline md:flex xl:pt-2 xl:text-[17px] xl:underline xl:underline-offset-[3px] xl:group-hover:text-[#8052c1]">
+                      <span className="hidden text-[15px] leading-[21px] text-sub md:block xl:text-[16px] xl:leading-6 xl:text-d-secondary">{petLine(p)}</span>
+                      {/* computer: a quiet grey link, Label 16/24 SemiBold (the plate itself is the way in) */}
+                      <span className="hidden items-center gap-1.5 pt-1 text-[16px] font-bold text-navy group-hover:underline md:flex xl:pt-2 xl:text-[16px] xl:leading-6 xl:font-semibold xl:text-d-secondary xl:underline xl:underline-offset-[3px] xl:group-hover:text-navy">
                         View profile <ArrowRightIcon size={18} className="xl:hidden" />
                       </span>
                     </span>
-                  </Link>
+                  </div>
+                  
                 </li>
               )
             })}
@@ -404,7 +476,9 @@ export function OwnerProfile() {
         </Link>
       </section>
 
-      <section className="flex flex-col gap-2 md:gap-3">
+      <CompleteDialog open={found} onClose={() => setFound(false)} />
+
+      <section className="flex flex-col gap-2 md:gap-3 xl:hidden">
         {/* computer: the section status before the heading — lilac ! and a lilac heading while something needs doing,
             a green check when it's all done (Figma 1588:6275) */}
         <SectionTitle className={cn(DESK_H2, "[&>h2]:xl:flex [&>h2]:xl:items-center [&>h2]:xl:gap-2.5", todoAll.length > 0 && "[&>h2]:xl:text-[#a133e5]")}>
@@ -414,9 +488,9 @@ export function OwnerProfile() {
         <Rows peach rows={todoAll} empty="All good — nothing needs your attention right now." />
       </section>
 
-      {/* computer: Upcoming on one white plate, with the way to Services & Care */}
-      <section className="flex flex-col gap-2 md:gap-3 xl:gap-4 xl:rounded-[20px] xl:border xl:border-[#e5d9f8] xl:bg-white xl:p-6">
-        <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px] [&>h2]:xl:text-[24px] [&>h2]:xl:leading-[34px] [&>h2]:xl:font-bold [&>h2]:xl:tracking-normal [&>h2]:xl:text-[#101036]">Upcoming</SectionTitle>
+      {/* computer: Upcoming as a plain section like the others above (no white frame), with the way to Services & Care */}
+      <section className="flex flex-col gap-2 md:gap-3 xl:gap-4">
+        <SectionTitle className="[&>h2]:md:text-[30px] [&>h2]:md:leading-[36px] [&>h2]:xl:text-[24px] [&>h2]:xl:leading-[32px] [&>h2]:xl:font-bold [&>h2]:xl:tracking-normal [&>h2]:xl:text-d-title">Upcoming</SectionTitle>
         <Rows
           rows={events}
           empty={
@@ -446,7 +520,7 @@ export function OwnerProfile() {
         Sign out
       </Button>
       {/* a phone: Clue pinned in the corner, always in view (tablet and computer: under the menu on the left) */}
-      <div className="md:hidden">
+      <div className="md:hidden xl:block">
         <ClueDock />
       </div>
     </AccountLayout>
@@ -458,9 +532,10 @@ export function OwnerProfile() {
 type Tab = ReturnType<typeof careTabs>[number]
 
 /** The alarm: a lost pet's state in the Lost tag's colour, so it can't be missed, with the one thing to do next. */
-function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
+function StatusBand({ p, st, children }: { p: MyPet; st: PetStatus; children?: React.ReactNode }) {
   const router = useRouter()
   const [closing, setClosing] = useState(false)
+  const [cancel, setCancel] = useState(false)
   if (st.kind === "home") return null
   if (st.kind === "draft")
     return (
@@ -468,7 +543,7 @@ function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
         className="flex flex-col gap-3 rounded-[22px] bg-pink p-4 text-navy md:p-5 xl:gap-4 xl:rounded-[24px] xl:border xl:border-white/70 xl:bg-[#d6def8] xl:bg-[linear-gradient(144deg,rgb(255_255_255/0.85)_13%,rgb(255_255_255/0.35)_51%,rgb(255_255_255/0.2)_87%)] xl:p-6 xl:shadow-[0_12px_16px_rgb(117_97_206/0.12)]"
         aria-live="polite"
       >
-        <b className="text-[19px] leading-6 font-extrabold xl:text-[24px] xl:leading-[34px] xl:font-bold">Continue and publish {p.name}’s report?</b>
+        <b className="text-[19px] leading-6 font-extrabold xl:text-[24px] xl:leading-[32px] xl:font-bold">Continue and publish {p.name}’s report?</b>
         <p className="text-[14px] leading-5">
           Most of it is already filled in from {p.name}’s profile. Clue only asks what’s missing — where and when — then the report goes on the search map.
         </p>
@@ -489,20 +564,20 @@ function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
       aria-live="polite"
     >
       <span className="self-start rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-pink-ink xl:hidden">On the search map since {day(st.since)}</span>
-      <b className="text-[19px] leading-6 font-extrabold xl:text-[24px] xl:leading-[34px] xl:font-bold">
+      <b className="text-[19px] leading-6 font-extrabold xl:text-[24px] xl:leading-[32px] xl:font-bold">
         {st.newMatches ? `${st.newMatches} new potential match${st.newMatches > 1 ? "es" : ""} for ${p.name}` : `We’re looking for ${p.name}`}
       </b>
-      <p className="text-[14px] leading-5 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">
+      <p className="text-[14px] leading-5 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">
         <span className="hidden xl:inline">On the search map since {day(st.since)}. </span>
         {st.newMatches ? "Check them below or on the map." : "Every new found and spotted report is compared with yours."}
       </p>
       <div className="flex flex-col gap-2 sm:flex-row xl:gap-4">
-        <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={cn(navyBtn, "xl:h-12 xl:min-w-[200px] xl:rounded-[12px] xl:px-6")}>
+        <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={cn(navyBtn, deskBtn.primary, "xl:min-w-[200px] xl:px-6")}>
           Open the search & map
         </Link>
         <Button
           variant="green"
-          className="xl:h-12 xl:min-w-[178px] xl:rounded-[12px] xl:bg-[#20865a] xl:px-6 xl:text-[16px] xl:font-bold"
+          className="xl:h-12 xl:min-w-[178px] xl:rounded-[14px] xl:bg-[#178244] xl:px-6 xl:text-[16px] xl:font-bold xl:hover:bg-[#126b37] xl:focus-visible:shadow-[inset_0_0_0_3px_#765f9a]"
           onClick={() => {
             openSearch(st.id)
             setClosing(true)
@@ -510,14 +585,27 @@ function StatusBand({ p, st }: { p: MyPet; st: PetStatus }) {
         >
           {p.name} is back home
         </Button>
+        {/* computer (S08): stop the search without a reunion — the same "Delete this report?" check as the workspace */}
+        <button
+          type="button"
+          className={cn("hidden", deskBtn.secondary, "xl:inline-flex xl:min-w-[166px] xl:px-5")}
+          onClick={() => {
+            openSearch(st.id)
+            setCancel(true)
+          }}
+        >
+          Cancel lost status
+        </button>
       </div>
+      {children}
       <CompleteDialog open={closing} onClose={() => setClosing(false)} />
+      <CloseSearchDialog open={cancel} onClose={() => setCancel(false)} />
     </section>
   )
 }
 
 /** The lost pet's potential matches, best first, right on its profile — the same rows as in the search. */
-function PetMatches({ p, st }: { p: MyPet; st: Exclude<PetStatus, { kind: "home" }> }) {
+function PetMatches({ p, st, inBand }: { p: MyPet; st: Exclude<PetStatus, { kind: "home" }>; inBand?: boolean }) {
   const s = useBuddy()
   // the match rows act on the open report: open this pet's one
   useEffect(() => {
@@ -527,9 +615,9 @@ function PetMatches({ p, st }: { p: MyPet; st: Exclude<PetStatus, { kind: "home"
   const all = (rep?.search?.matches ?? []).filter((m) => m.status !== "dismissed").sort((a, b) => a.rank - b.rank)
   const show = all.slice(0, 3)
   return (
-    <section className="flex flex-col gap-2">
+    <section className={cn("flex flex-col gap-2", inBand && "mt-2 gap-3")}>
       <div className="flex items-baseline justify-between gap-3">
-        <SectionTitle className={DESK_H2}>Potential matches</SectionTitle>
+        <SectionTitle className={inBand ? "[&>h2]:text-[18px] [&>h2]:leading-[26px] [&>h2]:font-bold [&>h2]:tracking-normal [&>h2]:text-[#10288b]" : DESK_H2}>Potential matches</SectionTitle>
         {all.length > 0 && (
           <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className={textBtn}>
             {all.length > show.length ? `All ${all.length} on the map →` : "See on the map →"}
@@ -539,7 +627,7 @@ function PetMatches({ p, st }: { p: MyPet; st: Exclude<PetStatus, { kind: "home"
       {show.length ? (
         <MatchList matches={show} />
       ) : (
-        <p className="text-sm leading-5 text-muted-foreground">
+        <p className={cn("text-sm leading-5 text-muted-foreground", inBand && "text-[16px] leading-[26px] text-[#514b7a]")}>
           {st.kind === "draft"
             ? `Animals found or spotted that could be ${p.name} show up here once the report has where and when.`
             : `No potential matches yet. We’ll show them here as soon as someone reports an animal like ${p.name}.`}
@@ -554,8 +642,8 @@ function TabBody({ tab, p }: { tab: Tab; p: MyPet }) {
   // (computer: a plain grey line, then the way as an underlined link)
   const empty = (title: string, href: string, link: string, note?: string) => (
     <div className="flex flex-col gap-1.5 md:gap-2 xl:gap-5">
-      <b className="text-[16px] leading-[22px] text-navy md:text-[20px] md:leading-[26px] xl:text-[17px] xl:font-normal xl:text-[#69649a]">{title}</b>
-      {note && <span className="text-[13.5px] leading-[19px] text-sub md:text-[15.5px] md:leading-[22px] xl:-mt-3 xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]">{note}</span>}
+      <b className="text-[16px] leading-[22px] text-navy md:text-[20px] md:leading-[26px] xl:text-[17px] xl:font-normal xl:text-d-secondary">{title}</b>
+      {note && <span className="text-[13.5px] leading-[19px] text-sub md:text-[15.5px] md:leading-[22px] xl:-mt-3 xl:text-[16px] xl:leading-6 xl:text-d-secondary">{note}</span>}
       <Link href={href} className="flex w-fit items-center gap-1.5 text-[14.5px] font-bold text-navy hover:underline md:text-[17px] xl:leading-[26px] xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
         {link}
         <ArrowRightIcon size={18} className="xl:hidden" />
@@ -584,8 +672,8 @@ function TabBody({ tab, p }: { tab: Tab; p: MyPet }) {
               {x.icon}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <b className="text-[14.5px] text-navy md:text-[17px]">{x.title}</b>
-              <span className="truncate text-[12.5px] text-muted-foreground md:text-[14.5px]">{x.meta}</span>
+              <b className="text-[14.5px] text-navy md:text-[17px] xl:text-[16px] xl:leading-6 xl:font-semibold xl:text-d-title">{x.title}</b>
+              <span className="truncate text-[12.5px] text-muted-foreground md:text-[14.5px] xl:text-[14px] xl:leading-5 xl:text-[#686179]">{x.meta}</span>
             </span>
             <span className="text-navy" aria-hidden>
               →
@@ -597,6 +685,141 @@ function TabBody({ tab, p }: { tab: Tab; p: MyPet }) {
   )
 }
 
+/* ---------- My pets on a computer (Figma D · 19 · My pets · Guest · Saved on this device, 1694:8611) ---------- */
+
+/** Computer only, for an account (a guest is sent to create one): the page title, the pets as mint and lilac glass
+    plates with their status tag and its small action, and the reports. Phones and tablets keep MyPets. */
+export function DeskMyPets() {
+  const s = useBuddy()
+  const hydrated = useHydrated()
+  const [adding, setAdding] = useState(false)
+  const [found, setFound] = useState(false)
+  const reports = s.reports.length + s.foundReports.length
+  // for an account only: a guest is sent to create one (GuestToSignUp)
+  if (!hydrated || !s.profile) return null
+  return (
+    <div className="hidden flex-col gap-10 xl:flex">
+      <PageTitle title="My pets">Your pets, reports and reminders — saved on this device.</PageTitle>
+
+      <section className="flex flex-col gap-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[26px] leading-[36px] font-bold text-[#10288b]">Pets</h2>
+          {!adding && (
+            <button type="button" onClick={() => setAdding(true)} className="flex cursor-pointer items-center gap-3 text-[16px] font-bold text-[#10288b] hover:text-[#8052c1]">
+              <span className="grid size-10 place-items-center rounded-full bg-[#e5daf8]" aria-hidden>
+                <PlusIcon size={18} />
+              </span>
+              Add pet
+            </button>
+          )}
+        </div>
+        {adding && (
+          <PetForm
+            onCancel={() => setAdding(false)}
+            onSave={(p) => {
+              update((st) => void st.pets.push({ ...p, city: p.city || st.profile?.city || "" }))
+              setAdding(false)
+              toast(`${p.name} saved`)
+            }}
+          />
+        )}
+        {!s.pets.length ? (
+          <p className="rounded-[20px] bg-[#f8f5fe] px-6 py-5 text-[16px] leading-6 text-[#514b7a]">No pets yet. Add your pet — then one tap marks it as lost.</p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-6">
+            {s.pets.map((p, i) => {
+              const st = petStatus(s, p)
+              return (
+                <li key={p.id} className="relative">
+                  <Link
+                    href={`/pets/${p.id}`}
+                    className={cn(
+                      "group flex h-full min-h-[192px] flex-col gap-5 rounded-[24px] border border-white/70 bg-[linear-gradient(120deg,rgb(255_255_255/0.6),rgb(255_255_255/0.1))] p-6 shadow-[0_12px_32px_rgb(16_40_139/0.06)] transition-[transform,box-shadow] duration-150 hover:-translate-y-px",
+                      i % 2 ? "bg-[#e9e5fd]" : "bg-[#dcf0e5]"
+                    )}
+                  >
+                    <span className="flex items-start gap-5">
+                      <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={112} className="shrink-0 rounded-[18px]" />
+                      <span className="flex min-w-0 flex-col gap-1 pt-9">
+                        <b className="truncate text-[24px] leading-[32px] font-bold text-d-title">{p.name}</b>
+                        <span className="text-[16px] leading-[24px] text-[#514b7a]">{[p.species, p.breed].filter(Boolean).join(" · ")}</span>
+                        {p.colour && <span className="text-[16px] leading-[24px] text-[#514b7a]">{p.colour}</span>}
+                      </span>
+                    </span>
+                    {/* "View profile" under the photo, as in Figma */}
+                    <span className="text-[17px] font-bold text-[#10288b] underline decoration-1 underline-offset-4 group-hover:text-[#8052c1]">View profile</span>
+                  </Link>
+                  {/* the status tag and its small action above the name, outside the card's link */}
+                  <span className="absolute top-6 left-[160px]">
+                    <DeskPetStatus p={p} st={st} onFound={() => {
+                      if (st.kind !== "home") openSearch(st.id)
+                      setFound(true)
+                    }} />
+                  </span>
+                  {/* taking a pet off this device: quiet, in the plate's bottom right corner */}
+                  <button
+                    type="button"
+                    className="absolute right-6 bottom-6 cursor-pointer text-[15px] leading-6 font-semibold text-[#6b637f] underline decoration-[rgb(107_99_127/0.55)] decoration-1 underline-offset-4 hover:text-[#7556c8] hover:decoration-[#7556c8]"
+                    onClick={() => confirm(`Remove ${p.name}?`) && update((st) => void (st.pets = st.pets.filter((x) => x.id !== p.id)))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+      <CompleteDialog open={found} onClose={() => setFound(false)} />
+
+      <section className="flex flex-col gap-5">
+        <h2 className="text-[26px] leading-[36px] font-bold text-[#10288b]">Reports</h2>
+        {!reports ? (
+          <div className="flex flex-col gap-1 rounded-[20px] bg-[#f8f5fe] px-6 py-5">
+            <b className="text-[19px] leading-[28px] font-bold text-[#10288b]">No reports yet</b>
+            <span className="text-[16px] leading-6 text-[#514b7a]">Lost or found reports you create will appear here.</span>
+          </div>
+        ) : (
+          <ul className="grid grid-cols-2 gap-4">
+            {s.reports.map((r) => (
+              <li key={r.id}>
+                <Link
+                  href={SEARCH.workspace}
+                  onClick={() => openSearch(r.id)}
+                  className="flex items-center gap-4 rounded-[20px] bg-[#f8f5fe] p-4 transition-colors hover:bg-[#f1edfc]"
+                >
+                  <PetPhoto src={r.draft.lostPhoto} emoji={speciesEmoji(r.draft.species)} size={64} className="shrink-0 rounded-[14px]" />
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <StatusTag status="lost" compact>Lost</StatusTag>
+                    <b className="truncate text-[18px] leading-[26px] font-bold text-[#10288b]">{cap(petLabel(r.draft))}</b>
+                    <span className="truncate text-[14px] leading-5 text-[#514b7a]">{[searchStatus(r.draft), field(r.draft, "city").v, new Date(r.createdAt).toLocaleDateString("en-GB")].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+            {s.foundReports.map((r) => (
+              <li key={r.id}>
+                <Link
+                  href={r.now === "seen" ? "/lost-found/found/sighting-map" : "/lost-found/found/share"}
+                  onClick={() => update((st) => void (st.currentFound = r.id))}
+                  className="flex items-center gap-4 rounded-[20px] bg-[#f8f5fe] p-4 transition-colors hover:bg-[#f1edfc]"
+                >
+                  <PetPhoto src={r.photo} emoji={speciesEmoji(r.reading?.kind)} size={64} className="shrink-0 rounded-[14px]" />
+                  <span className="flex min-w-0 flex-col gap-1">
+                    {r.now === "seen" ? <StatusTag status="spotted" compact>Spotted</StatusTag> : <StatusTag status="found" compact>Found</StatusTag>}
+                    <b className="truncate text-[18px] leading-[26px] font-bold text-[#10288b]">{r.animal || "Animal"}</b>
+                    <span className="truncate text-[14px] leading-5 text-[#514b7a]">{[r.spot, new Date(r.createdAt).toLocaleDateString("en-GB")].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
 export function PetProfile({ id }: { id: string }) {
   const s = useBuddy()
   const router = useRouter()
@@ -604,6 +827,9 @@ export function PetProfile({ id }: { id: string }) {
   const [editing, setEditing] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("edit"))
   useEditRequest(`/pets/${id}?edit`, () => setEditing(true))
   const [tab, setTab] = useState<Tab>("Vaccinations")
+  const [found, setFound] = useState(false)
+  // computer (Figma 16): the facts open from "View full details" in the overview
+  const [details, setDetails] = useState(false)
   if (!hydrated) return null
   const p = s.pets.find((x) => x.id === id)
   if (!p)
@@ -632,9 +858,10 @@ export function PetProfile({ id }: { id: string }) {
   const markLost = () => {
     router.push(lostPathFor(p))
   }
+  const chip = p.chip.trim() || (chipMatters(p.species) ? "Not added" : "")
   // computer: one white plate — the tabs as pills, the lilac one is open
   const care = (
-    <section className="flex flex-col gap-3 xl:gap-5 xl:rounded-[24px] xl:border xl:border-[#e5d9f8] xl:bg-white xl:p-6">
+    <section className="flex flex-col gap-3 xl:gap-4">
       <div role="tablist" aria-label={`${p.name}’s care`} className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 xl:gap-3">
         {tabs.map((t) => (
           <button
@@ -657,6 +884,20 @@ export function PetProfile({ id }: { id: string }) {
       </div>
     </section>
   )
+  const about = !editing && (
+        // (computer: a plain section, no white frame: grey labels beside the facts)
+        <section className="flex flex-col gap-2 rounded-[24px] bg-[#efedfc] px-5 py-4 shadow-[0_12px_32px_rgb(16_40_139/0.06)] md:gap-3 md:rounded-[28px] md:px-7 md:py-6 xl:gap-4 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none">
+          <SectionTitle className={DESK_H2}>About {p.name}</SectionTitle>
+          <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[14.5px] leading-[20px] md:grid-cols-[150px_minmax(0,1fr)] md:gap-y-3 md:text-[17px] md:leading-[24px] xl:grid-cols-[144px_minmax(0,1fr)] xl:gap-x-6 xl:gap-y-4 xl:text-[16px] xl:leading-6">
+            {shownFacts.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="font-bold text-navy xl:text-[16px] xl:font-normal xl:text-[#686179]">{k}</dt>
+                <dd className={cn(v === "Not recorded" ? "text-muted-foreground" : "text-sub", "xl:text-d-title")}>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )
   return (
     <AccountLayout s={s}>
       <BackLink href="/profile" className="xl:text-[17px] xl:leading-[26px] xl:text-navy xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
@@ -693,11 +934,18 @@ export function PetProfile({ id }: { id: string }) {
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5 xl:gap-3">
           <div className="flex flex-col items-start gap-1.5 md:gap-2 xl:gap-3">
-            <Badge variant={lost ? "lost" : "other"} className={cn("text-xs md:h-7 md:px-3 md:text-[14px] xl:font-bold", lost ? "xl:bg-[#a133e5]" : "xl:bg-[#e5daf8] xl:text-[#188166]")}>
+            <Badge variant={lost ? "lost" : "other"} className="text-xs md:h-7 md:px-3 md:text-[14px] xl:hidden">
               {st.kind === "lost" ? "Lost" : st.kind === "draft" ? "Lost · not published" : "At home"}
             </Badge>
+            {/* computer: the semantic tag and its small action (Mark as lost / Mark as found) */}
+            <span className="hidden xl:block">
+              <DeskPetStatus p={p} st={st} onFound={() => {
+                if (st.kind !== "home") openSearch(st.id)
+                setFound(true)
+              }} />
+            </span>
             <div className="flex flex-wrap items-center gap-x-4">
-              <h1 className="text-h1 leading-tight md:text-[46px] md:leading-[50px] md:tracking-[-1.4px] lg:text-[56px] lg:leading-[60px] lg:tracking-[-1.8px] xl:text-[40px] xl:leading-[50px] xl:font-bold xl:tracking-normal xl:text-[#101036]">{p.name}</h1>
+              <h1 className="text-h1 leading-tight md:text-[46px] md:leading-[50px] md:tracking-[-1.4px] lg:text-[56px] lg:leading-[60px] lg:tracking-[-1.8px] xl:text-[36px] xl:leading-[44px] xl:font-bold xl:tracking-normal xl:text-[#10288b]">{p.name}</h1>
               {/* computer: "Edit profile" right after the name */}
               <button
                 type="button"
@@ -709,9 +957,29 @@ export function PetProfile({ id }: { id: string }) {
                 {editing ? "Close" : "Edit profile"}
               </button>
             </div>
-            <span className="text-sm text-sub md:text-[18px] md:leading-6 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a]">{[p.breed || p.species, p.size].filter(Boolean).join(" · ")}</span>
+            <span className="text-sm text-sub md:text-[18px] md:leading-6 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">{[p.breed || p.species, p.size].filter(Boolean).join(" · ")}</span>
+            {/* computer: the microchip right in the overview — the number once it's saved (the reminder then goes away) */}
+            {chip && (
+              <span className="hidden gap-3 text-[16px] leading-[26px] xl:flex">
+                <b className="font-bold text-[#10288b]">Microchip</b>
+                <span className={p.chip.trim() ? "text-d-title" : "text-d-secondary"}>{chip}</span>
+              </span>
+            )}
+            {!editing && (
+              <button
+                type="button"
+                aria-expanded={details}
+                onClick={() => {
+                  setDetails(!details)
+                  if (!details) requestAnimationFrame(() => document.getElementById("pet-details")?.scrollIntoView({ behavior: "smooth", block: "start" }))
+                }}
+                className="hidden cursor-pointer self-start text-[16px] leading-[26px] font-bold text-[#10288b] underline underline-offset-4 hover:text-[#8052c1] xl:block"
+              >
+                {details ? "Hide full details" : "View full details"}
+              </button>
+            )}
           </div>
-          <div className={cn("flex flex-wrap gap-2.5 md:gap-3", lost && "xl:hidden")}>
+          <div className="flex flex-wrap gap-2.5 md:gap-3 xl:hidden">
             {!lost && (
               <Button className="md:h-12 md:px-7 md:text-[16px] xl:w-[176px] xl:rounded-[12px] xl:font-bold" onClick={markLost}>
                 Mark as lost
@@ -723,19 +991,8 @@ export function PetProfile({ id }: { id: string }) {
               {editing ? "Close" : "Edit profile"}
             </Button>
           </div>
-          {/* computer, a lost pet: the way to the search right in the header, and since when */}
-          {st.kind === "lost" && (
-            <div className="hidden flex-col items-start gap-3 xl:flex">
-              <Link href={SEARCH.workspace} onClick={() => openSearch(st.id)} className="text-[17px] leading-[26px] font-bold text-navy underline underline-offset-[3px] hover:text-[#8052c1]">
-                Open search & map
-              </Link>
-              <p className="text-[16px] leading-[26px] text-[#69649a]">
-                On the search map since {day(st.since)}. We’re checking new reports for {p.name}.
-              </p>
-            </div>
-          )}
           {!lost && (
-            <p className="max-w-[560px] text-[13px] leading-[18px] text-sub md:text-[15px] md:leading-[21px] xl:max-w-none xl:text-[16px] xl:leading-[26px] xl:text-[#69649a]">
+            <p className="max-w-[560px] text-[13px] leading-[18px] text-sub md:text-[15px] md:leading-[21px] xl:hidden">
               Mark as lost fills in a report from this profile. Clue only asks where and when — then it goes on the search map.
             </p>
           )}
@@ -757,44 +1014,48 @@ export function PetProfile({ id }: { id: string }) {
       {/* a lost pet: finding them comes first — the alarm, then the matches */}
       {st.kind !== "home" && (
         <>
-          <StatusBand p={p} st={st} />
-          <PetMatches p={p} st={st} />
+          {/* computer (S08): the matches inside the search panel */}
+          <StatusBand p={p} st={st}>
+            {st.kind === "lost" && (
+              <div className="hidden xl:block">
+                <PetMatches p={p} st={st} inBand />
+              </div>
+            )}
+          </StatusBand>
+          <div className={cn("contents", st.kind === "lost" && "xl:hidden")}>
+            <PetMatches p={p} st={st} />
+          </div>
         </>
       )}
+      <CompleteDialog open={found} onClose={() => setFound(false)} />
 
       {/* the facts as one soft lilac plate (the banner colour of My profile) with a plain list in it: the name of each
-          on the left, what we know on the right — no lines, nothing boxed inside */}
-      {!editing && (
-        // (computer: a white plate with a thin grey edge, the names in navy, the facts near-black)
-        <section className="flex flex-col gap-2 rounded-[24px] bg-[#efedfc] px-5 py-4 shadow-[0_12px_32px_rgb(16_40_139/0.06)] md:gap-3 md:rounded-[28px] md:px-7 md:py-6 xl:gap-4 xl:rounded-[24px] xl:border xl:border-[#e1e4ea] xl:bg-white xl:p-6 xl:shadow-none">
-          <SectionTitle className={DESK_H2}>About {p.name}</SectionTitle>
-          <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[14.5px] leading-[20px] md:grid-cols-[150px_minmax(0,1fr)] md:gap-y-3 md:text-[17px] md:leading-[24px] xl:grid-cols-[144px_minmax(0,1fr)] xl:gap-x-6 xl:gap-y-4 xl:leading-[26px]">
-            {shownFacts.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="font-bold text-navy xl:text-[16px] xl:font-normal">{k}</dt>
-                <dd className={cn(v === "Not recorded" ? "text-muted-foreground" : "text-sub", "xl:text-[#101036]")}>{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
+          on the left, what we know on the right — no lines, nothing boxed inside. Computer: after the reminders and care
+          (Figma 16 / S08: they open from "View full details" in the overview) */}
+      <div className="contents xl:hidden">{about}</div>
 
       {lost ? (
-        // health and care still there, but folded away: while the pet is lost, finding them is what matters
-        <details className="group flex flex-col gap-3">
+        <>
+        {/* computer (S08): a lost pet keeps its reminders and care tabs, after the search */}
+        <DeskAttention rows={todo} />
+        <div className="hidden xl:contents">{care}</div>
+        {/* phone and tablet: health and care still there, but folded away: while the pet is lost, finding them is what matters */}
+        <details className="group flex flex-col gap-3 xl:hidden">
           <summary className={cn(textBtn, "list-none")}>
             <span className="group-open:hidden">Show health & care ▾</span>
             <span className="hidden group-open:inline">Hide health & care ▴</span>
           </summary>
           <div className="pt-3">{care}</div>
         </details>
+        </>
       ) : (
         <>
           {/* what needs doing, in the Lost tag's soft tint with its magenta heading; nothing to do → no band */}
+          <DeskAttention rows={todo} />
           {todo.length > 0 && (
             // (computer: no band — the heading, then each thing on its peach glass plate, as on My profile)
-            <section className="flex flex-col gap-3 rounded-[24px] bg-lost-soft px-5 py-4 md:gap-4 md:rounded-[28px] md:px-7 md:py-5 xl:rounded-none xl:bg-transparent xl:p-0" aria-label="Needs your attention">
-              <h2 className="text-[19px] leading-6 font-extrabold tracking-[-0.4px] text-magenta md:text-[24px] md:leading-[30px] xl:flex xl:items-center xl:gap-2.5 xl:text-[26px] xl:leading-[36px] xl:font-bold xl:tracking-normal xl:text-[#a133e5]">
+            <section className="flex flex-col gap-3 rounded-[24px] bg-lost-soft px-5 py-4 md:gap-4 md:rounded-[28px] md:px-7 md:py-5 xl:hidden" aria-label="Needs your attention">
+              <h2 className="text-[19px] leading-6 font-extrabold tracking-[-0.4px] text-magenta md:text-[24px] md:leading-[30px] xl:flex xl:items-center xl:gap-2.5 xl:text-[24px] xl:leading-[32px] xl:font-bold xl:tracking-normal xl:text-d-title">
                 <SectionStatus done={false} className="hidden xl:block" />
                 Needs your attention
               </h2>
@@ -826,9 +1087,14 @@ export function PetProfile({ id }: { id: string }) {
           {care}
         </>
       )}
+      {details && (
+        <div id="pet-details" className="hidden scroll-mt-24 xl:block">
+          {about}
+        </div>
+      )}
       {/* room under the last section, so Clue in the corner never covers it */}
       <div className="h-20 md:h-24" aria-hidden />
-      <div className="md:hidden">
+      <div className="md:hidden xl:block">
         <ClueDock />
       </div>
     </AccountLayout>

@@ -6,10 +6,18 @@
    Clue opens the same components the form shows — there is no second version of any tool.
    Nothing is published, posted, sent or deleted without the owner. */
 
-import Image from "next/image"
 import Link from "next/link"
+import { RefreshCw, X } from "lucide-react"
+import { DatePicker } from "@/components/buddy/date-picker"
+import { GLASS_GREEN } from "@/components/ui/glass"
 import { useRouter } from "next/navigation"
-import { Fragment, useEffect, useRef, useState } from "react"
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import { cn } from "@/lib/utils"
 import { openReportEditor } from "@/components/buddy/report-editor"
@@ -37,6 +45,7 @@ import {
   closeSearch,
   ensureSearch,
   findPotentialMatches,
+  lostOf,
   mapSettings,
   markVisit,
   matchGroups,
@@ -57,13 +66,28 @@ import { saysReunited } from "@/lib/report/clue"
 import { getState, update, useBuddy, type BuddyState } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { MicButton, PetPhoto, speciesEmoji } from "@/components/buddy/kit"
+import {
+  MicButton,
+  PetPhoto,
+  PhotoLoading,
+  speciesEmoji,
+} from "@/components/buddy/kit"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import { drawMissingPost, postCard, type PostFormat } from "@/lib/social-image"
-import { addLostPhoto, centerFor, ReportFields } from "@/components/buddy/lost-report"
+import {
+  addLostPhoto,
+  centerFor,
+  ReportFields,
+} from "@/components/buddy/lost-report"
 import { usePhotoBusy } from "@/lib/photo-busy"
 import {
+  SHARE_OPEN_EVENT,
+  setShareNeeds,
+  type ShareNeed,
+} from "@/lib/share-needs"
+import {
   CompleteDialog,
+  DeskMatches,
   EMAIL,
   fmtWhen,
   inputCls,
@@ -71,11 +95,9 @@ import {
   kindTag,
   markEnding,
   MatchList,
-  navyBtn,
   NoPhoto,
   Outdated,
   textBtn,
-  whiteBtn,
   useDismiss,
   useOpenSearch,
 } from "@/components/buddy/lost-search"
@@ -84,13 +106,34 @@ import { TRAVEL_MODES, type TravelMode } from "@/lib/routing"
 import { readAsk, type Lookalike, type WsAsk } from "@/lib/workspace-ask"
 import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { BackLink } from "@/components/buddy/page-title"
-import { ClueGlass, DESK_LINK, DESK_LINK_XL, DeskChatHead, deskChat, deskDialog, DeskPencil, SectionStatus, SectionToggle } from "@/components/buddy/desktop"
+import {
+  ClueGlass,
+  DESK_HELP_BUTTON,
+  DESK_LINK,
+  DESK_LINK_XL,
+  deskBtn,
+  DeskChatHead,
+  deskChat,
+  deskDialog,
+  DeskPencil,
+  DESK_SEND,
+  DisclosureChevron,
+  OPEN_CLUE_EVENT,
+  clueX,
+  DESK_CLUE_DOCK_AT,
+  ReportThumb,
+  SectionStatus,
+  SectionToggle,
+  SendGlyph,
+  StatusTag,
+} from "@/components/buddy/desktop"
 import {
   PhotoRow,
   ReadButton,
   useReadAloud,
 } from "@/components/buddy/report-screen"
 import { Badge } from "@/components/ui/badge"
+import { useXl } from "@/lib/use-xl"
 import { Button } from "@/components/ui/button"
 
 type Groups = ReturnType<typeof matchGroups>
@@ -175,8 +218,7 @@ export function SearchWorkspace() {
     } else if (t === "found") setDialog("found")
     else if (t === "edit") {
       if (!openReportEditor()) router.push(REPORT_PATH)
-    }
-    else if (t === "publish") {
+    } else if (t === "publish") {
       if (window.matchMedia("(min-width: 1024px)").matches)
         window.dispatchEvent(new Event(PUBLISH_EVENT))
       else router.push(SEARCH.publish)
@@ -193,17 +235,25 @@ export function SearchWorkspace() {
   return (
     // computer (≥ 1280 px): Desktop · redis D · L12 / S04b (Figma 1243:4035, 1243:4333) — the report and the matches
     // side by side, the steps and the post/poster on glass panels, Clue's invitation at the foot of the page
-    <div className="flex flex-col gap-5 pb-20 md:pb-24 lg:gap-6 lg:pb-40 xl:pb-16">
-      <BackLink href="/">Home</BackLink>
+    // (Figma 1692:4226: every block 28 px apart, from the back link down)
+    <div className="flex flex-col gap-5 pb-20 md:pb-24 lg:gap-6 lg:pb-40 xl:gap-7 xl:pb-44">
+      <BackLink href="/" className="xl:leading-[23px]">
+        Home
+      </BackLink>
       {/* "My pet is found" belongs to the search, so it sits with its title: under the status on a phone, beside the title on a wide screen.
           On a computer the status moves under the report, in one line, and the title gets a line of its own under it. */}
-      <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6 xl:mt-2">
-        <header className="flex min-w-0 flex-col gap-2">
-          <h1 className="text-h1 lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px] xl:text-[46px] xl:leading-[54px] xl:font-bold xl:tracking-[-1px]">
+      <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6 xl:max-w-[1180px]">
+        <header className="flex min-w-0 flex-col gap-2 xl:gap-2 xl:pt-0">
+          <h1 className="text-h1 lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px] xl:text-[#10288b]">
             Search for {nameOrKind(d)}
           </h1>
-          <p className="hidden text-[17px] leading-[24px] text-muted-foreground lg:block xl:mt-3.5 xl:text-[19px] xl:leading-[27px] xl:text-d-secondary">
-            Manage your search and find help nearby.
+          <p className="hidden text-[17px] leading-[24px] text-muted-foreground lg:block xl:text-[16px] xl:leading-[24px] xl:font-normal xl:text-d-secondary">
+            <span className="xl:hidden">
+              Manage your search and find help nearby.
+            </span>
+            <span className="hidden xl:inline">
+              Review matches, explore nearby reports and find help.
+            </span>
           </p>
           <div className="flex flex-col gap-2 lg:hidden">
             <Publication d={d} />
@@ -218,7 +268,11 @@ export function SearchWorkspace() {
         <Button
           variant="green"
           size="sm"
-          className="h-10 shrink-0 px-5 md:mt-2 lg:h-11 lg:px-6 lg:text-[15px] xl:mt-1.5 xl:h-12 xl:w-[240px] xl:rounded-[12px] xl:bg-[#20865a] xl:text-[16px] xl:shadow-none xl:hover:bg-[#1a744d]"
+          className={cn(
+            "h-10 shrink-0 px-5 md:mt-2 lg:h-11 lg:px-6 lg:text-[15px] xl:mt-0 xl:h-12 xl:w-[240px] xl:rounded-[14px] xl:text-[16px]",
+            // green glass, like the navy glass of the main buttons (components/ui/glass.ts)
+            GLASS_GREEN
+          )}
           onClick={() => setDialog("found")}
         >
           My pet is found
@@ -229,7 +283,7 @@ export function SearchWorkspace() {
         Your report
       </h2>
       {/* computer: the report card (300) and the matches card side by side; what the report opens spans both */}
-      <div className="contents xl:mt-8 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-x-12 xl:gap-y-6">
+      <div className="contents xl:grid xl:max-w-[1180px] xl:grid-cols-[300px_minmax(0,848px)] xl:gap-x-8 xl:gap-y-7">
         <ReportSummary
           d={d}
           onShare={() => setDialog("share")}
@@ -237,12 +291,27 @@ export function SearchWorkspace() {
         />
         {/* computer: green only when there are potential matches; none yet (or not checked) — lilac glass
             (Figma 1571:5091) */}
+        {/* the same glass plate (globals.css glass-card), without a hover of its own: only its buttons are pressed */}
         <div
+          style={(() => {
+            const tint =
+              !checking &&
+              groups.fresh.length +
+                groups.saved.length +
+                groups.unreviewed.length >
+                0
+                ? "#cdeadb"
+                : "#dfd9fc"
+            return {
+              "--glass": tint,
+              "--glass-hover": tint,
+            } as React.CSSProperties
+          })()}
           className={cn(
-            "hidden flex-col gap-1.5 lg:flex xl:col-start-2 xl:row-start-1 xl:min-h-[230px] xl:gap-4 xl:rounded-[20px] xl:border xl:p-[23px]",
-            !checking && groups.fresh.length + groups.saved.length + groups.unreviewed.length > 0
-              ? "xl:border-[#b9dfc7] xl:bg-[#ecf7ef]"
-              : "xl:border-white/70 xl:bg-[#dfd9fc] xl:bg-[linear-gradient(156deg,rgb(255_255_255/0.85)_13%,rgb(255_255_255/0.35)_51%,rgb(255_255_255/0.2)_87%)] xl:shadow-[0_12px_32px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)] xl:backdrop-blur-[11px]"
+            // glass-card itself, not xl:glass-card: the class Home's cards already use, so every browser has it;
+            // below a computer the plate is switched off again (the row there has no plate)
+            "glass-card hidden flex-col gap-1.5 lg:flex xl:col-start-2 xl:row-start-1 xl:min-h-[230px] xl:gap-4 xl:rounded-[24px] xl:p-[23px]",
+            "max-xl:overflow-visible max-xl:border-0 max-xl:bg-none max-xl:shadow-none max-xl:hover:border-0 max-xl:hover:bg-none max-xl:hover:shadow-none"
           )}
         >
           <span className="contents xl:hidden">
@@ -271,12 +340,26 @@ export function SearchWorkspace() {
 
       {/* one page, in the order to work through it; Clue in the bottom right corner for questions.
           On a computer a thin line parts the steps from what's nearby. */}
-      <div className="flex flex-col gap-10 lg:gap-8">
-        <div className="flex flex-col gap-10 lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:mt-4 xl:gap-10 xl:border-t-0 xl:pt-0">
-          <NextSteps {...tools} title="Your steps" />
-          <SharingSection onTool={open} />
+      {/* computer (Figma 1897:13762, approved order): report and matches, then the filters and the map, then the post
+          and poster, then "Haven't found your pet yet?" with the further steps */}
+      <div className="flex flex-col gap-10 lg:gap-8 xl:mt-5 xl:gap-12">
+        <div className="flex flex-col gap-10 lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:contents">
+          <div className="flex flex-col xl:order-3 xl:gap-7">
+            <div className="hidden xl:flex xl:flex-col xl:gap-2">
+              <h2 className="text-[24px] leading-[32px] font-bold text-d-title">
+                Haven’t found your pet yet?
+              </h2>
+              <p className="text-[16px] leading-[24px] text-d-secondary">
+                Here are more ways to help {nameOrKind(d)} get home.
+              </p>
+            </div>
+            <NextSteps {...tools} title="Your steps" />
+          </div>
+          <div className="xl:order-2">
+            <SharingSection onTool={open} />
+          </div>
         </div>
-        <div className="lg:border-t lg:border-line lg:pt-8 xl:border-t-0 xl:pt-[37px]">
+        <div className="lg:border-t lg:border-line lg:pt-8 xl:order-1 xl:border-t-0 xl:pt-0">
           <Nearby {...tools} />
         </div>
         <AskClue {...tools} />
@@ -488,7 +571,8 @@ function DeskStatus({
   else if (fresh.length) {
     title = plural(fresh.length, "new potential match")
     sub = `We’ve found animals that could be ${n}.`
-  } else if (saved.length) title = `${plural(saved.length, "saved match")} to check`
+  } else if (saved.length)
+    title = `${plural(saved.length, "saved match")} to check`
   else if (unreviewed.length)
     title = `${plural(unreviewed.length, "potential match")} to check`
   else {
@@ -498,50 +582,81 @@ function DeskStatus({
       : ""
   }
   const any = fresh.length || saved.length || unreviewed.length
+  const quietCheck = !checking && !!x?.ranAt && !x.error
   return (
     <div className="hidden flex-1 flex-col xl:flex" role="status">
-      <b
-        className={cn(
-          "text-[26px] leading-[34px] font-bold text-[#246746]",
-          // no matches: navy on the lilac plate
-          (checking || !any) && "text-[24px] text-navy",
-          x?.error && !checking && "text-magenta"
+      {/* the same scale as the "Your report" card beside it: title Section 20/28 Bold in the card's colour,
+          the line under it Body compact 16/24, the time Small 14/20 in the metadata grey (inline: Safari can keep
+          an old stylesheet) */}
+      {/* "Check again" is the refresh mark right after the title, in the navy of what can be pressed (DS
+          contrast/navy) so it stands apart from the green title */}
+      <div className="flex items-center gap-1.5">
+        <b
+          style={{
+            fontSize: 20,
+            lineHeight: "28px",
+            fontWeight: 700,
+            color:
+              x?.error && !checking
+                ? "#b02fc0"
+                : checking || !any
+                  ? "#0b1d66"
+                  : "#246746",
+          }}
+        >
+          {title}
+        </b>
+        {quietCheck && (
+          <Link
+            href={SEARCH.searching}
+            aria-label="Check again for matches"
+            title="Check again"
+            className="-my-1 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full transition-colors outline-none hover:bg-white/50 focus-visible:shadow-[inset_0_0_0_3px_#765f9a]"
+            style={{ color: "#10288b" }}
+          >
+            <RefreshCw className="size-5" strokeWidth={2.2} aria-hidden />
+          </Link>
         )}
-      >
-        {title}
-      </b>
+      </div>
       {sub && (
-        <p className="mt-3 text-[18px] leading-[26px] text-d-secondary">{sub}</p>
+        <p
+          className="mt-1.5"
+          style={{ fontSize: 16, lineHeight: "24px", color: "#514b7a" }}
+        >
+          {sub}
+        </p>
       )}
       {!!x?.ranAt && !x.error && !checking && !searchOutdated(d) && (
-        <p className="mt-3 text-[15px] leading-[23px] text-[#77738d]">
+        <p
+          className="mt-1"
+          style={{ fontSize: 14, lineHeight: "20px", color: "#686179" }}
+        >
           Last checked {fmtWhen(x.ranAt).toLowerCase()}
         </p>
       )}
-      {!checking && (
-        <div className="mt-auto flex gap-4 pt-6">
+      {!checking && (any || !quietCheck) ? (
+        <div className="mt-auto flex items-center gap-4 pt-6">
           {any ? (
+            // green, as the card: the DS green glass (no lilac on the green plate)
             <button
               type="button"
               onClick={onOpen}
-              className={cn(navyBtn, "xl:w-[200px] xl:min-w-0 xl:h-12")}
+              className={cn(deskBtn.primary, GLASS_GREEN, "w-[180px]")}
             >
               View matches
             </button>
           ) : null}
-          <Link
-            href={SEARCH.searching}
-            className={cn(
-              // "Check for matches" (never checked) is the main action; "Check again" sits beside them, white
-              any || (x?.ranAt && !x.error) ? whiteBtn : navyBtn,
-              "xl:w-[180px] xl:min-w-0 xl:h-12",
-              !x?.ranAt && "xl:w-[220px]"
-            )}
-          >
-            {x?.error ? "Try again" : x?.ranAt ? "Check again" : "Check for matches"}
-          </Link>
+          {/* never checked, or the check failed: checking is the main action */}
+          {!quietCheck && (
+            <Link
+              href={SEARCH.searching}
+              className={cn(deskBtn.primary, "w-[220px]")}
+            >
+              {x?.error ? "Try again" : "Check for matches"}
+            </Link>
+          )}
         </div>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -549,9 +664,9 @@ function DeskStatus({
 /* ---------- the owner's own report: collapsed by default ---------- */
 
 /** "Last seen at …, Lisbon · missing since 3 December" — on the report and on the map's last-seen pin. */
-function lastSeenText(d: LostDraft) {
+function lastSeenWhere(d: LostDraft) {
   const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
-  const where = [
+  return [
     /^pin\s+-?\d/i.test(field(d, "lost").v)
       ? "at the spot marked on the map"
       : v("lost"),
@@ -559,6 +674,11 @@ function lastSeenText(d: LostDraft) {
   ]
     .filter(Boolean)
     .join(", ")
+}
+
+function lastSeenText(d: LostDraft) {
+  const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
+  const where = lastSeenWhere(d)
   const when = missingDate(d) || v("time")
   return [where && `Last seen ${where}`, when && `missing since ${when}`]
     .filter(Boolean)
@@ -583,6 +703,38 @@ function PublishTag({ d }: { d: LostDraft }) {
   )
 }
 
+/* Whether the full report is open: in this tab's session storage, so a reload keeps it as it was. */
+const FULL_REPORT_EVENT = "buddy:full-report"
+const fullReportKey = (id: string) => `buddy:full-report:${id}`
+function subscribeFullReport(cb: () => void) {
+  window.addEventListener(FULL_REPORT_EVENT, cb)
+  return () => window.removeEventListener(FULL_REPORT_EVENT, cb)
+}
+function setFullReportOpen(id: string, next: boolean) {
+  try {
+    if (next) sessionStorage.setItem(fullReportKey(id), "1")
+    else sessionStorage.removeItem(fullReportKey(id))
+  } catch {}
+  window.dispatchEvent(new Event(FULL_REPORT_EVENT))
+}
+function useFullReportOpen(id: string) {
+  return useSyncExternalStore(
+    subscribeFullReport,
+    () => {
+      try {
+        return sessionStorage.getItem(fullReportKey(id)) === "1"
+      } catch {
+        return false
+      }
+    },
+    () => false
+  )
+}
+
+/** The quiet links on the report card (Figma 1352:1559 Desktop / Interactive / Edit report): 15 px bold, a 20 px
+    pencil 8 px from the word, a thin line under it. */
+const CARD_LINK = cn(DESK_LINK, "gap-2 text-[15px] leading-[22px]")
+
 function ReportSummary({
   d,
   onShare,
@@ -592,13 +744,26 @@ function ReportSummary({
   onShare: () => void
   onClose: () => void
 }) {
-  const [view, setView] = useState<null | "full" | "edit">(null)
+  // the full report stays open (or closed) across a reload of the page: kept per report for this tab
+  const reportId = d.id ?? ""
+  const fullOpen = useFullReportOpen(reportId)
+  const [editView, setEditView] = useState(false)
+  const view: null | "full" | "edit" = editView
+    ? "edit"
+    : fullOpen
+      ? "full"
+      : null
+  const setView = (v: null | "full" | "edit") => {
+    setEditView(v === "edit")
+    setFullReportOpen(reportId, v === "full")
+  }
   const open = view === "full"
   // Clue's link "your report for Max": the full report opens here, in view
   const box = useRef<HTMLElement>(null)
   useEffect(() => {
     const show = () => {
-      setView("full")
+      setEditView(false)
+      setFullReportOpen(reportId, true)
       setTimeout(
         () =>
           box.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -607,7 +772,7 @@ function ReportSummary({
     }
     window.addEventListener(OPEN_REPORT, show)
     return () => window.removeEventListener(OPEN_REPORT, show)
-  }, [])
+  }, [reportId])
   const editing = view === "edit"
   const v = (k: Parameters<typeof field>[1]) => clean(field(d, k).v)
   const sp = speciesOf(d) ?? "pet"
@@ -618,6 +783,60 @@ function ReportSummary({
   ].filter(Boolean)
   const when = missingDate(d) || v("time")
   const rows = d.fields.filter((f) => f.k !== "home" && clean(f.v))
+  // the card names the pet: its name, else its breed, else what animal it is
+  const Sp = sp.charAt(0).toUpperCase() + sp.slice(1)
+  const breed = v("breed") || clean(d.photoBreed)
+  const who = d.pet?.trim() || breed || Sp
+  const looksLine = [who === Sp ? "" : Sp, v("size"), v("colour")]
+    .filter(Boolean)
+    .join(" · ")
+  const where = lastSeenWhere(d)
+  // the full report on a computer (Desktop / Reports / Open pet details, Figma 1310:865): short facts three in a
+  // row, places and times across the row — [label, value, quiet?]
+  const shown = (f: (typeof rows)[number]) =>
+    f.k === "time" ? when || clean(f.v) : clean(f.v)
+  const pick = (keys: string[]) =>
+    keys
+      .map((k) => rows.find((f) => f.k === k))
+      .filter((f): f is (typeof rows)[number] => !!f)
+      .map((f) => [f.label, shown(f), false] as [string, string, boolean])
+  // the same sections as the report form (report-screen.tsx NEEDED and DESK_GROUPS)
+  const factSections = (
+    [
+      [
+        // a read view, not the form: a plain name for the must-have facts
+        "Main details",
+        // where first, the date under it (each on its own line), then the animal and its looks in one row
+        [
+          ...(where
+            ? [["Last seen", where, false] as [string, string, boolean]]
+            : []),
+          ...pick(["time"]),
+          ...pick(["species", "size", "colour"]),
+        ],
+      ],
+      [
+        "Identifying details",
+        pick(["name", "breed", "sex", "age", "chip", "collar"]),
+      ],
+      ["Appearance", pick(["coat", "traits"])],
+      [
+        "Contact details",
+        [
+          ...pick(["email", "contact"]),
+          ...(d.search?.home
+            ? [
+                [
+                  "Home area",
+                  "Saved privately — never shown on your report",
+                  true,
+                ] as [string, string, boolean],
+              ]
+            : []),
+        ],
+      ],
+    ] as [string, [string, string, boolean][]][]
+  ).filter(([, list]) => list.length > 0)
   return (
     <section
       ref={box}
@@ -625,73 +844,86 @@ function ReportSummary({
       aria-label="Your lost pet report"
     >
       {/* computer: Desktop / Lost flow / Report summary · status — lilac while unpublished, green once it's out */}
+      {/* the same glass plate as the cards on Home (globals.css glass-card): green glass once published, lilac before;
+          a shade darker on hover (Figma 1601:5805) */}
       <div
-        className={cn(
-          "hidden min-h-[230px] scroll-mt-24 flex-col rounded-[24px] border p-[23px] xl:col-start-1 xl:row-start-1 xl:flex",
-          d.submitted
-            ? "border-[#b9dfc7] bg-[#ecf7ef] hover:border-white hover:bg-[linear-gradient(127deg,rgb(255_255_255/0.4)_13.4%,rgb(255_255_255/0.05)_50%,rgb(255_255_255/0.1)_86.6%),linear-gradient(#90d5b4,#90d5b4)]"
-            : "border-[#c89ae9] bg-[#e7ccfa] hover:border-white hover:bg-[linear-gradient(127deg,rgb(255_255_255/0.4)_13.4%,rgb(255_255_255/0.05)_50%,rgb(255_255_255/0.1)_86.6%),linear-gradient(#b8a0f3,#b8a0f3)]"
-        )}
+        style={
+          (d.submitted
+            ? { "--glass": "#cdeadb", "--glass-hover": "#90d5b4" }
+            : {
+                "--glass": "#dfd9fc",
+                "--glass-hover": "#b8a0f3",
+              }) as React.CSSProperties
+        }
+        className="glass-card hidden min-h-[230px] scroll-mt-24 flex-col rounded-[24px] p-[23px] xl:col-start-1 xl:row-start-1 xl:flex"
       >
-        <div className="flex items-center gap-4">
-          {d.lostPhoto ? (
-            <PetPhoto src={d.lostPhoto} size={44} className="rounded-[12px]" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- small static icon
-            <img
-              src="/assets/desktop/report-document.svg"
-              alt=""
-              width={40}
-              height={40}
-            />
-          )}
+        {/* Desktop / Lost flow / Report summary · from pet profile (Figma 1601:560): "Your report" with Edit on one
+            line, then the pet — its photo beside its name and looks — then where and when, the full report last */}
+        <div className="flex items-center gap-3">
+          {/* the card's own title in its status colour (Figma 1454:628: lilac while unpublished, green once out),
+              so it never reads as the pet's name below it */}
           <b
-            className={cn(
-              "min-w-0 text-[22px] leading-[30px] font-bold",
-              d.submitted ? "text-[#246746]" : "text-[#653097]"
-            )}
+            // inline colour (Safari can keep an old stylesheet): DS success/text green once out, the active DS
+            // purple (filter/purple/base #5241c0) while unpublished
+            style={{ color: d.submitted ? "#246746" : "#5241c0" }}
+            className="min-w-0 flex-1 text-[20px] leading-[28px] font-bold"
           >
-            Your report{d.pet?.trim() ? `: ${d.pet.trim()}` : ""}
+            Your report
           </b>
-        </div>
-        <b
-          className={cn(
-            "mt-3.5 text-[22px] leading-[30px] font-bold",
-            d.submitted ? "text-[#20865a]" : "text-[#8232c8]"
-          )}
-        >
-          {d.submitted ? "Published" : "Unpublished"}
-        </b>
-        <p
-          className={cn(
-            "mt-2 text-[13px] leading-[18px]",
-            d.submitted ? "text-[#246746]" : "text-[#76519e]"
-          )}
-        >
-          {looks.length > 0 && <span className="block">{looks.join(" · ")}</span>}
-          <span className="block">{lastSeenText(d)}</span>
-        </p>
-        <div className="mt-auto flex items-center gap-5 pt-3">
           <button
             type="button"
             aria-expanded={editing}
-            onClick={() => openReportEditor() || setView(editing ? null : "edit")}
-            className={DESK_LINK}
+            onClick={() =>
+              openReportEditor() || setView(editing ? null : "edit")
+            }
+            className={CARD_LINK}
           >
             <DeskPencil />
             {editing ? "Done" : "Edit"}
           </button>
-          {!editing && (
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setView(open ? null : "full")}
-              className={DESK_LINK}
-            >
-              {open ? "Hide full report" : "Full report"}
-            </button>
-          )}
         </div>
+        {/* the pet: a near-square photo beside its name, looks and status, so the card stays short */}
+        <div className="mt-3 flex items-center gap-3">
+          {/* this report's own photo, or the empty-photo icon (Figma 1886:12570) */}
+          <ReportThumb
+            photo={d.lostPhoto}
+            size={64}
+            className="rounded-[10px]"
+          />
+          <div className="flex min-w-0 flex-1 flex-col items-start">
+            <b className="max-w-full truncate text-[17px] leading-[24px] font-bold text-[#0b1d66]">
+              {who}
+            </b>
+            {looksLine && (
+              <span className="text-[14px] leading-[20px] text-[#514b7a]">
+                {looksLine}
+              </span>
+            )}
+            <StatusTag
+              status={d.submitted ? "published" : "unpublished"}
+              compact
+              className="mt-1.5"
+            >
+              {d.submitted ? "Published" : "Unpublished"}
+            </StatusTag>
+          </div>
+        </div>
+        {(where || when) && (
+          <p className="mt-3 text-[14px] leading-[20px] text-[#514b7a]">
+            {where && <span className="block">Last seen {where}</span>}
+            {when && <span className="block">Missing since {when}</span>}
+          </p>
+        )}
+        {!editing && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setView(open ? null : "full")}
+            className={cn(CARD_LINK, "mt-auto self-start pt-3")}
+          >
+            {open ? "Hide full report" : "Full report"}
+          </button>
+        )}
       </div>
       <div className="flex items-start gap-3 lg:gap-5 xl:hidden">
         <PetPhoto
@@ -762,8 +994,115 @@ function ReportSummary({
           </Button>
         </div>
       )}
+      {/* computer: the full report on one glass plate the colour of the card (Desktop / Pet profile / Detail row,
+          Figma 1541:3867 — label 16 navy-blue, value 17 navy), the pet on the left, where and when on the right,
+          the post or poster and Delete report under them */}
       {open && (
-        <div className="flex flex-col gap-4 pl-0 md:pl-[76px] xl:col-span-2 xl:row-start-2 xl:rounded-[20px] xl:border xl:border-[#e8dff2] xl:bg-[#faf8fd] xl:p-6">
+        <div
+          style={
+            (d.submitted
+              ? { "--glass": "#cdeadb", "--glass-hover": "#cdeadb" }
+              : {
+                  "--glass": "#dfd9fc",
+                  "--glass-hover": "#dfd9fc",
+                }) as React.CSSProperties
+          }
+          className="glass-card hidden flex-col gap-4 rounded-[24px] px-6 pt-5 pb-6 xl:col-span-2 xl:row-start-2 xl:flex"
+        >
+          <div className="flex items-center gap-3">
+            <h3 className="min-w-0 flex-1 text-[20px] leading-[28px] font-bold text-[#0b1d66]">
+              Full report
+            </h3>
+            <button
+              type="button"
+              aria-label="Close the full report"
+              onClick={() => setView(null)}
+              className="-mt-1 -mr-2 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-[#10288b] transition-colors outline-none hover:bg-white/50 focus-visible:shadow-[inset_0_0_0_3px_#765f9a]"
+            >
+              <X className="size-5" strokeWidth={2} aria-hidden />
+            </button>
+          </div>
+          {factSections.map(([title, list]) => (
+            <section key={title} className="flex flex-col gap-1.5">
+              {/* DS: Subsection 18/28 SemiBold, navigation/label — as the sections of the report form */}
+              <h4
+                style={{
+                  fontSize: 18,
+                  lineHeight: "28px",
+                  fontWeight: 600,
+                  color: "#0b1d66",
+                }}
+              >
+                {title}
+              </h4>
+              {/* each label beside its value ("Animal Dog"), three in a row; a long value takes two places */}
+              <dl className="grid grid-flow-row-dense grid-cols-3 gap-x-10 gap-y-1.5">
+                {list.map(([label, value, quiet]) => (
+                  <div
+                    key={label}
+                    className={cn(
+                      "flex min-w-0 items-baseline gap-2",
+                      value.length > 26 && "col-span-2"
+                    )}
+                    // where and when take a whole line each (inline: Safari can keep an old stylesheet)
+                    style={
+                      label === "Last seen" || label === "Missing since"
+                        ? { gridColumn: "1 / -1" }
+                        : undefined
+                    }
+                  >
+                    {/* DS: label contrast/metadata grey SemiBold 14, value navigation/label navy; inline so Safari's
+                        old stylesheet can't drop them */}
+                    <dt
+                      className="shrink-0"
+                      style={{
+                        fontSize: 14,
+                        lineHeight: "22px",
+                        fontWeight: 600,
+                        color: "#686179",
+                      }}
+                    >
+                      {label}
+                    </dt>
+                    <dd
+                      className="min-w-0"
+                      style={{
+                        fontSize: 16,
+                        lineHeight: "22px",
+                        fontWeight: 500,
+                        color: quiet ? "#514b7a" : "#0b1d66",
+                      }}
+                    >
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+          <div className="flex items-center gap-4 pt-2">
+            {/* fix what's read just above: Edit report in white glass (the post and poster have their own section
+                below); deleting is the alarm action, white glass with a red-lilac label, and it asks first */}
+            <button
+              type="button"
+              onClick={() => openReportEditor() || setView("edit")}
+              className={cn(deskBtn.secondary, "w-[180px]")}
+            >
+              <DeskPencil />
+              Edit report
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className={cn(deskBtn.destructive, "w-[180px]")}
+            >
+              Delete report
+            </button>
+          </div>
+        </div>
+      )}
+      {open && (
+        <div className="flex flex-col gap-4 pl-0 md:pl-[76px] xl:hidden">
           <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[14px] leading-[19px]">
             {rows.map((f) => (
               <div key={f.k} className="contents">
@@ -897,17 +1236,23 @@ export function WorkspaceMatches() {
   const p: ToolProps = { d, s, base: null, groups, onTool: () => {} }
   // the way back is named like the page it goes to ("Search for Max"), at the top and again under the list
   const back = `Search for ${nameOrKind(d)}`
+  const all = [...groups.fresh, ...groups.unreviewed, ...groups.saved]
   return (
-    <div className="flex flex-col gap-6">
-      <Link href={SEARCH.workspace} className={BACK_BTN}>
-        ‹ Back to {back}
-      </Link>
-      <MatchesSection {...p} />
-      <SavedSection {...p} />
-      <Link href={SEARCH.workspace} className={BACK_BTN}>
-        ‹ Back to {back}
-      </Link>
-    </div>
+    <>
+      {/* computer: the same Potential matches page as before publishing (Figma D · L07): every match the search still
+        offers, saved ones with a filled bookmark */}
+      <DeskMatches matches={all} outdated={searchOutdated(d)} />
+      <div className="flex flex-col gap-6 xl:hidden">
+        <Link href={SEARCH.workspace} className={BACK_BTN}>
+          ‹ Back to {back}
+        </Link>
+        <MatchesSection {...p} />
+        <SavedSection {...p} />
+        <Link href={SEARCH.workspace} className={BACK_BTN}>
+          ‹ Back to {back}
+        </Link>
+      </div>
+    </>
   )
 }
 
@@ -1019,16 +1364,67 @@ function DeskSharing() {
   const k = usePost()
   const busy = usePhotoBusy()
   const photo = !!d.lostPhoto
-  const ready = k.valid && photo
-  const [open, setOpen] = useState(() => !ready)
+  // folded at first, as in Figma L12 ("Expand section"); choosing a format before the form is done opens it
+  const [open, setOpen] = useState(false)
   const [shown, setShown] = useState<PostFormat | null>(null)
   const box = useRef<HTMLElement>(null)
   const file = useRef<HTMLInputElement>(null)
+  // what the form still needs, for Clue ("why can't I post?" — lib/share-needs.ts); and Clue can open it
+  const needs: ShareNeed[] = [
+    ...(k.name.trim() ? [] : (["name"] as const)),
+    ...((k.ph && k.phoneOk) || (k.em && k.emailOk)
+      ? []
+      : (["contact"] as const)),
+    ...(photo ? [] : (["photo"] as const)),
+  ]
+  const needsKey = needs.join(",")
+  useEffect(() => {
+    setShareNeeds(needsKey ? (needsKey.split(",") as ShareNeed[]) : [])
+    return () => setShareNeeds(null)
+  }, [needsKey])
+  useEffect(() => {
+    const show = () => {
+      setOpen(true)
+      box.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+    window.addEventListener(SHARE_OPEN_EVENT, show)
+    return () => window.removeEventListener(SHARE_OPEN_EVENT, show)
+  }, [])
+  const removePhoto = () => {
+    const was = getState().draft
+    update((x) => {
+      x.draft = {
+        ...x.draft,
+        lostPhoto: null,
+        photoNote: null,
+        photoChoice: undefined,
+      }
+    })
+    toast("Photo removed", {
+      label: "Undo",
+      run: () =>
+        update((x) => {
+          x.draft = {
+            ...x.draft,
+            lostPhoto: was.lostPhoto,
+            photoNote: was.photoNote,
+            photoChoice: was.photoChoice,
+          }
+        }),
+    })
+  }
   // a format chosen before the form is done: the form opens, its marks show what's missing
-  const choose = (f: PostFormat) => {
+  /** pressed here (`pin`): the form opens above the buttons, so the section's top stays put and it opens downwards */
+  const choose = (f: PostFormat, pin = false) => {
     if (k.check() && photo) return setShown(f)
-    setOpen(true)
-    toast(photo ? "Add your name and a phone number or an email" : "Add a photo of your pet")
+    if (pin && !open && box.current)
+      keepInPlace(box.current, () => setOpen(true))
+    else setOpen(true)
+    toast(
+      photo
+        ? "Add your name and a phone number or an email"
+        : "Add a photo of your pet"
+    )
   }
   const chooseRef = useRef(choose)
   useEffect(() => {
@@ -1043,21 +1439,32 @@ function DeskSharing() {
     window.addEventListener(MAKE_EVENT, make)
     return () => window.removeEventListener(MAKE_EVENT, make)
   }, [])
-  const outline =
-    "flex h-11 cursor-pointer items-center justify-center rounded-[12px] border border-[#c7cad5] bg-white px-4 text-[16px] font-bold text-navy hover:bg-[#f6f3fc] disabled:cursor-wait disabled:opacity-60"
-  const sub = "text-[19px] leading-7 font-bold text-navy"
+  // DS Section 20/28 Bold in navigation/label: a heading inside the section, not pressable
+  const sub = "text-[20px] leading-[28px] font-bold text-d-title"
   const pic = shown && k.pics[shown]
   return (
     <section
       ref={box}
-      className="flex scroll-mt-6 flex-col gap-5 rounded-[20px] border border-[#e1d5ee] bg-linear-to-r from-[#fcf9ff] via-[rgb(242_234_251/0.8)] to-[#faf6fe] p-6"
+      // the same blue glass plate as "Your next steps" (globals.css glass-card, as the matches card), no hover of its own
+      style={BLUE_GLASS}
+      className="glass-card flex scroll-mt-6 flex-col gap-5 rounded-[24px] p-6"
     >
-      <div className="flex items-center justify-between gap-6">
-        <h2 id="ws-share" className="scroll-mt-24 text-[25px] leading-[34px] font-bold text-d-title">
+      <h2
+        id="ws-share"
+        // a heading on a panel: DS Section 20/28 Bold (24 read too big there); the heading itself folds the section,
+        // its chevron beside the words
+        className="scroll-mt-24 text-[20px] leading-[28px] font-bold text-d-title"
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={(e) => keepInPlace(e.currentTarget, () => setOpen(!open))}
+          className={SECTION_HEAD_BTN}
+        >
           Create a post or printable poster
-        </h2>
-        <SectionToggle open={open} onToggle={() => setOpen(!open)} />
-      </div>
+          <DisclosureChevron open={open} className={SECTION_CHEVRON} />
+        </button>
+      </h2>
       <p className="text-[17px] leading-[26px] text-d-secondary">
         {open
           ? "Use the same contact details and photo for both formats."
@@ -1071,30 +1478,64 @@ function DeskSharing() {
             Contact details
           </h3>
           <ContactFields k={k} what="post or poster" row />
-          <div className="flex flex-col gap-4">
-            <b className="flex items-center gap-2 text-[16px] font-bold text-d-title">
-              <SectionStatus done={photo} size={20} />
-              Photo · required
-            </b>
-            <div className="flex items-center gap-6">
+          {/* DS "Photo · required" (Missing / Added), top to bottom as photo fields usually are: the title with its
+              ✓ / !, one grey line on what it's for, the 112 px photo (or the empty frame), and right under it quiet
+              text actions — Change in the link navy, Remove in the label grey (the destructive colour only on hover;
+              Undo in the toast) */}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              {/* DS Label 16/24 SemiBold, as the contact fields' labels */}
+              <b className="flex items-center gap-2 text-[16px] leading-6 font-semibold text-d-title">
+                <SectionStatus done={photo} size={20} />
+                Photo · required
+              </b>
+              {busy ? (
+                <PhotoLoading />
+              ) : (
+                <p className="text-[16px] leading-6 text-d-secondary">
+                  {photo
+                    ? "This photo will appear on your post and printable poster."
+                    : "Choose a clear photo so people can recognise your pet."}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-col items-start gap-2">
               {photo ? (
                 // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL)
-                <img src={d.lostPhoto!} alt="" className="size-36 shrink-0 rounded-[14px] object-cover" />
+                <img
+                  src={d.lostPhoto!}
+                  alt=""
+                  width={112}
+                  height={112}
+                  className="size-28 shrink-0 rounded-[14px] object-cover"
+                />
               ) : (
-                <span className="grid size-36 shrink-0 place-items-center rounded-[14px] bg-[#f3eefc]">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-                  <img src="/assets/desktop/report-document.svg" alt="" width={48} height={48} />
-                </span>
+                <ReportThumb
+                  photo={null}
+                  size={112}
+                  className="rounded-[14px] bg-[#f1ebfc] [&_img]:size-12"
+                />
               )}
-              <div className="flex flex-col items-start gap-[18px]">
-                <button type="button" disabled={busy} onClick={() => file.current?.click()} className={cn(outline, "h-12 w-[190px]")}>
-                  {busy ? "Reading the photo…" : photo ? "Replace photo" : "Add a photo"}
+              <div className="flex items-center gap-5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => file.current?.click()}
+                  className={PHOTO_ACTION}
+                  style={{ color: "#10288b" }}
+                >
+                  {photo ? "Change photo" : "Add a photo"}
                 </button>
-                <p className={cn("text-[16px] leading-6", photo ? "text-[#246746]" : "text-[#8052c1]")}>
-                  {photo
-                    ? "Photo ready for your social post and printable poster."
-                    : "Add a photo — people recognise a pet by its photo."}
-                </p>
+                {photo && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={removePhoto}
+                    className={cn(PHOTO_ACTION, "photo-remove")}
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
               <input
                 ref={file}
@@ -1113,17 +1554,15 @@ function DeskSharing() {
       )}
 
       {open && <h3 className={sub}>Choose a format</h3>}
-      <div className="grid grid-cols-2 gap-6">
+      {/* two Secondary buttons (the design system's), side by side at their own width, open or closed */}
+      <div className="flex gap-4">
         {SHARE_ROWS.map((r) => (
           <button
             key={r.format}
             type="button"
             aria-haspopup="dialog"
-            onClick={() => choose(r.format)}
-            className={cn(
-              "flex h-12 cursor-pointer items-center justify-center bg-white px-4 text-[16px] font-bold text-navy transition-colors hover:bg-[#f3edfc]",
-              open ? "rounded-[24px]" : "rounded-[12px] border border-[#c7cad5]"
-            )}
+            onClick={() => choose(r.format, true)}
+            className={cn(deskBtn.secondary, "w-[280px]")}
           >
             {r.title}
           </button>
@@ -1226,7 +1665,11 @@ function MakerView({
         <div className="flex flex-wrap items-center gap-2.5">
           {isPost ? (
             <>
-              <Button onClick={k.share} disabled={!pic} className={cn("h-11 px-6", MAKER_BTN)}>
+              <Button
+                onClick={k.share}
+                disabled={!pic}
+                className={cn("h-11 px-6", MAKER_BTN)}
+              >
                 <ShareIcon />
                 Share
               </Button>
@@ -1242,7 +1685,11 @@ function MakerView({
             </>
           ) : (
             <>
-              <Button onClick={k.print} disabled={!pic} className={cn("h-11 px-6", MAKER_BTN)}>
+              <Button
+                onClick={k.print}
+                disabled={!pic}
+                className={cn("h-11 px-6", MAKER_BTN)}
+              >
                 <PrintIcon />
                 Print
               </Button>
@@ -1315,23 +1762,33 @@ function MakerView({
 type Post = ReturnType<typeof usePost>
 
 /** The contact that goes on the post and the poster: a name, then a phone, an email or both. */
-function ContactFields({ k, what, row }: { k: Post; what: string; row?: boolean }) {
+function ContactFields({
+  k,
+  what,
+  row,
+}: {
+  k: Post
+  what: string
+  row?: boolean
+}) {
   const label =
-    "flex flex-col gap-1 text-[13.5px] font-bold text-navy xl:gap-2 xl:text-[15px] xl:leading-[23px] xl:text-d-title"
+    // computer: DS Label 16/24 SemiBold in navigation/label
+    "flex flex-col gap-1 text-[13.5px] font-bold text-navy xl:gap-2 xl:text-[16px] xl:leading-6 xl:font-semibold xl:text-d-title"
   // computer: the design system's form field (48 high, 14 px corners, a lilac rim)
   const field = cn(
     inputCls,
-    "xl:h-12 xl:rounded-[14px] xl:border xl:border-[#d9cfea] xl:bg-white xl:px-4 xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:placeholder:text-[#81799b] xl:not-placeholder-shown:bg-[#faf8fe] xl:hover:border-[#ad8bd7] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.14)]"
+    "xl:h-12 xl:rounded-[14px] xl:border xl:border-[#d9cfea] xl:bg-white xl:px-4 xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:not-placeholder-shown:bg-[#faf8fe] xl:placeholder:text-[#81799b] xl:hover:border-[#ad8bd7] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.14)]"
   )
   // a tablet says "(optional)"; a computer marks each one: the name is needed, and a phone or an email (one is enough)
   const opt = (
-    <span className="font-normal text-muted-foreground xl:hidden">(optional)</span>
+    <span className="font-normal text-muted-foreground xl:hidden">
+      (optional)
+    </span>
   )
   const named = !!k.name.trim()
   const reach = (!!k.ph && k.phoneOk) || (!!k.em && k.emailOk)
   // ✓ on a phone or an email that's there and looks right; ! on a wrong one, and on both while neither is there
-  const markFor = (v: string, ok: boolean) =>
-    v ? ok : reach ? null : false
+  const markFor = (v: string, ok: boolean) => (v ? ok : reach ? null : false)
   const mark = (done: boolean | null) =>
     done === null ? null : (
       <SectionStatus done={done} size={20} className="hidden xl:block" />
@@ -1340,65 +1797,69 @@ function ContactFields({ k, what, row }: { k: Post; what: string; row?: boolean 
   return (
     <>
       {/* a computer: the name, the phone and the email in one row */}
-      <div className={row ? "grid grid-cols-[340fr_388fr_400fr] gap-x-8" : "contents"}>
-      <label className={label}>
-        <span className={head}>
-          {mark(named)}
-          Contact name
-        </span>
-        <input
-          value={k.name}
-          onChange={(e) => k.setName(e.target.value)}
-          placeholder="First name is enough"
-          autoComplete="given-name"
-          className={field}
-          aria-invalid={k.tried && !k.name.trim()}
-        />
-      </label>
-      <div className={row ? "contents" : "grid grid-cols-2 gap-3 xl:gap-5"}>
+      <div
+        className={
+          row ? "grid grid-cols-[340fr_388fr_400fr] gap-x-8" : "contents"
+        }
+      >
         <label className={label}>
           <span className={head}>
-            {mark(markFor(k.ph, k.phoneOk))}
-            <span>Phone number {opt}</span>
+            {mark(named)}
+            Contact name
           </span>
           <input
-            type="tel"
-            value={k.phone}
-            onChange={(e) => k.setPhone(e.target.value)}
-            placeholder="+351 900 000 000"
-            autoComplete="tel"
+            value={k.name}
+            onChange={(e) => k.setName(e.target.value)}
+            placeholder="First name is enough"
+            autoComplete="given-name"
             className={field}
-            aria-invalid={(k.tried && !k.ph && !k.em) || !k.phoneOk}
+            aria-invalid={k.tried && !k.name.trim()}
           />
-          {!k.phoneOk && (
-            <span className="text-xs font-semibold text-magenta">
-              This doesn’t look like a phone number.
-            </span>
-          )}
         </label>
-        <label className={label}>
-          <span className={head}>
-            {mark(markFor(k.em, k.emailOk))}
-            <span>Email {opt}</span>
-          </span>
-          <input
-            type="email"
-            value={k.email}
-            onChange={(e) => k.setEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            className={field}
-            aria-invalid={(k.tried && !k.ph && !k.em) || !k.emailOk}
-          />
-          {!k.emailOk && (
-            <span className="text-xs font-semibold text-magenta">
-              This doesn’t look like an email.
+        <div className={row ? "contents" : "grid grid-cols-2 gap-3 xl:gap-5"}>
+          <label className={label}>
+            <span className={head}>
+              {mark(markFor(k.ph, k.phoneOk))}
+              <span>Phone number {opt}</span>
             </span>
-          )}
-        </label>
+            <input
+              type="tel"
+              value={k.phone}
+              onChange={(e) => k.setPhone(e.target.value)}
+              placeholder="+351 900 000 000"
+              autoComplete="tel"
+              className={field}
+              aria-invalid={(k.tried && !k.ph && !k.em) || !k.phoneOk}
+            />
+            {!k.phoneOk && (
+              <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:leading-5 xl:text-[#b02fc0]">
+                This doesn’t look like a phone number.
+              </span>
+            )}
+          </label>
+          <label className={label}>
+            <span className={head}>
+              {mark(markFor(k.em, k.emailOk))}
+              <span>Email {opt}</span>
+            </span>
+            <input
+              type="email"
+              value={k.email}
+              onChange={(e) => k.setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              className={field}
+              aria-invalid={(k.tried && !k.ph && !k.em) || !k.emailOk}
+            />
+            {!k.emailOk && (
+              <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:leading-5 xl:text-[#b02fc0]">
+                This doesn’t look like an email.
+              </span>
+            )}
+          </label>
+        </div>
       </div>
-      </div>
-      <p className="text-[13px] font-semibold text-magenta xl:text-[15px] xl:leading-[23px] xl:font-normal xl:text-[#77738d]">
+      <p className="text-[13px] font-semibold text-magenta xl:text-[16px] xl:leading-6 xl:font-normal xl:text-d-secondary">
         <span className="xl:hidden">
           A phone number, an email or both. Everyone who sees the {what} will
           see this contact.
@@ -1431,7 +1892,11 @@ function BigActions({ k, format }: { k: Post; format: PostFormat }) {
         <PrintIcon />
         Print
       </button>
-      <button type="button" onClick={() => k.save("poster")} className={BIG_ACT}>
+      <button
+        type="button"
+        onClick={() => k.save("poster")}
+        className={BIG_ACT}
+      >
         <SaveIcon />
         Save A4
       </button>
@@ -1476,12 +1941,15 @@ function BigPicture({
     >
       <div
         onClick={(e) => {
-          if (window.matchMedia("(min-width: 1280px)").matches) e.stopPropagation()
+          if (window.matchMedia("(min-width: 1280px)").matches)
+            e.stopPropagation()
         }}
         className="contents xl:flex xl:w-[678px] xl:flex-col xl:items-center xl:rounded-[24px] xl:border xl:border-[#dcd0ee] xl:bg-white xl:px-[38px] xl:pt-[19px] xl:pb-9 xl:shadow-[0_8px_36px_rgb(52_34_76/0.15)]"
       >
         <div className="hidden w-full items-center justify-between xl:flex">
-          <b className="pt-1 text-[24px] leading-8 font-bold text-[#101036]">{alt}</b>
+          <b className="pt-1 text-[24px] leading-8 font-bold text-d-title">
+            {alt}
+          </b>
           <button
             type="button"
             onClick={onClose}
@@ -1502,7 +1970,11 @@ function BigPicture({
               : "xl:rounded-[27px] xl:border-[#dcd0ee]"
           )}
         />
-        {actions && <div className="mt-10 hidden items-center justify-center gap-3 xl:flex">{actions}</div>}
+        {actions && (
+          <div className="mt-10 hidden items-center justify-center gap-3 xl:flex">
+            {actions}
+          </div>
+        )}
       </div>
       <button
         type="button"
@@ -1804,57 +2276,83 @@ const TONE: Record<Tone, { on: string; dot: string }> = {
   ai: { on: "bg-magenta text-white", dot: "bg-magenta" },
 }
 
-/** A computer's map filters (Figma 1643:552 · 1653:552): a white chip with its colour's rim and words; hover adds a
-    light tint (and a thicker rim); chosen, it fills with the colour, a plain white ✓ for the ones you can tick
-    several of; chosen + hover, a darker fill. Report types are the small 34 px chips, the other options 38 px. */
-const DESK_TONE: Record<Tone, { off: string; on: string }> = {
-  found: {
-    off: "xl:border-[#10288b] xl:text-[#10288b] xl:hover:bg-[#edf0fa] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
-    on: "xl:border-[#10288b] xl:bg-[#10288b] xl:hover:bg-[#0b1e70] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
-  },
-  plain: {
-    off: "xl:border-[#10288b] xl:text-[#10288b] xl:hover:bg-[#edf0fa] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
-    on: "xl:border-[#10288b] xl:bg-[#10288b] xl:hover:bg-[#0b1e70] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]",
-  },
-  spotted: {
-    off: "xl:border-[#8090cb] xl:text-[#8090cb] xl:hover:bg-[#eef1fa] xl:hover:shadow-[inset_0_0_0_0.5px_#8090cb]",
-    on: "xl:border-[#8090cb] xl:bg-[#8090cb] xl:hover:bg-[#6879b7] xl:hover:shadow-[inset_0_0_0_0.5px_#8090cb]",
-  },
-  ai: {
-    off: "xl:border-[#b02fc0] xl:text-[#b02fc0] xl:hover:bg-[#f9ecfa] xl:hover:shadow-[inset_0_0_0_0.5px_#b02fc0]",
-    on: "xl:border-[#b02fc0] xl:bg-[#b02fc0] xl:hover:bg-[#9223a0] xl:hover:shadow-[inset_0_0_0_0.5px_#b02fc0]",
-  },
-  vet: {
-    off: "xl:border-[#05a544] xl:text-[#05a544] xl:hover:bg-[#e6f6ec] xl:hover:shadow-[inset_0_0_0_0.5px_#05a544]",
-    on: "xl:border-[#05a544] xl:bg-[#05a544] xl:hover:bg-[#048b39]",
-  },
-  shelter: {
-    off: "xl:border-[#175a54] xl:text-[#175a54] xl:hover:bg-[#e8eeee] xl:hover:shadow-[inset_0_0_0_0.5px_#175a54]",
-    on: "xl:border-[#175a54] xl:bg-[#175a54] xl:hover:bg-[#134c47]",
-  },
-  shop: {
-    off: "xl:border-[#5241c0] xl:text-[#5241c0] xl:hover:bg-[#eeecf9] xl:hover:shadow-[inset_0_0_0_0.5px_#5241c0]",
-    on: "xl:border-[#5241c0] xl:bg-[#5241c0] xl:hover:bg-[#4537a1]",
-  },
+/** One of several, never several at once (the period, where to search from, the search area): navy words; the chosen
+    one filled a soft blue (#3f6fb0, white words 5.1:1; the violet #765f9a also liked — navy and green were too loud, grey too dull) with white
+    words. Inline: Safari can keep an old stylesheet. */
+const DESK_CHOICE =
+  "h-[34px] cursor-pointer rounded-full px-3 text-[14px] leading-5 font-semibold text-[#10288b] transition-colors outline-none hover:bg-[#f2edfa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765f9a]"
+const deskChoiceStyle = (on: boolean) =>
+  on ? { background: "#3f6fb0", color: "#fff" } : undefined
+/** A computer's map filters: the site's glass in the pins' colour (chip-glass in globals.css) — white glass with the
+    colour's rim and words; chosen, glass filled with the colour, a plain white ✓ for the ones you can tick several of. */
+const DESK_TONE_HEX: Record<Tone, string> = {
+  found: "#10288b",
+  plain: "#10288b",
+  spotted: "#5a6696",
+  ai: "#b02fc0",
+  // the DS contrast green (#178244), not the pins' bright #05a544: white words on it stay readable
+  vet: "#178244",
+  shelter: "#175a54",
+  shop: "#5241c0",
 }
-/** the report types' chip: 34 high, 240 wide, 13 px bold */
+/** the report types' chip: 34 high, as wide as its words, 14 px semibold */
 const DESK_KIND_CHIP =
-  "xl:h-[34px] xl:w-[240px] xl:gap-2 xl:rounded-[17px] xl:border xl:px-3 xl:py-0 xl:text-[13px] xl:font-bold"
-/** the other options' chip: 38 high, as wide as its words, 16 px semibold */
+  // type scale: Small 14/20, SemiBold — firm enough to read at 14 px, lighter than a button's bold; 34 high
+  "xl:h-[34px] xl:w-auto xl:gap-1.5 xl:rounded-[17px] xl:border xl:px-3 xl:py-0 xl:text-[14px] xl:leading-5 xl:font-semibold"
+/** the other options' chip: the same, 34 high, 14 px semibold */
 const DESK_OPTION_CHIP =
-  "xl:h-[38px] xl:gap-2 xl:rounded-[19px] xl:border xl:px-[14px] xl:py-0 xl:text-[16px] xl:leading-6 xl:font-semibold"
+  "xl:h-[34px] xl:gap-1.5 xl:rounded-[17px] xl:border xl:px-3 xl:py-0 xl:text-[14px] xl:leading-5 xl:font-semibold"
 /** the filter groups' headings and their lines */
-const DESK_GROUP_TITLE = "text-[20px] leading-[29px] font-bold text-navy"
+// type scale: Section 20/28 Bold; navy as it can be pressed (it opens the group)
+/** A computer: the photo's quiet text actions (Change / Remove): Label 16/24 SemiBold, underlined on hover. */
+const PHOTO_ACTION =
+  "cursor-pointer text-[16px] leading-6 font-semibold underline-offset-4 outline-none hover:underline focus-visible:underline disabled:cursor-wait disabled:opacity-60"
+/** A computer: the glass plate (globals.css glass-card, as the matches card) in a light blue, without a hover of its
+    own — only what's on it is pressed: the post or poster section and "Your next steps". */
+const BLUE_GLASS = {
+  "--glass": "#d8e2fb",
+  "--glass-hover": "#d8e2fb",
+} as React.CSSProperties
+/** A computer: a section heading that folds its section ("Your next steps", the post or poster), a chevron beside
+    the words in place of an "Expand section" link; underlined on hover as the filter groups' titles. */
+const SECTION_HEAD_BTN =
+  "group inline-flex cursor-pointer items-center gap-2 rounded-[8px] text-left outline-none hover:underline underline-offset-4 focus-visible:shadow-[0_0_0_3px_#765f9a]"
+const SECTION_CHEVRON = "size-5 text-[#514b7a] group-hover:text-navy"
+/** Unfold or fold a section and keep its heading where it was on screen: the browser otherwise held what is below
+    still, so the section seemed to open upwards. */
+function keepInPlace(el: HTMLElement, toggle: () => void) {
+  const top = el.getBoundingClientRect().top
+  toggle()
+  requestAnimationFrame(() =>
+    window.scrollBy(0, el.getBoundingClientRect().top - top)
+  )
+}
+const DESK_GROUP_TITLE = "text-[20px] leading-[28px] font-bold text-navy"
 
 /** "a", "a and b", "a, b and c" */
 const listAnd = (xs: string[]) =>
-  xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`
+  xs.length < 2
+    ? (xs[0] ?? "")
+    : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`
 
 /** The plain white ✓ of a chosen filter (no box round it). */
 function DeskCheck({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 16 16" width={16} height={16} fill="none" aria-hidden className={cn("shrink-0", className)}>
-      <path d="M2.8 8L6.2 11.4L13.2 4.4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    <svg
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="none"
+      aria-hidden
+      className={cn("shrink-0", className)}
+    >
+      <path
+        d="M2.8 8L6.2 11.4L13.2 4.4"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }
@@ -1955,6 +2453,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   })
   // "seen today / this week" counts from when the page opened
   const [now] = useState(Date.now)
+  const [dateOpen, setDateOpen] = useState(false)
   const closeFull = () => {
     setFull(false)
     setOpenKey(null)
@@ -2012,9 +2511,18 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       .map((m) => m.key)
   )
   const aiOn = set.ai !== false
-  const sinceDays = { any: 0, "1d": 1, "3d": 3, "7d": 7, "30d": 30 }[
-    set.since ?? "any"
-  ]
+  // since the pet went missing unless another period is chosen: reports from before then don't help (an older
+  // saved "any", from when Any time was offered, reads the same)
+  const sinceKey = !set.since || set.since === "any" ? "lost" : set.since
+  const sinceDays = {
+    any: 0,
+    lost: 0,
+    date: 0,
+    "1d": 1,
+    "3d": 3,
+    "7d": 7,
+    "30d": 30,
+  }[sinceKey]
   // the pet's species; more filters add other species and reports whose species isn't known
   const speciesOk = (species: string | null | undefined) =>
     !sp ||
@@ -2025,7 +2533,15 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   const area = set.everywhere ? "anywhere" : `within ${fmtKm(set.radiusKm)}`
 
   // found and spotted animals on the map: by kind, species, date and the search area (AI matches always show)
-  const after = sinceDays ? now - sinceDays * 864e5 : 0
+  // since the pet went missing (midnight of that day), since a picked day, or the last so many days
+  const after =
+    sinceKey === "lost"
+      ? lostOf(d).since
+      : sinceKey === "date" && set.sinceDate
+        ? new Date(set.sinceDate + "T00:00").getTime()
+        : sinceDays
+          ? now - sinceDays * 864e5
+          : 0
   const listed = origin
     ? candidates(s)
         .filter((c) => !c.reunited && c.ll && !dismissed.has(c.key))
@@ -2169,15 +2685,13 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   }
   const chip = (on: boolean, desk = false) =>
     cn(
-      "cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors",
+      "cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors xl:outline-none xl:focus-visible:outline-2 xl:focus-visible:outline-offset-2 xl:focus-visible:outline-[#765f9a]",
       on
         ? "bg-navy text-white"
         : "bg-white/85 text-navy shadow-soft hover:bg-white",
       desk && DESK_OPTION_CHIP,
-      desk &&
-        (on
-          ? "xl:border-[#10288b] xl:bg-[#10288b] xl:shadow-none xl:hover:bg-[#0d2275]"
-          : "xl:border-[#10288b] xl:bg-white xl:text-[#10288b] xl:shadow-none xl:hover:bg-[#e7e9f3] xl:hover:shadow-[inset_0_0_0_0.5px_#10288b]")
+      // a computer: one of several — navy words, the chosen one filled grey-violet with white words (as DESK_CHOICE)
+      "xl:border-0 xl:bg-transparent xl:text-[#10288b] xl:shadow-none xl:hover:bg-[#f2edfa] xl:aria-checked:bg-[#3f6fb0] xl:aria-checked:text-white"
     )
   /** A filter in its pins' colour: filled when on; a dot of that colour when off, so the map reads at a glance. */
   const toggle = (
@@ -2195,30 +2709,38 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         type="button"
         aria-pressed={on}
         className={cn(
-          "flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors",
-          on ? TONE[tone].on : "bg-white/85 text-navy shadow-soft hover:bg-white",
+          "flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold transition-colors xl:outline-none xl:focus-visible:outline-2 xl:focus-visible:outline-offset-2 xl:focus-visible:outline-[#765f9a]",
+          // the phone keeps its flat chips; on a computer (the panel under the title and the big map's bar) they're
+          // the site's glass in the pins' colour (chip-glass in globals.css)
+          on
+            ? TONE[tone].on
+            : "bg-white/85 text-navy shadow-soft hover:bg-white",
           desk && (place ? DESK_OPTION_CHIP : DESK_KIND_CHIP),
-          desk &&
-            (on
-              ? cn("xl:text-white xl:shadow-none", DESK_TONE[tone].on)
-              : cn("xl:bg-white xl:shadow-none", DESK_TONE[tone].off))
+          "xl:border xl:chip-glass xl:shadow-none"
         )}
+        style={{ "--tone": DESK_TONE_HEX[tone] } as React.CSSProperties}
         onClick={flip}
       >
         {on ? (
           <>
-            <span aria-hidden className={cn(desk && "xl:hidden")}>✓</span>
-            {desk && <DeskCheck className="hidden xl:block" />}
+            <span aria-hidden className="xl:hidden">
+              ✓
+            </span>
+            <DeskCheck className="hidden xl:block" />
           </>
         ) : (
           <i
             aria-hidden
-            className={cn("size-2.5 shrink-0 rounded-full", TONE[tone].dot, desk && "xl:hidden")}
+            className={cn(
+              "size-2.5 shrink-0 rounded-full",
+              TONE[tone].dot,
+              "xl:hidden"
+            )}
           />
         )}
         {ai ? (
           <span>
-            <span className={cn(desk && "xl:hidden")}>✧ </span>
+            <span className="xl:hidden">✧ </span>
             {label.slice(2)}
           </span>
         ) : (
@@ -2362,12 +2884,19 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       )}
     </>
   )
-  /** Where to search from: tapping Home without a saved home, or "A point on the map", opens the big map to place it. */
+  /** Where to search from. Home is offered only when its place is known (never a trip to the map to set it);
+      "A point on the map" opens the big map to place the point. */
+  const centres = (
+    [
+      ["last", `Where ${n} went missing`],
+      ["home", "Home"],
+      ["other", "A point on the map"],
+    ] as const
+  ).filter(([k]) => k !== "home" || homeLL)
   const chooseCentre = (k: "last" | "home" | "other") => {
     setNote("")
     if (k === "last") return setHelp({ from: "last" })
-    if (k === "home" && homeLL && centre !== "home")
-      return setHelp({ from: "home" })
+    if (k === "home") return homeLL ? setHelp({ from: "home" }) : undefined
     setPicking(k)
     setOpenKey(null)
     setFull(true)
@@ -2421,13 +2950,42 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       </svg>
     </button>
   )
+  // the period: from the day the pet went missing, a few quick spans, or any day the owner picks
   const DATES = [
-    ["any", "Any time"],
+    ["lost", `Since ${nameOrKind(d)} went missing`],
     ["1d", "Today"],
     ["3d", "Last 3 days"],
     ["7d", "Last week"],
     ["30d", "Last month"],
+    ["date", "From a date…"],
   ] as const
+  const today = new Date().toISOString().slice(0, 10)
+  const sinceLabel = () =>
+    sinceKey === "date"
+      ? set.sinceDate
+        ? `From ${new Date(set.sinceDate + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`
+        : "Any time"
+      : (DATES.find(([k]) => k === sinceKey)?.[1] ?? "Any time")
+  // "From a date…": the day field, beside the chips (the browser's own date picker); the latest day is today
+  const dateField = (desk: boolean) =>
+    sinceKey === "date" ? (
+      <label
+        className={cn(
+          "flex items-center gap-2 text-[13px] text-navy",
+          desk &&
+            "xl:text-[16px] xl:leading-6 xl:font-semibold xl:text-[#0b1d66]"
+        )}
+      >
+        From
+        <input
+          type="date"
+          max={today}
+          value={set.sinceDate ?? ""}
+          onChange={(e) => change({ since: "date", sinceDate: e.target.value })}
+          className="h-[38px] cursor-pointer rounded-[12px] border border-[#9482b0] bg-white px-3 text-[16px] font-normal text-[#0b1d66] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765f9a]"
+        />
+      </label>
+    ) : null
   /** A filter group; a foldable one shows what's chosen next to its title while folded. */
   const group = (
     title: string,
@@ -2442,7 +3000,13 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     const flip = () =>
       fold && setFolds((f) => ({ ...f, [fold.key]: !f[fold.key] }))
     return (
-      <div className={cn("flex flex-col gap-1.5", desk && "xl:gap-4", desk && fold && "xl:pt-2 xl:pb-4")}>
+      <div
+        className={cn(
+          "flex flex-col gap-1.5",
+          desk && "xl:gap-4",
+          desk && fold && "xl:pt-2 xl:pb-4"
+        )}
+      >
         {desk && (
           <div className="hidden items-center justify-between gap-6 xl:flex">
             <h3 className={DESK_GROUP_TITLE}>{title}</h3>
@@ -2450,7 +3014,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
           </div>
         )}
         {desk && fold && !open && (
-          <p className="hidden text-[16px] leading-[25px] text-navy xl:block">
+          <p className="hidden text-[16px] leading-[24px] text-[#514b7a] xl:block">
             {fold.desk ?? fold.summary}
           </p>
         )}
@@ -2463,26 +3027,44 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             }
             // computer hover (Figma Desktop / Nearby / Places to ask): a lilac highlight behind the words
             className={cn(
-              "flex cursor-pointer items-baseline gap-2 self-start text-left text-navy xl:-mx-1 xl:rounded-[4px] xl:px-1 xl:hover:bg-[#d6c4f2]",
+              "flex cursor-pointer items-baseline gap-2 self-start text-left text-navy xl:items-center xl:gap-3",
               desk && "xl:hidden"
             )}
           >
-            <b className="text-[13px] font-extrabold">{title}</b>
+            {/* a computer (the big map's bar): Subsection 18/28 SemiBold, what's chosen in the hint grey, a chevron */}
+            <b className="text-[13px] font-extrabold xl:text-[18px] xl:leading-[28px] xl:font-semibold xl:text-[#10288b]">
+              {title}
+            </b>
             {!open && (
-              <span className="text-[12.5px] text-muted-foreground">
+              <span className="text-[12.5px] text-muted-foreground xl:text-[16px] xl:leading-6 xl:text-[#514b7a]">
                 {fold.summary}
               </span>
             )}
-            <span aria-hidden className="text-[12px]">
+            <span aria-hidden className="text-[12px] xl:hidden">
               {open ? "▴" : "▾"}
             </span>
+            <DisclosureChevron
+              open={open}
+              className="hidden text-[#514b7a] xl:block"
+            />
           </button>
         ) : (
-          <b className={cn("text-[13px] font-extrabold text-navy", desk && "xl:hidden")}>{title}</b>
+          <b
+            className={cn(
+              "text-[13px] font-extrabold text-navy xl:text-[18px] xl:leading-[28px] xl:font-semibold xl:text-[#0b1d66]",
+              desk && "xl:hidden"
+            )}
+          >
+            {title}
+          </b>
         )}
         {open && children}
         {open && hint && (
-          <p className={cn("text-[12.5px] leading-[17px] text-muted-foreground", desk && "xl:text-[16px] xl:leading-[25px] xl:text-navy")}>
+          <p
+            className={cn(
+              "text-[12.5px] leading-[17px] text-muted-foreground xl:text-[16px] xl:leading-[24px] xl:text-[#514b7a]"
+            )}
+          >
             {hint}
           </p>
         )}
@@ -2494,13 +3076,16 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       under the section title, and the same (smaller) above the full-screen map. */
   const filters = (onMap: boolean) => {
     const row = onMap
-      ? "flex flex-wrap gap-1 *:px-2.5 *:py-1 *:text-[12px]"
+      ? // a computer: the page's chips (Label 16/24, 38 high) — the big map's bar looks as the page does
+        "flex flex-wrap gap-1 *:px-2.5 *:py-1 *:text-[12px] xl:items-center xl:gap-2 xl:*:h-[34px] xl:*:px-3 xl:*:py-0 xl:*:text-[14px] xl:*:leading-5 xl:*:font-semibold"
       : "flex flex-wrap gap-1.5 xl:items-center xl:gap-3"
     // a computer, under the section title: Figma's map filter panel; over the big map they stay small
     const desk = !onMap
     const dg = desk ? {} : undefined
     return (
-      <div className={cn("flex flex-col", onMap ? "gap-2.5" : "gap-4 xl:gap-6")}>
+      <div
+        className={cn("flex flex-col", onMap ? "gap-2.5" : "gap-4 xl:gap-6")}
+      >
         {group(
           `Reports about ${many}`,
           <>
@@ -2531,10 +3116,18 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 type="button"
                 aria-expanded={more}
                 onClick={() => setMore(!more)}
-                className={cn(textBtn, "px-1 text-[12.5px]", desk && cn(DESK_LINK_XL, "xl:px-0"))}
+                className={cn(
+                  textBtn,
+                  "px-1 text-[12.5px]",
+                  cn(DESK_LINK_XL, "xl:px-0")
+                )}
               >
-                <span className={cn(desk && "xl:hidden")}>{more ? "Fewer filters ▴" : "More filters ▾"}</span>
-                {desk && <span className="hidden xl:inline">{more ? "Fewer filters" : "More filters"}</span>}
+                <span className="xl:hidden">
+                  {more ? "Fewer filters ▴" : "More filters ▾"}
+                </span>
+                <span className="hidden xl:inline">
+                  {more ? "Fewer filters" : "More filters"}
+                </span>
               </button>
             </div>
             {more && (
@@ -2581,18 +3174,25 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 key={k}
                 type="button"
                 role="radio"
-                aria-checked={(set.since ?? "any") === k}
-                className={chip((set.since ?? "any") === k, desk)}
-                onClick={() => change({ since: k })}
+                aria-checked={sinceKey === k}
+                className={chip(sinceKey === k, desk)}
+                onClick={() =>
+                  change(
+                    k === "date"
+                      ? { since: k, sinceDate: set.sinceDate ?? today }
+                      : { since: k }
+                  )
+                }
               >
                 {label}
               </button>
             ))}
+            {dateField(desk)}
           </div>,
           undefined,
           {
             key: "when",
-            summary: DATES.find(([k]) => k === (set.since ?? "any"))![1],
+            summary: sinceLabel(),
           },
           dg
         )}
@@ -2644,13 +3244,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
           "Search",
           <>
             <div role="radiogroup" aria-label="Search around" className={row}>
-              {(
-                [
-                  ["last", `Where ${n} went missing`],
-                  ["home", "Home"],
-                  ["other", "A point on the map"],
-                ] as const
-              ).map(([k, label]) => (
+              {centres.map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
@@ -2663,7 +3257,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 </button>
               ))}
             </div>
-            <div className={cn(desk && "xl:hidden")}>{radius}</div>
+            <div className="xl:hidden">{radius}</div>
+            {/* a computer, over the big map: the same search-area switch as under the section title */}
+            {!desk && <div className="hidden xl:block">{deskRadius}</div>}
           </>,
           centre === "home"
             ? "Home stays private: it’s never shown on your report."
@@ -2732,21 +3328,44 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     </div>
   )
   // a computer (Figma 1653:552): "Search area: Everywhere" with "Set search area" right beside it, never at the far edge
+  // a computer: the search area is a switch — Everywhere or an area (the Choice control, as the period); with an
+  // area, how far around it goes on the slider under it
   const deskRadius = (
-    <div className="flex items-center gap-5">
-      <span className="text-[17px] leading-[26px] font-bold text-navy">
-        Search area: {set.everywhere ? "Everywhere" : `within ${fmtKm(set.radiusKm)}`}
-      </span>
-      {set.everywhere ? (
-        <button
-          type="button"
-          onClick={() => change({ everywhere: false })}
-          className="flex h-11 w-[190px] cursor-pointer items-center justify-center rounded-[12px] bg-navy px-4 text-[16px] font-bold text-white hover:bg-[#0d2275]"
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-4">
+        <span
+          id="ws-area-label"
+          className="text-[16px] leading-[24px] font-semibold text-[#0b1d66]"
         >
-          Set search area
-        </button>
-      ) : (
-        <>
+          Search area
+        </span>
+        <div
+          role="radiogroup"
+          aria-labelledby="ws-area-label"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {(
+            [
+              [true, "Everywhere"],
+              [false, "Set search area"],
+            ] as const
+          ).map(([everywhere, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              aria-checked={!!set.everywhere === everywhere}
+              className={DESK_CHOICE}
+              style={deskChoiceStyle(!!set.everywhere === everywhere)}
+              onClick={() => change({ everywhere })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!set.everywhere && (
+        <div className="flex items-center gap-4">
           <input
             type="range"
             min={0.5}
@@ -2757,10 +3376,10 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             className="w-[240px] accent-navy"
             aria-label="How far around"
           />
-          <button type="button" onClick={() => change({ everywhere: true })} className={DESK_LINK}>
-            Search everywhere
-          </button>
-        </>
+          <span className="text-[16px] leading-[24px] text-[#0b1d66]">
+            Within {fmtKm(set.radiusKm)}
+          </span>
+        </div>
       )}
     </div>
   )
@@ -2872,13 +3491,305 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       </p>
     </div>
   )
+  /* computer: Map filters · Complete interactive panel (Figma 1893:13053 · 1897:13762). The report types stay in
+     view; More filters opens the full panel, where each group opens from its heading and chevron. Period and the
+     search origin are single choices, places several. Folding a group or the panel keeps what's chosen, and the line under the filters always says what's chosen. */
+  const allKinds = HELP_KINDS.map(([k]) => k)
+  const placesOn = set.help !== false ? kinds : []
+  const filterSummary = [
+    sinceLabel(),
+    !placesOn.length
+      ? "No places"
+      : placesOn.length === allKinds.length
+        ? "All places"
+        : HELP_KINDS.filter(([k]) => placesOn.includes(k))
+            .map(([k]) => TAB_NAME[k])
+            .join(", "),
+    `From: ${centre === "last" ? "Last seen area" : centre === "home" ? "Home" : "A point on the map"}`,
+    set.everywhere ? "Everywhere" : `Within ${fmtKm(set.radiusKm)}`,
+  ].join(" · ")
+  const deskGroup = (
+    key: keyof typeof folds,
+    title: string,
+    summary: string,
+    body: React.ReactNode
+  ) => {
+    const open = folds[key]
+    return (
+      // no lines between the groups (lines only between sections, never inside one): a little more air instead
+      <div className="flex flex-col gap-3 pt-2 first:pt-0">
+        <h3>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={`ws-filter-${key}`}
+            onClick={() => setFolds((f) => ({ ...f, [key]: !f[key] }))}
+            className="group flex cursor-pointer items-center gap-2 rounded-[8px] text-left text-navy outline-none focus-visible:shadow-[0_0_0_3px_#765f9a]"
+          >
+            <span
+              className={cn(
+                DESK_GROUP_TITLE,
+                "underline-offset-4 group-hover:underline"
+              )}
+            >
+              {title}
+            </span>
+            <DisclosureChevron
+              open={open}
+              className="text-[#514b7a] group-hover:text-navy"
+            />
+          </button>
+        </h3>
+        {open ? (
+          <div id={`ws-filter-${key}`} className="flex flex-col gap-4">
+            {body}
+          </div>
+        ) : (
+          <p className="text-[16px] leading-[24px] text-[#514b7a]">{summary}</p>
+        )}
+      </div>
+    )
+  }
+  // (Figma 1897:13239 "Map filters · Complete interactive panel": chips 16 from the top, the filter buttons 20 under
+  // them in a 100 px row, the current selection 20 under that, 16 at the bottom)
+  const deskFilters = (
+    <div className="hidden flex-col gap-5 pb-4 xl:flex">
+      <div className="flex flex-wrap items-center gap-3">
+        {toggle(
+          set.found,
+          `Found ${many} · taken in`,
+          () => change({ found: !set.found }),
+          "found",
+          true
+        )}
+        {toggle(
+          set.spotted,
+          `Spotted ${many} · still out`,
+          () => change({ spotted: !set.spotted }),
+          "spotted",
+          true
+        )}
+        {/* highlights only: AI matches stay among the found and spotted, marked ✧ */}
+        {toggle(
+          aiOn,
+          "✧ Highlight AI matches",
+          () => change({ ai: !aiOn }),
+          "ai",
+          true
+        )}
+        {/* Design system: Desktop / Map filters / Complete expanded panel (Figma 1651:552) — More filters is a link in
+            the chips' own row, not a row of its own (no Reset filters: it was unclear what it did) */}
+        <button
+          type="button"
+          aria-expanded={more}
+          aria-controls="ws-filter-panel"
+          onClick={() => setMore(!more)}
+          className={cn(DESK_LINK, "ml-1")}
+        >
+          {more ? "Fewer filters" : "More filters"}
+        </button>
+      </div>
+      {/* what the two kinds mean, under the chips (Figma 1651:552) */}
+      {/* a hint: contrast/secondary, Body compact 16/24 */}
+      <p className="-mt-3 text-[16px] leading-[24px] text-[#514b7a]">
+        Found — someone has taken the animal in: contact them. Spotted — only
+        seen there: go to the spot and look around.
+      </p>
+      {more && (
+        <div id="ws-filter-panel" className="flex flex-col gap-5">
+          <div className="flex flex-wrap items-center gap-3">
+            {sp &&
+              toggle(
+                !!set.otherSpecies,
+                "Other animals",
+                () => change({ otherSpecies: !set.otherSpecies }),
+                "plain",
+                true
+              )}
+            {toggle(
+              !!set.unknownSpecies,
+              "Animal not known",
+              () => change({ unknownSpecies: !set.unknownSpecies }),
+              "plain",
+              true
+            )}
+          </div>
+          {deskGroup(
+            "when",
+            "When they were found or seen",
+            sinceLabel(),
+            // Design system: Desktop / Controls / Choice (Figma 1702:9597) — one period at a time, so not the filter
+            // chips (those can be on together): navy words, the chosen one on a lilac pill. "From a date…" opens the
+            // site's own calendar (Desktop / Forms / Date picker, 2003:13832).
+            <div
+              role="radiogroup"
+              aria-label="When they were found or seen"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {DATES.map(([k, label]) => {
+                const on = sinceKey === k
+                const cls = DESK_CHOICE
+                const style = deskChoiceStyle(on)
+                return k === "date" ? (
+                  <div key={k} className="relative">
+                    <button
+                      type="button"
+                      role="radio"
+                      id="ws-since-date"
+                      aria-checked={on}
+                      className={cls}
+                      style={style}
+                      onClick={() => setDateOpen(!dateOpen)}
+                    >
+                      {on && set.sinceDate ? sinceLabel() : label}
+                    </button>
+                    {dateOpen && (
+                      <DatePicker
+                        value={set.sinceDate ?? null}
+                        max={today}
+                        labelledBy="ws-since-date"
+                        onPick={(day) => {
+                          change({ since: "date", sinceDate: day })
+                          setDateOpen(false)
+                        }}
+                        onClose={() => setDateOpen(false)}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className={cls}
+                    style={style}
+                    onClick={() => change({ since: k })}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {deskGroup(
+            "places",
+            "Places to ask",
+            set.help === false || !kinds.length
+              ? "None shown on the map"
+              : listAnd(
+                  HELP_KINDS.filter(([k]) => kinds.includes(k)).map(
+                    ([, l], i) => (i ? l.toLowerCase() : l)
+                  )
+                ),
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                {HELP_KINDS.map(([k, label]) => {
+                  const on = set.help !== false && kinds.includes(k)
+                  return toggle(
+                    on,
+                    label,
+                    () => {
+                      if (set.help === false) change({ help: true })
+                      setHelp({
+                        kinds: on
+                          ? kinds.filter((y) => y !== k)
+                          : [...new Set([...kinds, k])],
+                      })
+                    },
+                    k,
+                    true
+                  )
+                })}
+              </div>
+              <p className="text-[16px] leading-[24px] text-[#514b7a]">
+                Call or drop in: they may know about {n}. Ask if you can leave a
+                poster.
+              </p>
+            </>
+          )}
+          {deskGroup(
+            "search",
+            "Search",
+            `Search from: ${centre === "last" ? `Where ${n} went missing` : centre === "home" ? "Home" : "A point on the map"}`,
+            <>
+              {/* one place to search from: the Choice control, as the period */}
+              <div
+                role="radiogroup"
+                aria-label="Search around"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {centres.map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={centre === k}
+                    className={DESK_CHOICE}
+                    style={deskChoiceStyle(centre === k)}
+                    onClick={() => chooseCentre(k)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {centre === "home" && (
+                <p className="text-[16px] leading-[24px] text-[#514b7a]">
+                  Home stays private: it’s never shown on your report.
+                </p>
+              )}
+              {deskRadius}
+            </>
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-6">
+        {/* plain text, not a control: navigation/label, Body compact 16/24 */}
+        <p
+          className="text-[16px] leading-[24px] text-[#0b1d66]"
+          aria-live="polite"
+        >
+          {filterSummary}
+        </p>
+        {/* the open Search group has its own "Set search area" right there: not a second one */}
+        {!(more && folds.search) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (set.everywhere) change({ everywhere: false })
+              setMore(true)
+              setFolds((f) => ({ ...f, search: true }))
+              setTimeout(
+                () =>
+                  document
+                    .getElementById("ws-filter-search")
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+                60
+              )
+            }}
+            className={cn(deskBtn.secondary, "h-11 w-[180px] xl:h-11")}
+          >
+            Set search area
+          </button>
+        )}
+      </div>
+      {note && (
+        <span className="text-[14px] font-semibold text-magenta">{note}</span>
+      )}
+    </div>
+  )
   return (
-    <section className="flex flex-col gap-3 lg:gap-5">
+    <section className="flex flex-col gap-3 lg:gap-5 xl:gap-4">
       <SectionHead
         id="ws-help"
-        title="Nearby"
-        titleClass="lg:text-[24px] lg:leading-[28px]"
-        textClass="lg:text-[15px] lg:leading-[21px]"
+        title={
+          <>
+            <span className="xl:hidden">Nearby</span>
+            <span className="hidden xl:inline">Search nearby</span>
+          </>
+        }
+        titleClass="lg:text-[24px] lg:leading-[28px] xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title"
+        textClass="lg:text-[15px] lg:leading-[21px] xl:hidden"
       >
         <span className="lg:hidden">
           Two things to do here: look through reports of found and spotted{" "}
@@ -2888,15 +3799,17 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
           Explore found and spotted {many}, and places that may be able to help.
         </span>
       </SectionHead>
-      <span id="ws-map" className="scroll-mt-24" />
-      {filters(false)}
-      {/* a computer: the map on the left, the places to ask on the right */}
-      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-x-9">
+      {/* (computer: out of the flow, so it adds no gap of its own) */}
+      <span id="ws-map" className="scroll-mt-24 xl:absolute" />
+      <div className="xl:hidden">{filters(false)}</div>
+      {deskFilters}
+      {/* a computer: the map on the left, the places to ask on the right (Figma: 700 and 500 wide, 40 apart) */}
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-x-9 xl:grid-cols-[minmax(0,700fr)_minmax(0,500fr)] xl:gap-x-10">
         <div className="flex flex-col gap-3">
           {/* isolate: the map's own buttons stay under the tab bar and Clue when the page scrolls */}
           <div id="ws-map-box" className="relative isolate">
             <BuddyMap
-              className="h-[300px] md:h-[400px]"
+              className="h-[300px] md:h-[400px] xl:h-[451px]"
               center={follow && me ? me : origin}
               zoom={follow && me ? 15 : 14}
               fit={routeFit ?? (follow && me ? undefined : fit)}
@@ -2914,9 +3827,16 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             <button
               type="button"
               onClick={() => setFull(true)}
-              className="absolute top-2.5 right-2.5 z-[550] flex cursor-pointer items-center gap-1.5 rounded-full bg-navy px-3.5 py-2 text-[13px] font-bold text-white shadow-[var(--btn-shadow)] hover:bg-navy-dark"
+              className={cn(
+                "absolute top-2.5 right-2.5 z-[550] flex cursor-pointer items-center gap-1.5 rounded-full bg-navy px-3.5 py-2 text-[13px] font-bold text-white shadow-[var(--btn-shadow)] hover:bg-navy-dark",
+                // computer: Secondary (Figma 1666:8404 — white, a navy label on hover too)
+                deskBtn.secondary,
+                "xl:h-10 xl:w-[158px] xl:px-3 xl:text-[14px]"
+              )}
             >
-              <ExpandIcon />
+              <span className="contents xl:hidden">
+                <ExpandIcon />
+              </span>
               Open the map
             </button>
           </div>
@@ -2928,8 +3848,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               className="fixed inset-0 z-[900] flex flex-col bg-background"
             >
               {/* the same filters as on the page, in a bar above the map — not floating on it */}
-              <div className="relative z-10 flex max-h-[48svh] shrink-0 flex-col gap-2 overflow-y-auto bg-background px-3 pt-[max(12px,env(safe-area-inset-top))] pb-3 shadow-[0_6px_18px_rgb(16_40_139/0.12)]">
-                <div className="mx-auto flex w-full max-w-[720px] items-start gap-2">
+              {/* a computer: the page's own look — a white surface, the content as wide as the page's */}
+              <div className="relative z-10 flex max-h-[48svh] shrink-0 flex-col gap-2 overflow-y-auto bg-background px-3 pt-[max(12px,env(safe-area-inset-top))] pb-3 shadow-[0_6px_18px_rgb(16_40_139/0.12)] xl:max-h-[56svh] xl:bg-white xl:px-10 xl:pt-6 xl:pb-6 xl:shadow-[0_6px_18px_rgb(16_40_139/0.08)]">
+                <div className="mx-auto flex w-full max-w-[720px] items-start gap-2 xl:max-w-[1240px] xl:gap-8">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     {filters(true)}
                   </div>
@@ -2938,7 +3859,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                     onClick={closeFull}
                     autoFocus
                     aria-label="Close the map"
-                    className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-navy text-white shadow-soft hover:bg-navy/90"
+                    className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-navy text-white shadow-soft hover:bg-navy/90 xl:bg-transparent xl:text-[#10288b] xl:shadow-none xl:hover:bg-[#ece6f8]"
                   >
                     <svg
                       width="16"
@@ -2995,10 +3916,17 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             </div>
           )}
           <p className="text-[12.5px] leading-[17px] text-muted-foreground">
-            <span className="font-bold text-magenta">✧</span> = AI found a
-            potential match · <span className="font-bold text-teal">★</span> =
-            saved. Tap a found or spotted animal to see it. Drag the map to move
-            it — on a phone, hold a finger on it first.{" "}
+            <span className="font-bold text-magenta">✧</span> ={" "}
+            <span className="xl:hidden">AI</span>
+            <span className="hidden xl:inline">AI-Clue</span> found a potential
+            match · <span className="font-bold text-teal">★</span> = saved.{" "}
+            <span className="xl:hidden">
+              Tap a found or spotted animal to see it. Drag the map to move it —
+              on a phone, hold a finger on it first.
+            </span>
+            <span className="hidden xl:inline">
+              Select an animal to view its report. Drag the map to explore.
+            </span>{" "}
             {animals.length
               ? `${plural(animals.length, `found or spotted ${sp ?? "animal"}`, `found or spotted ${many}`)} ${area}.`
               : `No found or spotted ${many} ${area} yet.`}
@@ -3108,18 +4036,37 @@ function NextSteps({
             ? "Check them"
             : "Show"
   return (
-    // computer: Desktop / Search workspace / Your next steps — a quiet lilac panel; the count and "All steps" on the right
-    <section className="flex flex-col gap-3 xl:gap-4 xl:rounded-[18px] xl:border xl:border-[#e8dff2] xl:bg-[#faf8fd] xl:p-6">
+    // computer: Desktop / Search workspace / Your next steps — a blue glass plate, as the matches card; the count and "All steps" on the right
+    <section
+      style={BLUE_GLASS}
+      className={cn(
+        "glass-card flex flex-col gap-3 xl:gap-4 xl:rounded-[24px] xl:p-6",
+        // below a computer the plate is switched off again (as the matches card)
+        "max-xl:overflow-visible max-xl:border-0 max-xl:bg-none max-xl:shadow-none max-xl:hover:border-0 max-xl:hover:bg-none max-xl:hover:shadow-none"
+      )}
+    >
       <div
         id="ws-steps"
         className="flex scroll-mt-24 items-end justify-between gap-3 xl:items-center xl:gap-0"
       >
         <div className="flex flex-col gap-0.5 xl:contents">
-          <h2 className="text-section lg:text-[24px] lg:leading-[28px] xl:mr-auto xl:leading-[32px] xl:font-bold xl:text-d-title">
+          <h2 className="text-section lg:text-[24px] lg:leading-[28px] xl:mr-auto xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">
             <span className="lg:hidden">{title}</span>
-            <span className="hidden lg:inline">Your next steps</span>
+            <span className="hidden lg:inline xl:hidden">Your next steps</span>
+            {/* a computer: the heading itself folds the section, its chevron beside the words */}
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={(e) =>
+                keepInPlace(e.currentTarget, () => setOpen(!open))
+              }
+              className={cn(SECTION_HEAD_BTN, "hidden xl:inline-flex")}
+            >
+              Your next steps
+              <DisclosureChevron open={open} className={SECTION_CHEVRON} />
+            </button>
           </h2>
-          <p className="text-[13.5px] leading-[19px] text-muted-foreground lg:text-[15px] lg:leading-[21px] xl:mr-14 xl:text-[#77738d]">
+          <p className="text-[13.5px] leading-[19px] text-muted-foreground lg:text-[15px] lg:leading-[21px] xl:text-[16px] xl:leading-6 xl:text-d-secondary">
             {done} of {steps.length} done
             {open ? " · tick what you’ve done — nothing here is required." : ""}
           </p>
@@ -3128,11 +4075,12 @@ function NextSteps({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cn(textBtn, "shrink-0 text-[13px] lg:text-[15px]", DESK_LINK_XL)}
+          className={cn(
+            textBtn,
+            "shrink-0 text-[13px] lg:text-[15px] xl:hidden"
+          )}
         >
-          {/* a computer: the shared section toggle (Figma 1642:552) */}
-          <span className="xl:hidden">{open ? "Hide ▴" : `All steps ▾`}</span>
-          <span className="hidden xl:inline">{open ? "Collapse section" : "Expand section"}</span>
+          {open ? "Hide ▴" : `All steps ▾`}
         </button>
       </div>
       <ul className="flex flex-col gap-1">
@@ -3159,7 +4107,8 @@ function NextSteps({
                     st.done
                       ? "text-muted-foreground line-through decoration-1"
                       : "text-navy xl:text-d-title",
-                    st.id === first && "font-bold lg:font-extrabold xl:text-[19px] xl:leading-[26px] xl:font-bold"
+                    st.id === first &&
+                      "font-bold lg:font-extrabold xl:text-[19px] xl:leading-[26px] xl:font-bold"
                   )}
                 >
                   {st.text}
@@ -3194,7 +4143,12 @@ function NextSteps({
                   <Button
                     variant={st.id === first ? "default" : "outline"}
                     size="sm"
-                    className="hidden h-11 shrink-0 px-6 text-[15px] lg:inline-flex xl:h-12 xl:min-w-[196px] xl:rounded-[12px] xl:text-[16px]"
+                    // computer: the steps are further ways to help, so their actions are Secondary (Figma 1897:13762)
+                    className={cn(
+                      "hidden h-11 shrink-0 px-6 text-[15px] lg:inline-flex",
+                      deskBtn.secondary,
+                      "xl:w-[188px]"
+                    )}
                     aria-expanded={
                       st.tool === "publish" ? publishing : undefined
                     }
@@ -3509,12 +4463,26 @@ function Lookalikes({
 
 /** Clue pinned at the bottom of the screen, above the tab bar: "How can I help?". Answers open in a small panel over the bar. */
 function AskClue(p: ToolProps) {
+  // computer (Figma S06): "Type or speak…" in the line, as in every chat with AI-Clue
+  const xl = useXl()
   const { d, groups } = p
   const chat = d.search?.chat ?? []
   const { speaking, toggle } = useReadAloud()
   const [open, setOpen] = useState(false)
   const [v, setV] = useState("")
   const [thinking, setThinking] = useState(false)
+  const [at, setAt] = useState<number>()
+  // computer: the header's AI-Clue opens this assistant, right under him
+  useEffect(() => {
+    const openMe = (e: Event) => {
+      e.preventDefault()
+      setAt(clueX(e))
+      // a second click on the header's AI-Clue closes it again
+      setOpen((o) => !o)
+    }
+    window.addEventListener(OPEN_CLUE_EVENT, openMe)
+    return () => window.removeEventListener(OPEN_CLUE_EVENT, openMe)
+  }, [])
   const name = d.pet?.trim() || "your pet"
   // the animals that look like the pet, best first — numbered 1, 2, 3 … in Clue's list
   const looks = [...groups.fresh, ...groups.unreviewed, ...groups.saved]
@@ -3801,10 +4769,13 @@ function AskClue(p: ToolProps) {
         : `The ${it} was only spotted near ${place} — nobody has taken it in.`
     if (a.action === "contact") {
       // the contact link is under the message: the person opens it — Clue doesn't leave the workspace by himself
-      return say(`${about} You can write to ${who} with the link below — it goes through buddy.`, {
-        animals: [x.key],
-        contact: true,
-      })
+      return say(
+        `${about} You can write to ${who} with the link below — it goes through buddy.`,
+        {
+          animals: [x.key],
+          contact: true,
+        }
+      )
     }
     if (a.action === "show") {
       say(`${about} I’ve marked it on the map.`, {
@@ -3889,10 +4860,13 @@ function AskClue(p: ToolProps) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask Clue a question"
-        className="group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] xl:right-8 xl:bottom-6 xl:gap-1"
+        className={cn(
+          "group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))]",
+          DESK_HELP_BUTTON
+        )}
       >
         {/* always in the bottom right corner, small, over the page: a click opens the chat (on a computer too) */}
-        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px] xl:mb-[70px] xl:border xl:border-[#dcd0f0] xl:px-5 xl:py-3 xl:text-[16px] xl:text-[#8052c1] xl:shadow-[0_8px_16px_rgb(69_48_97/0.14)] xl:group-hover:bg-[#f3eefc]">
+        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px] xl:hidden">
           {/* tap on a phone or tablet, click on a computer */}
           <span className="lg:hidden">Questions? Tap me</span>
           <span className="hidden lg:inline">Questions? Click me</span>
@@ -3909,7 +4883,6 @@ function AskClue(p: ToolProps) {
           alt=""
           className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block xl:hidden"
         />
-        <Image src="/assets/desktop/clue-ask.png" alt="" width={120} height={120} className="pointer-events-none hidden size-[120px] transition-transform select-none group-hover:-translate-y-1 xl:block" />
       </button>
     )
 
@@ -3918,14 +4891,23 @@ function AskClue(p: ToolProps) {
     // (computer: one card — Desktop / Chat / Floating Clue assistant, D · S06)
     <div
       className={cn(
-        "fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] lg:left-auto lg:mx-0 lg:w-[460px] xl:right-[max(2rem,calc((100vw-1240px)/2))] xl:bottom-8 xl:max-w-none",
+        "fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] lg:left-auto lg:mx-0 lg:w-[460px] xl:max-w-none",
+        DESK_CLUE_DOCK_AT,
         deskChat.card
       )}
+      style={
+        at === undefined
+          ? undefined
+          : ({ "--clue-x": `${at}px` } as React.CSSProperties)
+      }
     >
       {open && (
         <div
           ref={panelRef}
-          className={cn("relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift xl:gap-4", deskChat.panel)}
+          className={cn(
+            "relative flex max-h-[min(55svh,480px)] flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift xl:gap-4",
+            deskChat.panel
+          )}
           role="dialog"
           aria-label="Clue"
         >
@@ -3935,13 +4917,19 @@ function AskClue(p: ToolProps) {
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Close"
-            className={cn("absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-[#f6f7fc] text-2xl leading-none text-navy hover:bg-tint", deskChat.close)}
+            className={cn(
+              "absolute top-2 right-2 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-[#f6f7fc] text-2xl leading-none text-navy hover:bg-tint",
+              deskChat.close
+            )}
           >
             ×
           </button>
           <div
             ref={scrollRef}
-            className={cn("flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-12", deskChat.list)}
+            className={cn(
+              "flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-12",
+              deskChat.list
+            )}
           >
             {!chat.length && (
               <Bubble
@@ -3955,7 +4943,10 @@ function AskClue(p: ToolProps) {
               m.from === "me" ? (
                 <p
                   key={m.id}
-                  className={cn("speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white", deskChat.mine)}
+                  className={cn(
+                    "speech-right max-w-[80%] self-end rounded-[20px] rounded-br-md bg-navy px-3.5 py-2.5 text-[14px] leading-[19px] text-white",
+                    deskChat.mine
+                  )}
                 >
                   {m.text}
                 </p>
@@ -4023,7 +5014,10 @@ function AskClue(p: ToolProps) {
                 Clue is thinking…
               </p>
             )}
-            <div className={cn("flex flex-wrap gap-1.5", deskChat.chips)} aria-label="Suggestions">
+            <div
+              className={cn("flex flex-wrap gap-1.5", deskChat.chips)}
+              aria-label="Suggestions"
+            >
               <button
                 type="button"
                 onClick={() => send("What should I do first?")}
@@ -4047,7 +5041,8 @@ function AskClue(p: ToolProps) {
                     key={t}
                     type="button"
                     onClick={() => ask(t, CLUE_TOOLS[t])}
-                    className={chip}
+                    // Figma S06: the step that matters most now (publishing) is the navy one
+                    className={cn(chip, t === "publish" && deskChat.chipMain)}
                   >
                     {CLUE_TOOLS[t]}
                   </button>
@@ -4059,7 +5054,10 @@ function AskClue(p: ToolProps) {
       )}
       <div className="relative flex items-center gap-2">
         <form
-          className={cn("flex min-w-0 flex-1 items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift lg:rounded-[32px] lg:p-2 lg:pl-3", deskChat.line)}
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-1.5 rounded-[26px] bg-white p-1.5 shadow-lift lg:rounded-[32px] lg:p-2 lg:pl-3",
+            deskChat.line
+          )}
           onSubmit={(e) => {
             e.preventDefault()
             // while Clue is still thinking, keep what was typed
@@ -4073,7 +5071,7 @@ function AskClue(p: ToolProps) {
             value={v}
             onChange={(e) => setV(e.target.value)}
             autoFocus
-            placeholder="Ask Clue a question…"
+            placeholder={xl ? "Type or speak…" : "Ask Clue a question…"}
             aria-label="Ask Clue"
             className="h-10 min-w-0 flex-1 bg-transparent pl-3 text-[15px] outline-none placeholder:text-[#767fa3] lg:h-12 lg:text-[16px] xl:pl-0 xl:text-[17px] xl:placeholder:text-[#69649a]"
           />
@@ -4082,13 +5080,15 @@ function AskClue(p: ToolProps) {
             type="submit"
             size="icon-sm"
             aria-label="Send"
-            className="size-10 xl:rounded-[14px] xl:bg-[#0b1e70]"
+            className={cn("size-10", DESK_SEND)}
           >
-            <ArrowRightIcon />
+            <SendGlyph phone={<ArrowRightIcon />} />
           </Button>
         </form>
       </div>
-      <p className={deskChat.foot}>Helping with {name === "your pet" ? "your pet’s" : `${name}’s`} search</p>
+      <p className={deskChat.foot}>
+        Helping with {name === "your pet" ? "your pet’s" : `${name}’s`} search
+      </p>
     </div>
   )
 }
@@ -4124,7 +5124,12 @@ function Bubble({
   // Clue speaking: a bubble as wide as what he says — not a full-width white bar, which reads as a field to type
   // in; the read-aloud button sits in line with the words
   const bubble = (
-    <div className={cn("speech-left flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft", deskChat.msg)}>
+    <div
+      className={cn(
+        "speech-left flex w-fit max-w-[min(100%,520px)] items-start gap-2 rounded-[20px] rounded-bl-md bg-white py-1.5 pr-1.5 pl-4 text-[15px] leading-[21px] text-navy shadow-soft",
+        deskChat.msg
+      )}
+    >
       <p className="py-[7px] whitespace-pre-line">
         {!a ? (
           text
@@ -4178,7 +5183,11 @@ function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
   if (tool === "share") return <PostInChat format="post" />
   if (tool === "poster") return <PostInChat format="poster" />
   if (tool === "edit")
-    return btn("Edit my report", () => openReportEditor() || router.push(REPORT_PATH), "outline")
+    return btn(
+      "Edit my report",
+      () => openReportEditor() || router.push(REPORT_PATH),
+      "outline"
+    )
   if (tool === "publish")
     return p.d.submitted
       ? null
@@ -4802,7 +5811,7 @@ function Announcement({ onClose }: { onClose: () => void }) {
 
 /* ---------- Delete report: stop searching without a confirmed reunion — the report, photos and matches are deleted ---------- */
 
-function CloseSearchDialog({
+export function CloseSearchDialog({
   open,
   onClose,
 }: {
@@ -4814,16 +5823,27 @@ function CloseSearchDialog({
   if (!open) return null
   return (
     <div
-      className={cn("fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-5", deskDialog.overlay)}
+      className={cn(
+        "fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-5",
+        deskDialog.overlay
+      )}
       role="dialog"
       aria-modal="true"
       aria-labelledby="close-search-title"
     >
-      <div className={cn("flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]", deskDialog.card)}>
+      <div
+        className={cn(
+          "flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]",
+          deskDialog.card
+        )}
+      >
         <div className={cn("flex items-center gap-3", deskDialog.head)}>
           <Clue state="no-results" width={56} alt="" className="xl:hidden" />
           <ClueGlass width={48} className="hidden xl:block" />
-          <h2 id="close-search-title" className={cn("text-[18px] font-extrabold", deskDialog.title)}>
+          <h2
+            id="close-search-title"
+            className={cn("text-[18px] font-extrabold", deskDialog.title)}
+          >
             Delete this report?
           </h2>
         </div>
@@ -4833,11 +5853,21 @@ function CloseSearchDialog({
             : "Your report, photos and potential matches will be deleted from this device. This can’t be undone."}
         </p>
         <div className={cn("flex flex-wrap justify-end gap-2", deskDialog.row)}>
-          <Button variant="outline" className={cn(deskDialog.btn, deskDialog.white)} onClick={onClose}>
+          <Button
+            variant="outline"
+            className={cn(deskDialog.btn, deskDialog.white)}
+            onClick={onClose}
+          >
             Keep my report
           </Button>
           <Button
-            className={cn("bg-magenta hover:bg-magenta/90", deskDialog.btn, "xl:bg-primary xl:hover:bg-[#254bc2]")}
+            className={cn(
+              "bg-magenta hover:bg-magenta/90",
+              deskDialog.btn,
+              // computer: the alarm button of the design system, not the navy main one
+              "xl:bg-transparent xl:hover:bg-transparent",
+              deskBtn.destructive
+            )}
             onClick={() => {
               markEnding()
               router.push("/")

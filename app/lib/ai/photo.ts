@@ -4,11 +4,18 @@
 
 import { KINDS, colourName } from "@/lib/ai/engine"
 import { dogSizeVote, sizeUntrusted, type Size } from "@/lib/ai/sizes"
-import type { PhotoLook } from "@/lib/ai/ollama"
+import type { Hair, PhotoLook } from "@/lib/ai/ollama"
+import { coatOfBreed } from "@/lib/breeds/infer"
 
 type MobileNet = {
-  classify(img: HTMLImageElement, topk?: number): Promise<{ className: string; probability: number }[]>
-  infer(img: HTMLImageElement, embedding?: boolean): import("@tensorflow/tfjs").Tensor
+  classify(
+    img: HTMLImageElement,
+    topk?: number
+  ): Promise<{ className: string; probability: number }[]>
+  infer(
+    img: HTMLImageElement,
+    embedding?: boolean
+  ): import("@tensorflow/tfjs").Tensor
 }
 
 export type Recognition = {
@@ -16,6 +23,8 @@ export type Recognition = {
   conf?: number
   breed?: string | null
   coat?: "tabby" | null
+  /** the coat's type for the report's Coat field (short, long, curly, wiry): the vision model's, or the breed's usual */
+  hair?: Hair | null
   /** The size this kind / breed usually is (no scale on a photo): a guess to check, or null to ask. */
   size?: Size | null
   guess?: string
@@ -38,14 +47,21 @@ export function loadMobilenet() {
       const mobilenet = await import("@tensorflow-models/mobilenet")
       // the saved copy first: after one download the photo AI works offline
       try {
-        const m = await mobilenet.load({ version: 2, alpha: 1.0, modelUrl: CACHE, inputRange: [0, 1] })
+        const m = await mobilenet.load({
+          version: 2,
+          alpha: 1.0,
+          modelUrl: CACHE,
+          inputRange: [0, 1],
+        })
         modelSource = "cache"
         return m as unknown as MobileNet
       } catch {}
       const m = await mobilenet.load({ version: 2, alpha: 1.0 })
       modelSource = "network"
       try {
-        const inner = (m as unknown as { model: import("@tensorflow/tfjs").GraphModel }).model
+        const inner = (
+          m as unknown as { model: import("@tensorflow/tfjs").GraphModel }
+        ).model
         await inner.save(CACHE)
       } catch {
         // storage blocked or full: it still works, it just downloads again next time
@@ -71,7 +87,12 @@ export async function recognise(img: HTMLImageElement): Promise<Recognition> {
   sm.dispose()
   const off = probs.length - 1000 // some model versions keep a "background" class at 0
   const p = (i: number) => probs[i + off]
-  let best: { kind: string; sum: number; bi: number; hasBreeds?: boolean } | null = null
+  let best: {
+    kind: string
+    sum: number
+    bi: number
+    hasBreeds?: boolean
+  } | null = null
   for (const [kind, ranges, hasBreeds] of KINDS) {
     let sum = 0
     let bi = -1
@@ -84,16 +105,22 @@ export async function recognise(img: HTMLImageElement): Promise<Recognition> {
     if (!best || sum > best.sum) best = { kind, sum, bi, hasBreeds }
   }
   const ms = Math.round(performance.now() - t0)
-  if (!best || best.sum < 0.2) return { kind: null, guess: top[0]?.className.split(",")[0], top, ms }
+  if (!best || best.sum < 0.2)
+    return { kind: null, guess: top[0]?.className.split(",")[0], top, ms }
   const hit = top.find((t) => Math.abs(t.probability - p(best.bi)) < 1e-4)
   const raw = hit ? hit.className.split(",")[0].trim() : ""
-  const breed = best.hasBreeds && raw && p(best.bi) > 0.2 ? raw.replace(/\b\w/g, (c) => c.toUpperCase()) : null
+  const breed =
+    best.hasBreeds && raw && p(best.bi) > 0.2
+      ? raw.replace(/\b\w/g, (c) => c.toUpperCase())
+      : null
   return {
     kind: best.kind,
     conf: best.sum,
-    breed: breed && !/^(tabby|tiger cat|egyptian cat)$/i.test(breed) ? breed : null,
+    breed:
+      breed && !/^(tabby|tiger cat|egyptian cat)$/i.test(breed) ? breed : null,
     coat: /tabby|tiger cat/i.test(raw) ? "tabby" : null,
-    size: best.kind === "Dog" && !sizeUntrusted(best.bi) ? dogSizeVote(p) : null, // only dogs differ in size
+    size:
+      best.kind === "Dog" && !sizeUntrusted(best.bi) ? dogSizeVote(p) : null, // only dogs differ in size
     top,
     ms,
   }
@@ -161,7 +188,11 @@ export type PhotoReading = Recognition & { colour: string | null; look: string }
 async function lookLocally(img: HTMLImageElement): Promise<PhotoLook | null> {
   try {
     const c = document.createElement("canvas")
-    const k = Math.min(1, 560 / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height))
+    const k = Math.min(
+      1,
+      560 /
+        Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height)
+    )
     c.width = Math.round((img.naturalWidth || img.width) * k)
     c.height = Math.round((img.naturalHeight || img.height) * k)
     c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height)
@@ -180,9 +211,22 @@ async function lookLocally(img: HTMLImageElement): Promise<PhotoLook | null> {
 /** MobileNet answers fast for the kind; the local vision model, when it's there, has the last word on breed and size. */
 function merge(r: Recognition, v: PhotoLook | null): Recognition {
   if (!v?.kind) return r
-  if (!r.kind) return { ...r, kind: v.kind, breed: v.breed, size: v.kind === "Dog" ? v.size : null, failed: false }
+  if (!r.kind)
+    return {
+      ...r,
+      kind: v.kind,
+      breed: v.breed,
+      size: v.kind === "Dog" ? v.size : null,
+      hair: v.coat ?? null,
+      failed: false,
+    }
   if (r.kind !== v.kind) return r // they disagree on the animal: keep the cautious reading
-  return { ...r, breed: v.breed, size: v.kind === "Dog" ? (v.size ?? r.size) : null }
+  return {
+    ...r,
+    breed: v.breed,
+    size: v.kind === "Dog" ? (v.size ?? r.size) : null,
+    hair: v.coat ?? null,
+  }
 }
 
 /** Everything the app reads from one photo: kind, breed, size, colour and a short "look" line. */
@@ -193,7 +237,8 @@ export async function readPhoto(src: string): Promise<PhotoReading> {
     recognise(img).catch((): Recognition => ({ kind: null, failed: true })),
     lookLocally(img),
   ])
-  const r = merge(fast, local)
+  const m = merge(fast, local)
+  const r = { ...m, hair: m.kind ? (m.hair ?? coatOfBreed(m.breed)) : null }
   const colour = r.kind ? (r.coat === "tabby" ? `${col} tabby` : col) : null
   const look = [r.kind ? r.breed : null, colour].filter(Boolean).join(", ")
   return { ...r, colour, look }
@@ -210,7 +255,10 @@ function embed(src: string) {
       src,
       (async () => {
         try {
-          const [img, model] = await Promise.all([loadImage(src), loadMobilenet()])
+          const [img, model] = await Promise.all([
+            loadImage(src),
+            loadMobilenet(),
+          ])
           const t = model.infer(img, true)
           const v = (await t.data()) as Float32Array
           t.dispose()
@@ -225,7 +273,10 @@ function embed(src: string) {
 
 /** How alike two pet photos look, 0–1 (cosine of their fingerprints); null when it can't be checked.
     A hint, never proof: the same animal in different light can score lower than two look-alikes. */
-export async function photoSimilarity(a: string, b: string): Promise<number | null> {
+export async function photoSimilarity(
+  a: string,
+  b: string
+): Promise<number | null> {
   const [x, y] = await Promise.all([embed(a), embed(b)])
   if (!x || !y || x.length !== y.length) return null
   let dot = 0

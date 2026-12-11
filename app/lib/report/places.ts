@@ -21,7 +21,7 @@ const EXTRA: Area[] = [
   { name: "Matosinhos", ll: [41.1844, -8.6963], city: null, kind: "town", aka: ["Матозиньюш"] },
   { name: "Vila Nova de Gaia", ll: [41.1239, -8.6118], city: null, kind: "town", aka: ["Gaia", "Гая", "Гайя"] },
   { name: "Foz do Douro", ll: [41.1527, -8.6743], city: "Porto", kind: "neighbourhood", aka: ["Foz", "Фош"] },
-  { name: "Jamor Park", ll: [38.7083, -9.2471], city: null, kind: "park", aka: ["Jamor", "Parque do Jamor", "Жамор", "Жамур"] },
+  { name: "Jamor Park", ll: [38.7083, -9.2471], city: "Oeiras", kind: "park", aka: ["Jamor", "Parque do Jamor", "Жамор", "Жамур"] },
   { name: "Monsanto", ll: [38.729, -9.189], city: "Lisbon", kind: "park", aka: ["Parque de Monsanto", "Монсанту", "Монсанто"] },
   { name: "Parque da Cidade", ll: [41.1696, -8.6767], city: "Porto", kind: "park", aka: ["City Park Porto"] },
 ]
@@ -43,6 +43,27 @@ export function areaIn(text: string): Area | null {
 
 const FILLER = /\b(the|park|parque|do|da|dos|das|de|area|neighbourhood|neighborhood|district|town|centre|center|парк|район)\b/g
 const bare = (s: string) => fold(s).replace(FILLER, " ").replace(/[^\p{L}]+/gu, " ").trim()
+
+/** The town or city a place is in, when the place names an area Clue knows: a town is its own ("Sintra"), a park
+    or a neighbourhood gives its city ("Jamor Park" → Oeiras, "Alfama" → Lisbon). Null when it can't be told. */
+export function cityFor(place: string | null | undefined): string | null {
+  const a = place ? areaIn(place) : null
+  return a ? (a.kind === "town" ? a.name : a.city) : null
+}
+
+const km = (a: LatLng, b: LatLng) => {
+  const dy = (a[0] - b[0]) * 111
+  const dx = (a[1] - b[1]) * 111 * Math.cos((a[0] * Math.PI) / 180)
+  return Math.hypot(dx, dy)
+}
+
+/** The known area a pin lies in (its centre near enough: a park or a neighbourhood ~1.2 km, a town ~3 km). */
+export function areaAt(ll: LatLng): Area | null {
+  const near = KNOWN_AREAS.map((a) => [a, km(a.ll, ll)] as const)
+    .filter(([a, d]) => d <= (a.kind === "town" ? 3 : 1.2))
+    .sort((x, y) => x[1] - y[1])
+  return near[0]?.[0] ?? null
+}
 
 /** The place is just an area ("Sintra", "Jamor Park", "Alfama") — not a street or a spot inside it. */
 export function wholeArea(place: string): Area | null {

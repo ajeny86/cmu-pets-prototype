@@ -7,7 +7,8 @@ export function BackLink({ href, children, className }: { href: string; children
   return (
     <Link
       href={href}
-      className={cn("self-start text-[13px] leading-[18px] font-semibold text-muted-foreground hover:underline xl:font-bold xl:text-d-title", className)}
+      // computer: Figma's back link — 14/23, regular, secondary text (1692:3183 screens)
+      className={cn("self-start text-[13px] leading-[18px] font-semibold text-muted-foreground hover:underline xl:text-[14px] xl:leading-[20px] xl:font-normal xl:text-[#514b7a]", className)}
     >
       ‹ {children}
     </Link>

@@ -75,6 +75,12 @@ export type BuddyState = {
   requests: Request[]
   cart: Record<string, number>
   favourites: string[]
+  /** Lost & found reports kept with "Save" (by report id) */
+  savedReports: string[]
+  /** Reports marked "Not my pet": out of the reports list, in the person's archive */
+  archivedReports: string[]
+  /** Messages to a found or spotted report's finder, written from the report's page (no server: kept here) */
+  reportMessages?: { id: string; name: string; email: string; message: string; at: number }[]
   settings: Settings
   stats: SearchStat[]
   /** The test account's starting set this device was last reset to (see signInTestAccount). */
@@ -122,6 +128,8 @@ export function initialState(): BuddyState {
     requests: [],
     cart: {},
     favourites: [],
+    savedReports: [],
+    archivedReports: [],
     settings: { matchAlerts: true, sightingAlerts: true, newsletter: false },
     stats: [],
   }

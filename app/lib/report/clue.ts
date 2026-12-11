@@ -230,11 +230,14 @@ function question(d: LostDraft, stage: Stage, ctx: Ctx): ConvoMsg {
         .filter(Boolean)
         .join(", ")
       // a whole town, park or neighbourhood (or just the city) is too wide to search from
-      const big = lost ? wholeArea(lost)?.name : field(d, "city").v
-      // a park or a whole neighbourhood: offer its map to mark the spot, or keep the area as it is
+      const area = lost ? wholeArea(lost) : null
+      const big = area?.name ?? (lost ? undefined : field(d, "city").v)
+      // a park, a town or a whole neighbourhood: offer its map to mark the spot, or keep it roughly in that area
+      const what =
+        area?.kind === "park" ? `${big} is a huge park` : area?.kind === "town" ? `${big} is a whole town` : `${big} is a big area`
       return big
         ? say(
-            `${big} is a big area. Want me to open a map of ${big}, so you can mark the spot more exactly? Or we can keep it as it is.`,
+            `${what}. Want to mark the exact spot on its map? Or I can keep it roughly in this area — people nearby will still see your report.`,
             "location",
             { mode: "area", place: big }
           )
@@ -594,6 +597,8 @@ export function answer(
           })
         const size = sizeFromPhoto(d)
         if (size) seen.push(size.toLowerCase())
+        const coat = field(d, "coat")
+        if (coat.fromPhoto && coat.v) seen.push(`a ${coat.v.toLowerCase()} coat`)
         push(
           d,
           say(
@@ -675,9 +680,18 @@ export function tidyConversation(draft: LostDraft): LostDraft {
   return convo.length === draft.convo.length ? draft : { ...draft, convo }
 }
 
+/** The report card's Edit (a phone's panel, the computer's editor) while Clue is asking: remember the report as it is,
+    so Clue can tell afterwards what was added there (a photo, a place…) and not ask for it again. */
+export const markCardEdit = (d: LostDraft): LostDraft =>
+  (d.mode ?? "clue") === "clue" && d.convo?.length && !d.formSnap ? { ...d, formSnap: formSnapshot(d) } : d
+
+/** Back from the card's Edit: Clue goes on from what's in the report now. */
+export const afterCardEdit = (d: LostDraft, ctx: Ctx): LostDraft =>
+  (d.mode ?? "clue") === "clue" && d.formSnap ? resume(d, ctx, "Thanks — I’ve got what you added to the report.") : d
+
 /** Back to Clue after the form (§11): continue from what's in the report — no repeated greetings or questions.
     Says "I've got what you added" only when the form really changed. */
-export function resume(draft: LostDraft, ctx: Ctx): LostDraft {
+export function resume(draft: LostDraft, ctx: Ctx, note = "Thanks — I’ve got what you added in the form."): LostDraft {
   const d = structuredClone(draft)
   d.mode = "clue"
   if (!d.convo?.length) return startConversation(d, ctx)
@@ -686,7 +700,7 @@ export function resume(draft: LostDraft, ctx: Ctx): LostDraft {
   d.convo = tidy(d.convo)
   if (!changed) return d
   closeCards(d) // the next question gets asked below: only that one keeps its buttons
-  push(d, say("Thanks — I’ve got what you added in the form.", undefined, { resumed: true }))
+  push(d, say(note, undefined, { resumed: true }))
   proceed(d, ctx)
   return touch(d)
 }

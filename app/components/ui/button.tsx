@@ -1,8 +1,9 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
+import { GLASS_GREEN, GLASS_PRIMARY } from "@/components/ui/glass"
 
-const buttonVariants = cva(
+const plainVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-[15px] font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
@@ -10,12 +11,12 @@ const buttonVariants = cva(
         // Pill button · navy (Figma: "Navy 48 h")
         // computer (Figma Desktop / Interactive / Upload photo): 14 px corners, flat; hover lighter blue with a rim
         default:
-          "bg-primary text-primary-foreground shadow-btn hover:bg-primary-hover xl:rounded-[14px] xl:font-bold xl:shadow-none xl:hover:bg-[#254bc2] xl:hover:shadow-[inset_0_0_0_1.5px_#5278ed,0_5px_8px_rgb(117_81_189/0.2)]",
+          `bg-primary text-primary-foreground shadow-btn hover:bg-primary-hover xl:rounded-[14px] xl:font-bold`,
         // Pill button · white (Figma: "white 44 h")
         outline:
           "border-0 bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white aria-expanded:bg-white aria-pressed:bg-tint xl:rounded-[14px] xl:bg-white xl:font-bold xl:shadow-[inset_0_0_0_1px_var(--d-line)] xl:hover:bg-[#ddd0f8] xl:hover:shadow-[inset_0_0_0_1.5px_#9162ce,0_3px_5px_rgb(117_81_189/0.15)]",
         green:
-          "bg-green text-white shadow-[0_6px_8px_rgb(0_89_77/0.12)] hover:bg-[#049a3f] xl:rounded-[14px] xl:font-bold",
+          `bg-green text-white shadow-[0_6px_8px_rgb(0_89_77/0.12)] hover:bg-[#049a3f] xl:rounded-[14px] xl:font-bold`,
         // AI actions: the pink accent is reserved for Clue
         ai: "bg-pink text-white shadow-[0_8px_18px_rgb(243_124_255/0.45)] hover:brightness-105 xl:rounded-[14px] xl:font-bold",
         secondary:
@@ -49,17 +50,29 @@ const buttonVariants = cva(
   }
 )
 
+type ButtonVariantProps = Parameters<typeof plainVariants>[0]
+
+/** Computer: the navy and green buttons are glass (GLASS_PRIMARY / GLASS_GREEN). A button whose own classes give it
+    another background on a computer (Clue's chat actions, the round Send, the white-glass secondary…) keeps that one:
+    the glass gradient would otherwise paint over it. */
+function buttonVariants(opts: ButtonVariantProps = {}) {
+  const variant = opts?.variant ?? "default"
+  const own = /(^|\s)xl:(hover:)?bg-/.test(String(opts?.className ?? ""))
+  const glass = own ? "" : variant === "default" ? GLASS_PRIMARY : variant === "green" ? GLASS_GREEN : ""
+  return cn(plainVariants(opts), glass)
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof plainVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
       data-variant={variant ?? "default"}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={buttonVariants({ variant, size, className: typeof className === "string" ? className : undefined })}
       {...props}
     />
   )

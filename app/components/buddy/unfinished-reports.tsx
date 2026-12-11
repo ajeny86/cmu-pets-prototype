@@ -12,6 +12,31 @@ import { toast } from "@/lib/toast"
 import { speciesEmoji } from "@/components/buddy/kit"
 import { Button } from "@/components/ui/button"
 
+/** "today", "yesterday" or "3 Dec" */
+export const dayWord = (t?: number) => {
+  if (!t) return ""
+  const d = new Date(t)
+  const today = new Date()
+  const y = new Date()
+  y.setDate(y.getDate() - 1)
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString()
+  return same(d, today) ? "today" : same(d, y) ? "yesterday" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+}
+
+/** Computer (Figma 01b, Desktop / Reports / Report row): the status tag, a line on how it stands, when, and the button. */
+export type DeskReport = { status: "published" | "unpublished" | "draft"; tag: string; line: string; sub?: string; match?: boolean; meta: string; action: string }
+
+/** "1 potential match" and under it "A similar dog has been found nearby" — or how the search stands without one */
+export function matchLine(d: LostDraft) {
+  const ms = activeMatches(d.search)
+  const k = ms.length
+  if (!d.search?.ranAt) return { line: "Not checked for matches yet", sub: undefined, match: false }
+  if (!k) return { line: "No potential matches yet", sub: undefined, match: false }
+  const kind = (field(d, "species").v || d.species || "pet").toLowerCase()
+  const found = ms.some((m) => m.card.kind === "found")
+  return { line: `${k} potential match${k > 1 ? "es" : ""}`, sub: `A similar ${kind} has been ${found ? "found" : "spotted"} nearby`, match: true }
+}
+
 const updated = (t?: number) => {
   if (!t) return "Draft"
   const d = new Date(t)
@@ -85,6 +110,15 @@ export function draftRows(s: BuddyState, ask: (x: LostDraft | "found") => void) 
         emoji: speciesEmoji(d.species),
         pick: () => openDraft(d.id!),
         del: () => ask(d),
+        desk: (searched
+          ? {
+              status: "unpublished",
+              tag: "Unpublished",
+              ...matchLine(d),
+              meta: [k && activeMatches(d.search).some((m) => !m.viewed) && "New match", d.updatedAt && `Updated ${dayWord(d.updatedAt)}`].filter(Boolean).join(" · "),
+              action: k ? (k > 1 ? "Check matches" : "Check match") : "Open search",
+            }
+          : { status: "draft", tag: "Draft", line: `${p.done} of ${p.total} required fields`, meta: d.updatedAt ? `Updated ${dayWord(d.updatedAt)}` : "", action: "Continue report" }) as DeskReport,
       }
     })
   const f = s.found
@@ -103,6 +137,7 @@ export function draftRows(s: BuddyState, ask: (x: LostDraft | "found") => void) 
       emoji: speciesEmoji(f.reading?.kind),
       pick: () => {},
       del: () => ask("found"),
+      desk: { status: "draft", tag: "Draft", line: `${done} of 4 required fields`, meta: f.updatedAt ? `Updated ${dayWord(f.updatedAt)}` : "", action: "Continue report" } as DeskReport,
     },
   ]
 }

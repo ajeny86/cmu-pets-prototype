@@ -6,7 +6,7 @@
    A value the user already gave is never replaced here: it comes back as a `conflict` for Clue to confirm. */
 
 import { parseWhen, type FieldKey } from "@/lib/ai/engine"
-import { cap, field, parseInto, type LostDraft, type PendingChange } from "@/lib/ai/story"
+import { cap, field, fillCity, parseInto, type LostDraft, type PendingChange } from "@/lib/ai/story"
 import { toColour, toSize, toSpecies } from "@/lib/lost-pets/query"
 import { areaIn } from "@/lib/report/places"
 import { applyBreed } from "@/lib/breeds/infer"
@@ -51,6 +51,45 @@ const clauses = (t: string) =>
     .map((s) => s.trim())
     .filter(Boolean)
 
+/* The colour as the owner describes it — any mix, markings or shades are kept as said, not cut down to one word:
+   "black and white", "brown, white and black spots", "white with a few black spots on her back", "tortoiseshell".
+   toColour (the search) still reads the main colour from it. */
+const SHADE = String.raw`(?:light|dark|pale|deep|bright)(?:er)?`
+const TONE = String.raw`(?:(?:${SHADE}|mostly|mainly|partly)[-\s]+)?(?:black|white|brown|ginger|orange|gold(?:en)?|red(?:dish)?|cream|fawn|beige|yellow(?:ish)?|gr[ae]y(?:ish)?|silver|tabby|tan|chocolate|tortoiseshell|tortie|calico|(?:tri|bi)-?colou?r(?:ed)?|multi-?colou?r(?:ed)?|brindle|merle|sable|liver|apricot|blue|green|sandy|chestnut|caramel|honey|rust|charcoal|smoky|blonde?|wheaten|lilac|spotted|striped|speckled|piebald|patchy|${SHADE})\b`
+const MARKS = String.raw`(?:spots?|patch(?:es)?|stripes?|markings?|marks?|socks|paws|feet|chest|tips?|face|tail|ears?|belly|legs?|nose|muzzle|mask|bib|blaze)\b`
+const FEW = String.raw`(?:(?:a|some|a\s+few|few|small|little|tiny|big|large|lots\s+of)\s+)?`
+const WHERE = String.raw`(?:\s+(?:on|around)\s+(?:her|his|its|the)\s+(?:back|chest|face|head|tail|belly|legs?|paws|side|neck|ears?|nose))?`
+const COLOUR_RUN = new RegExp(
+  String.raw`\b${TONE}(?:[-\s]+(?:${TONE}|${MARKS}))*(?:\s*(?:,|and|&|with|-|\/|or|plus)\s*${FEW}${TONE}(?:[-\s]+(?:${TONE}|${MARKS}))*)*${WHERE}`,
+  "gi"
+)
+/** a collar's, the eyes' or a breed's colour is not the coat's: "with a red collar", "blue eyes" */
+const NOT_COAT = /\b(?:(?:with|wearing|has|in)\s+)?(?:(?:a|an|the|her|his|its)\s+)?(?:[\p{L}-]+\s+){0,2}(?:collar|harness|tag|lead|leash|bandana|jumper|coat\s+on)\b|\b(?:[\p{L}-]+\s+){1,2}eyes?\b/giu
+const LEAD = /^(?:(?:it|he|she|they)(?:'s|’s| is| was|'re|’re| are| were)|(?:my|our|the|his|her)\s+\w+(?:'s|’s| is| was)?|(?:the\s+)?colou?rs?(?:\s+(?:is|are))?:?|(?:it|he|she)\s+has(?:\s+a)?|kind of|sort of)\s+/i
+/** The colour said in a reply: a short answer when Clue asked for the colour, else the longest colour phrase. */
+function colourPhrase(raw: string, asked: FieldKey | null): string | null {
+  const text = raw.replace(NOT_COAT, " ").replace(/\s+/g, " ").trim()
+  // a short answer to "what colour?" is the colour, whatever words it uses ("kind of mousy", "sandy with dark ears");
+  // a longer story told instead is read like any other message
+  if (asked === "colour") {
+    let t = text.replace(/[.!]+$/, "")
+    for (let i = 0; i < 3; i++) t = t.replace(LEAD, "")
+    if (t && t.split(/\s+/).length <= 10) return cap(t)
+  }
+  const runs = [...text.matchAll(COLOUR_RUN)]
+    .filter((m) => {
+      // "golden retriever", "white shepherd": the breed's name, not a colour
+      const next = text.slice(m.index! + m[0].length).match(/^\s+([\p{L}-]+)/u)?.[1]
+      const breed = next ? recogniseBreed(`${m[0]} ${next}`)?.label.toLowerCase() : null
+      return !(breed && breed.includes(m[0].toLowerCase()))
+    })
+    .map((m) => m[0].trim())
+    // a shade alone ("light", "dark") says nothing
+    .filter((r) => !new RegExp(String.raw`^${SHADE}$`, "i").test(r))
+  const best = runs.sort((a, b) => b.length - a.length)[0]
+  return best ? cap(best.toLowerCase()) : null
+}
+
 /** Words that only say how big or what colour the animal is (or what breed) — fields of their own, not marks. */
 const LOOK_WORD =
   /^(he|she|it|he's|she's|it's|is|was|has|a|an|the|very|quite|really|pretty|rather|and|or|with|of|my|our|dog|cat|puppy|kitten|pup|pet|size|sized|coat|fur|hair|colou?r|colou?red|small|tiny|little|medium|mid|large|big|huge|black|white|brown|grey|gray|golden|ginger|red|reddish|cream|tan|beige|orange|dark|light|он|она|оно|был|была|очень|довольно|и|собака|пёс|пес|кот|кошка|щенок|котёнок|котенок|маленьк\S*|небольш\S*|средн\S*|больш\S*|крупн\S*|рыж\S*|ч[её]рн\S*|бел\S*|коричнев\S*|сер\S*|золотист\S*|бежев\S*|ele|ela|é|pequen\S*|médi\S*|medi\S*|grande|castanh\S*|pret\S*|branc\S*)$/i
@@ -89,6 +128,17 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
       delete F(k).why
       F(k).fromPhoto = false
     }
+  }
+
+  // a reply that only describes the animal ("Black and white", "small, brown") is not a place, even when Clue had
+  // just asked about the spot: the old parser files any reply to that question as the place
+  const onlyLook = plainLook(raw.replace(/[.,!;]+/g, " "))
+  // …and a reply that only says when ("Yesterday", "this morning", "2 days ago") is not a place either
+  const onlyWhen =
+    !onlyLook && !!parseWhen(raw) && !areaIn(raw) && raw.split(/\s+/).length <= 5 && !/\b(in|at|near|by|on|from|street|park|rua|avenida)\b/i.test(raw)
+  if (onlyLook || onlyWhen) {
+    for (const k of ["lost", "city"] as FieldKey[]) if (F(k).v !== field(before, k).v) Object.assign(F(k), structuredClone(field(before, k)))
+    d.saidPlace = before.saidPlace
   }
 
   // the old parser files a collar under "microchip / collar": move it
@@ -135,7 +185,6 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
     if (area) {
       Object.assign(F("lost"), { v: area.name, s: "ok" })
       d.saidPlace = area.name
-      if (area.city && !F("city").v) Object.assign(F("city"), { v: area.city, s: "check" })
     }
   }
   if (!unsure) {
@@ -147,7 +196,8 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
     })())
     // the main colour — not a collar's or a marking's ("red collar", "white patch on the chest")
     const colourClause = clauses(raw).find((c) => toColour(c) && !COLLAR.test(c) && !MARKING.test(c))
-    set("colour", colourClause ? cap(toColour(colourClause)!) : null)
+    const mix = colourPhrase(raw, asked)
+    set("colour", mix ?? (colourClause ? cap(toColour(colourClause)!) : null))
     set("coat", COATS.find(([, re]) => re.test(raw))?.[0] ?? null)
     set("sex", SEX.find(([, re]) => re.test(raw))?.[0] ?? null)
     const age = raw.match(/(\d+(?:[.,]\d)?)\s*(years?|yrs?|y\.?o\.?|год[а]?|лет|anos?)/i)
@@ -183,14 +233,17 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
       const s = toSize(raw)
       if (s) set("size", cap(s))
     } else if (asked === "colour") {
-      set("colour", cap(toColour(raw) ?? raw))
-    } else if (asked !== "traits") {
+      set("colour", colourPhrase(raw, "colour") ?? cap(toColour(raw) ?? raw))
+    } else if (asked !== "traits" && !((onlyLook || onlyWhen) && (asked === "lost" || asked === "city"))) {
       Object.assign(F(asked), { v: cap(raw.replace(/[.!]+$/, "")), s: "ok" })
       if (asked === "name") d.pet = F("name").v
       if (asked === "lost") d.saidPlace = F("lost").v
     }
   }
   if (asked && unsure) Object.assign(F(asked), { v: "Not sure", s: "ok" })
+
+  // the town of a place Clue knows ("Jamor" → Oeiras) fills an empty Area / city as a ✧ suggestion
+  fillCity(d)
 
   // what changed — and what would overwrite a value the user had given (spec §10)
   const saved: FieldKey[] = []
@@ -203,7 +256,8 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
       continue
     }
     const additive = (f.k === "traits" || f.k === "collar") && !!old.v && f.v.startsWith(old.v)
-    const replaceable = !old.v || old.fromPhoto || old.v === "Not sure" || additive
+    // a ✧ suggestion (from the breed, the photo or the place) is replaced without asking
+    const replaceable = !old.v || old.fromPhoto || !!old.inferred || old.v === "Not sure" || additive
     if (replaceable) saved.push(f.k)
     else {
       if (!conflict) conflict = { k: f.k, from: old.v, to: f.v }

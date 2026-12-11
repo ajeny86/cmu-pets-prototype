@@ -17,7 +17,6 @@ import type { LatLng } from "@/lib/ai/engine"
 import { cap, field, petLabel, reportProgress, searchOutdated, type SearchMatch } from "@/lib/ai/story"
 import { fmtKm } from "@/lib/demo-data"
 import { REPORT_PATH } from "@/lib/guide"
-import { whenShort } from "@/lib/report/clue"
 import {
   activeMatches,
   candidateFor,
@@ -44,8 +43,12 @@ import {
 import { getState, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue, type ClueState } from "@/components/buddy/clue"
-import { ClueCalm, ClueGlass, DESK_LINK, deskDialog, DeskNoPhoto, DeskPencil, DotsLoading } from "@/components/buddy/desktop"
+import { ChevronDown } from "lucide-react"
+import { CONTACT_FILL, CONTACT_MESSAGE, type ContactDetails } from "@/lib/contact-fill"
+import { BookmarkIcon, ClueCalm, ClueGlass, DESK_BOOKMARK, DESK_GLASS_SECONDARY, DESK_LINK, deskBtn, deskDialog, DeskNoPhoto, DeskPencil, DotsLoading, ReportThumb, StatusTag } from "@/components/buddy/desktop"
+import { DeskClueHelp } from "@/components/buddy/ai"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
+import { withoutDemoNote } from "@/components/buddy/pet-reports"
 import { centerFor } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Badge } from "@/components/ui/badge"
@@ -55,11 +58,16 @@ import { Button } from "@/components/ui/button"
 
 // computer (≥ 1280 px): Desktop / Button / Draft choice — 44 high, 12 px corners; navy, or white with a grey rim
 export const linkBtn =
-  "inline-flex h-12 items-center justify-center rounded-full px-[22px] text-[15px] font-semibold transition-all xl:h-11 xl:min-w-[200px] xl:rounded-[12px] xl:px-4 xl:text-[16px] xl:font-bold"
-export const navyBtn = cn(linkBtn, "bg-navy text-white shadow-btn hover:bg-primary-hover xl:shadow-none xl:hover:bg-[#254bc2]")
+  "inline-flex h-12 items-center justify-center rounded-full px-[22px] text-[15px] font-semibold transition-all xl:h-12 xl:min-w-[200px] xl:rounded-[14px] xl:px-5 xl:text-[16px] xl:font-bold xl:outline-none"
+// computer: Desktop / Buttons / Button — Primary (navy) and Secondary (white, lilac-grey outline), Figma 1702:9685
+export const navyBtn = cn(
+  linkBtn,
+  "bg-navy text-white shadow-btn hover:bg-primary-hover xl:bg-[#10288b] xl:shadow-none xl:hover:bg-[#203b9c] xl:active:bg-[#0b1d66] xl:focus-visible:shadow-[inset_0_0_0_3px_#765f9a]"
+)
 export const whiteBtn = cn(
   linkBtn,
-  "bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white xl:bg-white xl:shadow-[inset_0_0_0_1px_#c7cad5] xl:hover:bg-[#ddd0f8] xl:hover:shadow-[inset_0_0_0_1.5px_#9162ce]"
+  "bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white",
+  DESK_GLASS_SECONDARY
 )
 export const textBtn = "cursor-pointer text-[13.5px] font-bold text-navy underline-offset-2 hover:underline xl:text-[15px]"
 export const inputCls =
@@ -424,6 +432,183 @@ function MatchRow({ m, fresh }: { m: SearchMatch; fresh?: boolean }) {
   )
 }
 
+/* ---------- computer: Potential matches (Figma D · L07 / L07b, 1871:12026) ----------
+   Two columns of result cards: View details (primary), a bookmark in the top right corner to save, and Not my pet
+   (secondary) that asks first. "Yes, hide" hides that one report from this search for good (it is never suggested
+   again, even after a refresh); other reports stay. Phones and tablets keep their own list. */
+
+/** "0 m away" reads oddly: an animal reported in the very area is "In the same area". */
+export const awayText = (km: number | null | undefined) =>
+  km == null ? "" : km < 0.1 ? "In the same area" : `${fmtKm(km)} away`
+
+/** Not your pet? · the shared red-accent confirmation (Figma 1865:11977). */
+export function HideMatchDialog({ open, onCancel, onConfirm }: { open: boolean; onCancel: () => void; onConfirm: () => void }) {
+  useEffect(() => {
+    if (!open) return
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onCancel()
+    window.addEventListener("keydown", esc)
+    return () => window.removeEventListener("keydown", esc)
+  }, [open, onCancel])
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-[900] grid place-items-center bg-[rgb(77_92_170/0.4)] p-6" role="dialog" aria-modal="true" aria-labelledby="hide-match-title" aria-describedby="hide-match-text">
+      <div className="flex w-full max-w-[480px] flex-col gap-5 rounded-[24px] border border-[#9b2e49] bg-white p-8 shadow-[0_24px_60px_rgb(40_40_120/0.22)]">
+        <h2 id="hide-match-title" className="text-[24px] leading-8 font-bold text-[#10288b]">
+          Not your pet?
+        </h2>
+        <p id="hide-match-text" className="text-[17px] leading-[26px] text-[#10288b]">
+          This animal will be hidden from your search results. Are you sure?
+        </p>
+        <div className="flex gap-3">
+          <button type="button" autoFocus onClick={onCancel} className={cn(deskBtn.secondary, "w-[130px]")}>
+            Cancel
+          </button>
+          <button type="button" onClick={onConfirm} className={cn(deskBtn.destructive, "w-[160px]")}>
+            Yes, hide
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "Not my pet": on a computer it asks first (HideMatchDialog); on a phone or tablet it hides at once with Undo, as before. */
+export function useHideMatch(after?: () => void) {
+  const dismiss = useDismiss()
+  const [ask, setAsk] = useState<{ key: string; from: LatLng | null } | null>(null)
+  const hide = (key: string, from: LatLng | null = null) => {
+    if (window.matchMedia("(min-width: 1280px)").matches) setAsk({ key, from })
+    else {
+      dismiss(key, from)
+      after?.()
+    }
+  }
+  const dialog = (
+    <HideMatchDialog
+      open={!!ask}
+      onCancel={() => setAsk(null)}
+      onConfirm={() => {
+        if (ask) dismissMatch(ask.key, ask.from)
+        setAsk(null)
+        toast("Hidden from your search results.")
+        after?.()
+      }}
+    />
+  )
+  return { hide, dialog }
+}
+
+/** Save · Bookmark: saves the match for later, or takes it off the saved list. A contacted match stays saved. */
+export function SaveBookmark({ m, from = null, className }: { m: SearchMatch; from?: LatLng | null; className?: string }) {
+  const saved = m.status === "saved" || m.status === "contacted"
+  return (
+    <button
+      type="button"
+      aria-pressed={saved}
+      disabled={m.status === "contacted"}
+      title={m.status === "contacted" ? "Saved · you contacted the finder" : saved ? "Saved" : "Save"}
+      aria-label={saved ? "Saved — remove from saved" : "Save this match"}
+      onClick={() => {
+        if (m.status === "saved") {
+          unsaveMatch(m.key)
+          toast("Removed from saved.")
+        } else if (m.status === "new") {
+          saveMatch(m.key, from)
+          toast("Saved.")
+        }
+      }}
+      className={cn(DESK_BOOKMARK, className)}
+    >
+      <BookmarkIcon filled={saved} />
+    </button>
+  )
+}
+
+function DeskMatchCard({ m, fresh, onHide }: { m: SearchMatch; fresh?: boolean; onHide: (key: string) => void }) {
+  const s = useBuddy()
+  const c = candidateFor(s, m.key)
+  const gone = unavailable(s, m.key)
+  const isNew = m.status === "new" && (fresh ?? !m.viewed)
+  const tag = [kindLabel(m.card.kind), m.status === "contacted" && "Contacted", isNew && "New"].filter(Boolean).join(" · ")
+  const away = awayText(m.km)
+  return (
+    <article className="relative flex min-h-[296px] flex-col rounded-[18px] border border-[#e3d9ef] bg-[#faf8fe] p-5 pb-[18px] transition-colors hover:border-[#cdbbe6]">
+      <div className="flex gap-5 pr-10">
+        {c?.photo ? <PetPhoto src={c.photo} size={144} className="rounded-[12px]" /> : <DeskNoPhoto size={144} />}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className={cn("self-start rounded-full px-[9px] text-[12px] leading-6 font-semibold text-white", m.card.kind === "found" ? "bg-[#178244]" : "bg-[#5a6696]")}>{tag}</span>
+          <b className="mt-1.5 text-[20px] leading-7 font-bold text-d-title">{m.card.title}</b>
+          <span className="mt-auto pt-3 text-[14px] leading-[22px] text-[#514b7a]">{fmtWhen(m.card.at)}</span>
+          <span className="text-[14px] leading-[22px] text-[#514b7a]">
+            {m.card.place}
+            {away ? ` · ${away}` : ""}
+          </span>
+        </div>
+      </div>
+      {gone ? (
+        <div className="mt-[18px] flex flex-col gap-1">
+          <b className="text-[16px] text-d-title">{gone === "reunited" ? "Pet reunited" : "Report no longer available"}</b>
+          <span className="text-[14px] leading-[22px] text-[#514b7a]">
+            {gone === "reunited" ? "This animal is back with its family." : "This report has been closed or removed."}
+          </span>
+          <button type="button" className={cn(deskBtn.secondary, "mt-3 h-10 self-start")} onClick={() => removeSaved(m.key)}>
+            Remove from saved
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="mt-[18px] text-[14px] leading-[22px] text-[#514b7a]">{m.relevance}</p>
+          <div className="mt-auto flex gap-4 pt-6">
+            <Link href={SEARCH.match(m.key)} className={cn(deskBtn.primary, "h-10 w-[160px]")}>
+              View details
+            </Link>
+            <button type="button" className={cn(deskBtn.secondary, "h-10 w-[160px]")} onClick={() => onHide(m.key)}>
+              Not my pet
+            </button>
+          </div>
+          <SaveBookmark m={m} className="absolute top-3 right-3" />
+        </>
+      )}
+    </article>
+  )
+}
+
+/** The whole Potential matches page on a computer (the guest's list and the one opened from the workspace). */
+export function DeskMatches({ matches, fresh, outdated }: { matches: SearchMatch[]; fresh?: boolean; outdated?: boolean }) {
+  const s = useBuddy()
+  const { hide, dialog } = useHideMatch()
+  const n = matches.filter((m) => !unavailable(s, m.key)).length
+  return (
+    <div className="hidden flex-col xl:flex">
+      <BackLink href={SEARCH.workspace} className="text-[14px] leading-[22px] font-normal text-[#10288b]">
+        Back to search
+      </BackLink>
+      <h1 className="mt-[34px] text-[46px] leading-[54px] font-bold text-[#10288b]">Potential matches</h1>
+      <p className="mt-8 text-[17px] leading-[26px] text-[#514b7a]">
+        {n} potential match{n === 1 ? "" : "es"}
+      </p>
+      {outdated && (
+        <div className="mt-6">
+          <Outdated />
+        </div>
+      )}
+      <div className="mt-6 grid grid-cols-2 gap-6">
+        {matches.map((m) => (
+          <DeskMatchCard key={m.key} m={m} fresh={fresh} onHide={hide} />
+        ))}
+      </div>
+      <section className="mt-14 flex flex-col items-start gap-4">
+        <h2 className="text-[24px] leading-8 font-bold text-[#10288b]">Haven’t found your pet?</h2>
+        <Link href={SEARCH.workspace} className={cn(deskBtn.secondary, "w-[176px]")}>
+          Back to search
+        </Link>
+      </section>
+      {dialog}
+      <DeskClueHelp />
+    </div>
+  )
+}
+
 function PublishPrompt({
   title = "Still haven’t found your pet?",
   after,
@@ -469,9 +654,12 @@ export function PotentialMatches() {
   const none = !list.length && !(x.error && !x.ranAt)
   const [head, ...more] = said.split("\n\n")
   const rest = more.join("\n\n")
+  const desk = list.length > 0 && !(x.error && !x.ranAt)
   return (
-    // computer (≥ 1280 px): Desktop · redis D · L07/L08 (Figma 1243:2974)
-    <div className="flex flex-col gap-4 xl:gap-8">
+    <>
+    {desk && <DeskMatches matches={list} outdated={searchOutdated(d)} />}
+    {/* computer (≥ 1280 px): with results, the D · L07 page above; no results (L08), the big Clue below */}
+    <div className={cn("flex flex-col gap-4 xl:gap-8", desk && "xl:hidden")}>
       <BackLink href={ws ? SEARCH.workspace : REPORT_PATH}>{ws ? `Search for ${d.pet?.trim() || "your pet"}` : "My report"}</BackLink>
       <PageTitle title="Potential matches" className="xl:-mt-2 xl:[&_h1]:text-[46px] xl:[&_h1]:leading-[54px]" />
       {/* computer, no matches (L08): a big Clue on the left, everything else in a column beside him */}
@@ -526,6 +714,7 @@ export function PotentialMatches() {
         </div>
       </div>
     </div>
+    </>
   )
 }
 
@@ -547,9 +736,27 @@ export function Outdated() {
 /** computer: the contact form's fields (Figma: lilac fields with a soft rim, 48 high) */
 const LABEL_DESK = "flex flex-col gap-1 text-[13px] font-bold xl:gap-2 xl:text-[15px] xl:text-d-title"
 const INPUT_DESK =
-  "xl:h-12 xl:rounded-[12px] xl:border xl:border-[#dcd3ee] xl:bg-[#f8f5fd] xl:px-4 xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:placeholder:text-[#9a93b8] xl:hover:border-[#ad8bd7] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.14)]"
+  "xl:h-12 xl:rounded-[14px] xl:border-[1.5px] xl:border-[#9482b0] xl:bg-[#faf8fe] xl:px-[14.5px] xl:text-[16px] xl:font-normal xl:text-d-title xl:shadow-none xl:placeholder:text-[#6b637f] xl:hover:border-[#765f9a] xl:focus:border-[#7046dc] xl:focus:shadow-[0_0_0_3px_rgb(112_70_220/0.15)] xl:aria-invalid:border-[#a32cf0]"
 
-function ContactForm({ m, scroll, onSent }: { m: SearchMatch; scroll?: boolean; onSent: () => void }) {
+/** "Contact the finder": Name, Email and Message, all required (marked and explained in the alarm colour). On a match
+    page it folds under its own title; on a found report's page (`bare`) it opens under "Is this your pet?", which
+    already says what it is for. `send` keeps the message (no server: on this device). Clue fills it (CONTACT_FILL). */
+export function ContactForm({
+  kind,
+  send,
+  scroll,
+  bare,
+  onSent,
+  onCancel,
+}: {
+  kind: "found" | "spotted"
+  send: (msg: ContactDetails) => void
+  scroll?: boolean
+  bare?: boolean
+  onSent: () => void
+  /** a "Cancel" beside "Send message" that closes the form (the report's page) */
+  onCancel?: () => void
+}) {
   const s = useBuddy()
   const ref = useRef<HTMLFormElement>(null)
   // opened by Clue ("contact the finder"): bring the form into view
@@ -559,39 +766,73 @@ function ContactForm({ m, scroll, onSent }: { m: SearchMatch; scroll?: boolean; 
   const d = s.draft
   const [name, setName] = useState(d.search?.contactName || s.profile?.name || "")
   const [email, setEmail] = useState(field(d, "email").v || s.profile?.email || "")
-  const [message, setMessage] = useState("Hi! I think this could be my missing pet. Could you please tell me more about the animal?")
+  const [message, setMessage] = useState(CONTACT_MESSAGE)
   const [tried, setTried] = useState(false)
   const ok = name.trim() && EMAIL.test(email.trim()) && message.trim()
-  const who = finderWord(m.card.kind)
+  const who = finderWord(kind)
+  // computer: open at first, and it folds like the section above it ("Collapse section"); what's typed stays
+  const [open, setOpen] = useState(true)
+  const fold = !open && "xl:hidden"
+  // Clue writes in the name and email the person tells him (and unfolds the form)
+  useEffect(() => {
+    const fill = (e: Event) => {
+      const got = (e as CustomEvent<Partial<ContactDetails>>).detail ?? {}
+      setOpen(true)
+      if (got.name) setName(got.name)
+      if (got.email) setEmail(got.email)
+      if (got.message) setMessage(got.message)
+    }
+    window.addEventListener(CONTACT_FILL, fill)
+    return () => window.removeEventListener(CONTACT_FILL, fill)
+  }, [])
   return (
     <form
       ref={ref}
       id="contact"
+      noValidate
       className="flex flex-col gap-3 scroll-mt-24 border-t border-line pt-5 xl:gap-4 xl:border-t-0 xl:pt-0"
       onSubmit={(e) => {
         e.preventDefault()
         setTried(true)
         if (!ok) return
-        contactFinder(m.key, { name: name.trim(), email: email.trim(), message: message.trim() })
+        send({ name: name.trim(), email: email.trim(), message: message.trim() })
         toast(`Message sent to the ${who}`)
         onSent()
       }}
     >
-      <div>
-        <h2 className="text-section xl:text-[26px] xl:leading-[36px] xl:font-bold xl:text-d-title">Contact {who}</h2>
-        <p className="mt-1 text-[13.5px] leading-[19px] text-muted-foreground xl:mt-3 xl:mb-1 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">
-          Send a message to the person who {m.card.kind === "found" ? "found" : "saw"} this animal. You don’t need an account.
-        </p>
-      </div>
+      {!bare && (
+        <div>
+          <h2 className="text-section xl:hidden">Contact {who}</h2>
+          <FoldHead className="hidden xl:flex" open={open} onToggle={() => setOpen(!open)} title={`Contact the ${who}`} />
+          <p className={cn("mt-1 text-[13.5px] leading-[19px] text-muted-foreground xl:mt-3 xl:mb-1 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary", fold)}>
+            Send a message to the person who {kind === "found" ? "found" : "saw"} this animal. You don’t need an account.
+          </p>
+        </div>
+      )}
       {/* computer: name and email side by side */}
-      <div className="contents xl:grid xl:grid-cols-2 xl:items-start xl:gap-5">
+      <div className={cn("contents xl:grid xl:grid-cols-2 xl:items-start xl:gap-5", fold)}>
       <label className={LABEL_DESK}>
-        Name
-        <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={cn(inputCls, INPUT_DESK)} aria-invalid={tried && !name.trim()} />
+        <span>
+          Name <span aria-hidden className="text-magenta xl:text-[#a32cf0]">*</span>
+        </span>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
+          required
+          aria-required
+          className={cn(inputCls, INPUT_DESK)}
+          aria-invalid={tried && !name.trim()}
+        />
+        {tried && !name.trim() && <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:font-normal xl:text-[#a32cf0]">Add your name so the {who} knows who is writing.</span>}
       </label>
       <label className={LABEL_DESK}>
-        Email
+        <span>
+          Email <span aria-hidden className="text-magenta xl:text-[#a32cf0]">*</span>
+        </span>
         <input
+          required
+          aria-required
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -599,33 +840,70 @@ function ContactForm({ m, scroll, onSent }: { m: SearchMatch; scroll?: boolean; 
           className={cn(inputCls, INPUT_DESK)}
           aria-invalid={tried && !EMAIL.test(email.trim())}
         />
-        {tried && !EMAIL.test(email.trim()) && <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:font-normal">Add an email address so we can tell you when they reply.</span>}
+        {tried && !EMAIL.test(email.trim()) && <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:font-normal xl:text-[#a32cf0]">Add an email address so we can tell you when they reply.</span>}
       </label>
       </div>
-      <label className={LABEL_DESK}>
-        Message
+      <label className={cn(LABEL_DESK, fold)}>
+        <span>
+          Message <span aria-hidden className="text-magenta xl:text-[#a32cf0]">*</span>
+        </span>
         <textarea
+          required
+          aria-required
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={4}
           className={cn(inputCls, "resize-y", INPUT_DESK, "xl:h-[110px] xl:py-3 xl:leading-[24px]")}
           aria-invalid={tried && !message.trim()}
         />
+        {tried && !message.trim() && <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:font-normal xl:text-[#a32cf0]">Write a few words to the {who}.</span>}
       </label>
-      <p className="text-xs text-muted-foreground xl:text-[14px] xl:leading-[22px] xl:text-[#77738d]">Your email address won’t be shared with the {who}. We’ll notify you when you receive a reply.</p>
-      <Button type="submit" className={cn("xl:h-12 xl:w-[240px] xl:self-start xl:rounded-[12px] xl:text-[16px]", DESK_PRIMARY)}>
-        Send message
-      </Button>
+      <p className={cn("text-xs text-muted-foreground xl:text-[14px] xl:leading-[22px] xl:text-[#77738d]", fold)}><span className="text-magenta xl:text-[#a32cf0]">*</span> Required. Your email address won’t be shared with the {who}. We’ll notify you when you receive a reply.</p>
+      {/* computer: a secondary button — Contact the finder above is the page's main action */}
+      <div className={cn("flex flex-wrap items-center gap-3", fold)}>
+        <Button type="submit" className={cn("xl:h-12 xl:w-[240px] xl:self-start xl:rounded-[12px] xl:text-[16px]", deskBtn.secondary)}>
+          Send message
+        </Button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className={deskBtn.tertiary}>
+            Cancel
+          </button>
+        )}
+      </div>
     </form>
   )
 }
 
+/** Computer: a section's title that folds it — the title and a chevron beside it (down: open, right: folded), and a
+    short note under the title ("2 matching details"). */
+function FoldHead({ title, note, open, onToggle, className }: { title: string; note?: string; open: boolean; onToggle: () => void; className?: string }) {
+  return (
+    <div className={cn("flex-col gap-1", className)}>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="group flex cursor-pointer items-center gap-2 text-left text-[24px] leading-[32px] font-bold text-d-title outline-none focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#765f9a]"
+        >
+          {title}
+          <ChevronDown
+            size={24}
+            aria-hidden
+            className={cn("shrink-0 text-d-secondary transition-transform group-hover:text-[#10288b]", !open && "-rotate-90")}
+          />
+          <span className="sr-only">{open ? " (collapse)" : " (expand)"}</span>
+        </button>
+      </h2>
+      {note && <p className="text-[15px] leading-[22px] text-d-secondary">{note}</p>}
+    </div>
+  )
+}
+
+const NOTE_DESK = "AI-Clue can suggest a match. Only you can tell whether it’s your pet — a vet can confirm it by scanning the microchip."
 const NOTE = "Clue can only suggest a match. Only you can tell whether it’s your pet — a vet can confirm it by scanning the microchip."
 /** computer: the three actions under a match, in a row (Figma: Desktop / Button / Draft choice, 48 high) */
 const DESK_ACT = "xl:h-12 xl:min-w-[272px] xl:rounded-[12px] xl:px-6 xl:text-[16px] xl:font-bold"
-/** The main navy action (Figma Desktop / Button / Draft choice: Primary · PrimaryHover · Disabled): #10288b, a
-    darker blue on hover, and when it can't be used the same button at 45% — the white text still readable. */
-const DESK_PRIMARY = "xl:bg-[#10288b] xl:hover:bg-[#203b9c] xl:hover:shadow-none xl:disabled:opacity-45"
 const DESK_OUT = "xl:h-12 xl:w-[240px] xl:rounded-[12px] xl:text-[16px] xl:font-bold xl:ring-0"
 const DESK_ACT_WHITE = "xl:border xl:border-[#c7cad5] xl:bg-white xl:text-navy xl:shadow-none"
 
@@ -657,10 +935,12 @@ function Point({ kind, children }: { kind: "yes" | "no" | "unknown"; children: R
 
 export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: string; contact?: boolean }) {
   const { s, d, ready, router } = useOpenSearch()
-  const dismiss = useDismiss()
+  const home = useFromHome()
+  const back = home ? "/" : inWorkspace(d) ? SEARCH.workspace : SEARCH.matches
+  // computer: "Not my pet" asks first (Figma 1880:12232), then goes back; a phone hides it at once with Undo
+  const { hide, dialog: hideDialog } = useHideMatch(() => router.push(back))
   const [contact, setContact] = useState(asked)
   const [why, setWhy] = useState(false)
-  const home = useFromHome()
   // a stored match, or a report opened from the map that AI didn't suggest (compared on the spot)
   const m = matchFor(s, d, matchKey, d.lostPin)
   const stored = !!d.search?.matches.some((x) => x.key === matchKey)
@@ -669,7 +949,6 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
     if (ready && stored && !seen) viewMatch(matchKey)
   }, [ready, stored, seen, matchKey])
   if (!ready) return null
-  const back = home ? "/" : inWorkspace(d) ? SEARCH.workspace : SEARCH.matches
   if (!m || m.status === "dismissed")
     return (
       <div className="flex flex-col gap-4">
@@ -684,9 +963,11 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
   const gone = unavailable(s, m.key)
   const who = finderWord(m.card.kind)
   const n = petLabel(d)
-  const facts: [string, string][] = [
+  // [label, phone text, computer text]: on a computer the distance reads "In the same area" rather than "0 m"
+  const away = awayText(m.km)
+  const facts: [string, string, string?][] = [
     ["When", fmtWhen(m.card.at)],
-    ["Where", `${m.card.place}${m.km != null ? ` · ${fmtKm(m.km)} from where ${n} went missing` : ""}`],
+    ["Where", `${m.card.place}${m.km != null ? ` · ${fmtKm(m.km)} from where ${n} went missing` : ""}`, `${m.card.place}${away ? ` · ${away}` : ""}`],
     [
       "Circumstances",
       m.card.kind === "found"
@@ -700,49 +981,117 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
   return (
     // computer (≥ 1280 px): Desktop · redis D · L09 (Figma 1243:3466) — the photo and "About this animal" side by side,
     // the comparison on one panel, the actions in a row
-    <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-8 xl:flex xl:items-stretch xl:gap-0">
+    // computer: Figma D · L09 (1880:12182) — "Could this be Max?", only the found animal's photo, its report beside it,
+    // the comparison on one panel, Contact (primary) and Not my pet (secondary); Save is the bookmark in the top right
+    <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-8 xl:relative xl:flex xl:items-stretch xl:gap-0">
       <div className="flex flex-col gap-4 xl:contents">
         <BackLink href={back}>{home ? "Home" : inWorkspace(d) ? `Search for ${d.pet?.trim() || "your pet"}` : "Potential matches"}</BackLink>
-        <p className="hidden text-[15px] leading-[23px] font-bold whitespace-pre-wrap text-[#8052c1] xl:mt-[30px] xl:block">
-          {[kindLabel(m.card.kind), !m.fromMap && "AI match", m.status === "saved" && "Saved", m.status === "contacted" && "Contacted"].filter(Boolean).join("  ·  ")}
-        </p>
+        {/* computer: the status sits on the photo (below); only "AI-Clue match" stays over the title */}
+        {!m.fromMap && <p className="hidden text-[14px] leading-[22px] text-[#514b7a] xl:mt-[30px] xl:block">AI-Clue match</p>}
         <div className="flex flex-wrap items-center gap-1.5 xl:hidden">
           <Badge variant={kindTag(m.card.kind)}>{kindLabel(m.card.kind)}</Badge>
           {!m.fromMap && <Badge variant="ai">✧ AI match</Badge>}
           {m.status === "saved" && <Badge variant="match">★ Saved</Badge>}
           {m.status === "contacted" && <Badge variant="match">✉ Contacted</Badge>}
         </div>
-        <PageTitle title={m.card.title} className="xl:mt-[38px] xl:max-w-[640px] xl:[&_h1]:text-[38px] xl:[&_h1]:leading-[46px]" />
-        <div className="contents xl:mt-[11px] xl:grid xl:grid-cols-[400px_minmax(0,1fr)] xl:items-start xl:gap-12">
+        <PageTitle
+          title={
+            <>
+              <span className="xl:hidden">{m.card.title}</span>
+              <span className="hidden xl:inline">Could this be {n}?</span>
+            </>
+          }
+          className="xl:mt-[30px] xl:max-w-[1100px] xl:[&_h1]:text-[38px] xl:[&_h1]:leading-[46px] xl:[&_h1]:text-[#10288b]"
+        />
+        <div className="contents xl:mt-[30px] xl:grid xl:grid-cols-[350px_minmax(0,1fr)] xl:items-start xl:gap-6">
           <div className="grid grid-cols-2 gap-3 xl:flex xl:flex-col xl:gap-4">
-            <figure className="flex flex-col gap-1 xl:gap-4">
-              {c?.photo ? (
-                <PetPhoto src={c.photo} size={160} className="aspect-square h-auto! w-full! xl:rounded-[20px]" />
-              ) : (
-                <>
-                  <NoPhoto size={160} className="aspect-square h-auto! w-full! xl:hidden" />
-                  <DeskNoPhoto size={400} className="hidden xl:flex xl:rounded-[20px]" />
-                </>
-              )}
-              <figcaption className="text-xs font-semibold text-muted-foreground xl:text-[14px] xl:leading-[22px] xl:font-normal xl:text-[#77738d]">This animal</figcaption>
+            <figure className="flex flex-col gap-1 xl:flex-col-reverse xl:gap-4">
+              <div className="relative">
+                {c?.photo ? (
+                  <PetPhoto src={c.photo} size={160} className="aspect-square h-auto! w-full! xl:rounded-[20px]" />
+                ) : (
+                  <>
+                    <NoPhoto size={160} className="aspect-square h-auto! w-full! xl:hidden" />
+                    <DeskNoPhoto size={400} className="hidden xl:flex xl:rounded-[20px]" />
+                  </>
+                )}
+                {/* computer: the green (found) or grey-blue (spotted) tag on the photo's top left corner */}
+                <span
+                  className={cn(
+                    "absolute top-3 left-3 hidden rounded-full px-[9px] text-[12px] leading-6 font-semibold text-white shadow-[0_2px_6px_rgb(16_40_139/0.18)] xl:inline-block",
+                    m.card.kind === "found" ? "bg-[#178244]" : "bg-[#5a6696]"
+                  )}
+                >
+                  {[kindLabel(m.card.kind), m.status === "new" && !seen && "New", m.status === "contacted" && "Contacted"].filter(Boolean).join(" · ")}
+                </span>
+              </div>
+              <figcaption className="text-xs font-semibold text-muted-foreground xl:text-[20px] xl:leading-7 xl:font-bold xl:text-[#10288b]">
+                <span className="xl:hidden">This animal</span>
+                <span className="hidden xl:inline">{m.card.kind === "found" ? "Found animal" : "Spotted animal"}</span>
+              </figcaption>
             </figure>
-            {/* computer: your own pet's photo only when the report has one (a small one, under this animal) */}
-            <figure className={cn("flex flex-col gap-1 xl:w-[120px]", !d.lostPhoto && "xl:hidden")}>
+            {/* computer: only the found animal's photo — the owner's own pet isn't repeated (Figma 1880:12232) */}
+            <figure className="flex flex-col gap-1 xl:hidden">
               <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={160} className="aspect-square h-auto! w-full! xl:rounded-[14px]" />
               <figcaption className="text-xs font-semibold text-muted-foreground xl:text-[14px] xl:leading-[22px] xl:font-normal xl:text-[#77738d]">{d.pet ? d.pet : "Your pet"}</figcaption>
             </figure>
           </div>
-          <div className="contents xl:mt-12 xl:flex xl:flex-col">
-            <h2 className="hidden text-[26px] leading-[36px] font-bold text-d-title xl:block">About this animal</h2>
-            {c?.description && <p className="hidden text-[22px] leading-[32px] text-d-secondary xl:mt-3.5 xl:block">{c.description}</p>}
-            <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[14px] leading-[19px] xl:mt-[30px] xl:grid-cols-[132px_minmax(0,1fr)] xl:gap-x-4 xl:gap-y-4 xl:text-[18px] xl:leading-[28px]">
-              {facts.map(([k, v]) => (
+          <div className="contents xl:flex xl:flex-col xl:pl-6">
+            <h2 className="hidden text-[24px] leading-8 font-bold text-[#10288b] xl:block">{m.card.title}</h2>
+            {c?.description && <p className="hidden text-[17px] leading-[26px] text-[#514b7a] xl:mt-4 xl:block">{withoutDemoNote(c.description)}</p>}
+            <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[14px] leading-[19px] xl:mt-2 xl:grid-cols-1 xl:gap-y-0 xl:text-[17px] xl:leading-[26px]">
+              {facts.map(([k, v, desk]) => (
                 <div key={k} className={cn("contents", k === "Description" && "xl:hidden")}>
-                  <dt className="pt-px text-xs font-semibold text-muted-foreground xl:pt-px xl:text-[16px] xl:leading-[26px] xl:font-normal xl:text-[#77738d]">{k}</dt>
-                  <dd className="text-navy xl:text-d-title">{v}</dd>
+                  <dt className="pt-px text-xs font-semibold text-muted-foreground xl:mt-4 xl:pt-0 xl:text-[14px] xl:leading-[22px] xl:font-bold xl:text-[#10288b]">{k}</dt>
+                  <dd className="text-navy xl:mt-2.5 xl:text-[#514b7a]">
+                    {desk ? (
+                      <>
+                        <span className="xl:hidden">{v}</span>
+                        <span className="hidden xl:inline">{desk}</span>
+                      </>
+                    ) : (
+                      v
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>
+            {/* computer: the owner's three choices right under the facts, always in view: Contact the finder (primary),
+                Save (secondary, the bookmark filled in navy once saved) and Not my pet */}
+            {!gone && m.status !== "contacted" && (
+              <div className="hidden xl:mt-6 xl:flex xl:flex-wrap xl:items-center xl:gap-x-4 xl:gap-y-3">
+                <Button
+                  data-clue-action="contact-form"
+                  className={cn(deskBtn.primary, "xl:px-7")}
+                  onClick={() => {
+                    setContact(true)
+                    document.getElementById("contact")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  }}
+                >
+                  Contact the {who}
+                </Button>
+                <Button
+                  variant="secondary"
+                  aria-pressed={m.status === "saved"}
+                  className="xl:h-12 xl:gap-2 xl:px-5 xl:text-[16px] xl:text-[#10288b]"
+                  onClick={() => {
+                    if (m.status === "saved") {
+                      unsaveMatch(m.key)
+                      toast("Removed from saved.")
+                    } else {
+                      saveMatch(m.key, d.lostPin)
+                      toast("Saved.")
+                    }
+                  }}
+                >
+                  <BookmarkIcon filled={m.status === "saved"} />
+                  {m.status === "saved" ? "Saved" : "Save"}
+                </Button>
+                <button type="button" className={cn(deskBtn.tertiary, "xl:hover:no-underline")} onClick={() => hide(m.key, d.lostPin)}>
+                  Not my pet
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -768,16 +1117,15 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
         )}
         {/* computer: once you're writing to the finder (or have), the comparison folds into one line */}
         {(contact || m.status === "contacted") && (
-          <button
-            type="button"
-            aria-expanded={why}
-            onClick={() => setWhy(!why)}
-            className="hidden h-12 cursor-pointer items-center gap-2 self-start rounded-[14px] px-5 text-[17px] font-bold whitespace-pre text-[#76519e] transition-colors hover:bg-d-glass xl:mt-8 xl:flex"
-          >
-            {m.fromMap ? "What looks the same" : "Why this could be your pet"}
-            {m.reasons.length > 0 && ` · ${m.reasons.length} matching detail${m.reasons.length > 1 ? "s" : ""}`}
-            <span aria-hidden className={cn("inline-block transition-transform", why && "rotate-180")}>⌄</span>
-          </button>
+          // a section of its own, like "Contact the finder" below it: its title, how much it holds, and the toggle on the
+          // right of the title
+          <FoldHead
+            className="hidden xl:mt-10 xl:flex"
+            open={why}
+            onToggle={() => setWhy(!why)}
+            title={m.fromMap ? "What looks the same" : `Why this could be ${n}`}
+            note={m.reasons.length > 0 ? `${m.reasons.length} matching detail${m.reasons.length > 1 ? "s" : ""}` : undefined}
+          />
         )}
         {/* computer: why / differences side by side on one glass panel, Clue's note at its foot */}
         <div
@@ -787,7 +1135,22 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
           )}
         >
         <section className="flex flex-col gap-2.5 xl:gap-4">
-          <h2 className="text-section xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title">{m.fromMap ? "What looks the same" : "Why this could be your pet"}</h2>
+          <h2
+            className={cn(
+              "text-section xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title",
+              // the section's title is already over the panel
+              (contact || m.status === "contacted") && "xl:sr-only"
+            )}
+          >
+            {m.fromMap ? (
+              "What looks the same"
+            ) : (
+              <>
+                <span className="xl:hidden">Why this could be your pet</span>
+                <span className="hidden xl:inline">Why this could be {n}</span>
+              </>
+            )}
+          </h2>
           {m.fromMap && <p className="-mt-1 text-[13px] leading-[18px] text-muted-foreground xl:text-[15px] xl:leading-[22px]">You opened this report on the map — AI didn’t suggest it as a potential match.</p>}
           <ul className="flex flex-col gap-2 text-[14px] leading-[19px] xl:gap-4">
             {(m.reasons.length ? m.reasons : [m.fromMap ? "Nothing we could compare matches yet" : "Same kind of animal, reported around the right place and time"]).map((r) => (
@@ -815,22 +1178,32 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
             </ul>
           </section>
         )}
-        <p className="hidden text-[15px] leading-[23px] text-[#666371] xl:col-span-3 xl:block xl:pt-2">{NOTE}</p>
+        <p className="hidden text-[15px] leading-[23px] text-[#666371] xl:col-span-3 xl:block xl:pt-2">{NOTE_DESK}</p>
         </div>
 
-        {!gone && m.status !== "contacted" && !contact && (
-          <div className="flex flex-col gap-2 xl:mt-[30px] xl:flex-row xl:gap-4">
-            <Button className={cn(DESK_ACT, DESK_PRIMARY)} onClick={() => setContact(true)}>
-              Looks like my pet — contact {who}
+        {/* phone: the choices under the comparison (a computer has them under the animal's facts, above) */}
+        {!gone && m.status !== "contacted" && (
+          <div className="flex flex-col gap-2 xl:hidden">
+            <Button
+              data-clue-action="contact-form"
+              className={cn(deskBtn.primary, "xl:w-[233px]")}
+              onClick={() => {
+                setContact(true)
+                // already open: bring it into view
+                document.getElementById("contact")?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }}
+            >
+              <span className="xl:hidden">Looks like my pet — contact {who}</span>
+              <span className="hidden xl:inline">Contact the {who}</span>
             </Button>
             {m.status === "saved" ? (
-              <Button variant="outline" className={cn(DESK_ACT, DESK_ACT_WHITE)} onClick={() => unsaveMatch(m.key)}>
+              <Button variant="outline" className={cn(DESK_ACT, DESK_ACT_WHITE, "xl:hidden")} onClick={() => unsaveMatch(m.key)}>
                 Saved for later ✓ · Unsave
               </Button>
             ) : (
               <Button
                 variant="outline"
-                className={cn(DESK_ACT, DESK_ACT_WHITE)}
+                className={cn(DESK_ACT, DESK_ACT_WHITE, "xl:hidden")}
                 onClick={() => {
                   saveMatch(m.key, d.lostPin)
                   toast("Saved for later")
@@ -841,19 +1214,17 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
             )}
             <button
               type="button"
-              className={cn(textBtn, "self-center py-2 text-muted-foreground", DESK_ACT, DESK_ACT_WHITE, "xl:grid xl:place-items-center xl:border xl:border-[#c7cad5] xl:bg-white xl:text-navy xl:hover:no-underline")}
-              onClick={() => {
-                dismiss(m.key, d.lostPin)
-                router.push(back)
-              }}
+              className={cn(textBtn, "self-center py-2 text-muted-foreground", deskBtn.tertiary, "xl:self-auto xl:py-0 xl:hover:no-underline")}
+              onClick={() => hide(m.key, d.lostPin)}
             >
               Not my pet
             </button>
           </div>
         )}
+        {hideDialog}
         {contact && m.status !== "contacted" && (
           <div className="contents xl:mt-8 xl:block">
-            <ContactForm m={m} scroll={asked} onSent={() => setContact(false)} />
+            <ContactForm kind={m.card.kind} send={(msg) => contactFinder(m.key, msg)} scroll={asked} onSent={() => setContact(false)} />
           </div>
         )}
         {m.status === "contacted" && m.contact && (
@@ -862,6 +1233,7 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
           </div>
         )}
         <p className="text-xs text-muted-foreground xl:hidden">{NOTE}</p>
+        <p className="hidden text-[12px] leading-[18px] text-d-secondary xl:mt-6 xl:block">Demo report · Synthetic test data. No real animal incident or contact.</p>
       </div>
     </div>
   )
@@ -880,9 +1252,10 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
     <section className="flex flex-col gap-3 border-t border-line pt-5 xl:gap-4 xl:border-t-0 xl:pt-0">
       <div className="xl:flex xl:flex-col">
         <b className="text-sm text-teal xl:text-[26px] xl:leading-[36px] xl:font-bold xl:text-d-title">
-          <span className="xl:hidden">✉ </span>Message sent<span className="xl:hidden"> · {fmtWhen(m.contact!.at)}</span>
+          <span className="xl:hidden">✉ Message sent · {fmtWhen(m.contact!.at)}</span>
+          <span className="hidden xl:inline">Conversation with the {finderWord(m.card.kind)}</span>
         </b>
-        <span className="hidden text-[15px] leading-[22px] text-[#77738d] xl:mt-1 xl:block">{fmtWhen(m.contact!.at)}</span>
+        <span className="hidden text-[15px] leading-[22px] text-[#77738d] xl:mt-1 xl:block">Conversation started · {fmtWhen(m.contact!.at)}</span>
         <p className="mt-2 border-l-[3px] border-teal/40 pl-3 text-[14px] leading-[19px] text-navy italic xl:relative xl:mt-6 xl:ml-auto xl:max-w-[620px] xl:rounded-[20px] xl:rounded-br-md xl:border-l-0 xl:bg-navy xl:px-5 xl:py-4 xl:text-[17px] xl:leading-[26px] xl:text-white xl:not-italic">
           <span className="hidden pb-1 text-[13px] leading-[18px] font-bold text-white/80 xl:block">You</span>
           <span className="xl:hidden">“</span>
@@ -893,7 +1266,10 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
           We’ll notify you at {m.contact!.email} when you receive a reply. Your search continues meanwhile.
         </p>
       </div>
-      <h2 className="text-section xl:mt-4 xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">How did it go?</h2>
+      <h2 className="text-section xl:mt-4 xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">
+        <span className="xl:hidden">How did it go?</span>
+        <span className="hidden xl:inline">Once you’ve confirmed whether it’s your pet</span>
+      </h2>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:flex xl:flex-wrap xl:gap-4">
         <Button className={cn("h-11", DESK_OUT, "xl:bg-[#23875a] xl:hover:bg-[#1c7a4f] xl:hover:shadow-none")} onClick={() => setFound(true)}>
           Pet reunited
@@ -908,15 +1284,21 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
         >
           Not my pet
         </Button>
-        <Button variant="outline" className={cn(opt(o === "waiting"), DESK_OUT, DESK_ACT_WHITE, o === "waiting" && "xl:border-navy xl:bg-[#e5daf8]")} onClick={() => setOutcome(m.key, "waiting")}>
+        <Button variant="outline" className={cn(opt(o === "waiting"), DESK_OUT, DESK_ACT_WHITE, "xl:hidden")} onClick={() => setOutcome(m.key, "waiting")}>
           Waiting for a reply
         </Button>
-        <Button variant="outline" className={cn(opt(o === "unsure"), DESK_OUT, DESK_ACT_WHITE, o === "unsure" && "xl:border-navy xl:bg-[#e5daf8]")} onClick={() => setOutcome(m.key, "unsure")}>
+        <Button variant="outline" className={cn(opt(o === "unsure"), DESK_OUT, DESK_ACT_WHITE, "xl:hidden")} onClick={() => setOutcome(m.key, "unsure")}>
           Still unsure
         </Button>
       </div>
+      {/* computer (Figma L10): only Pet reunited and Not my pet, then a link to publish while the report is private */}
+      {!published && (
+        <Link href={SEARCH.publish} className="hidden self-start text-[14px] leading-[22px] font-bold text-navy underline underline-offset-4 xl:mt-2 xl:block">
+          Publish your report so more people can help →
+        </Link>
+      )}
       {!published && o === "waiting" && (
-        <p className="text-xs text-muted-foreground xl:text-[15px] xl:leading-[22px]">
+        <p className="text-xs text-muted-foreground xl:hidden">
           While you wait, you can{" "}
           <Link href={SEARCH.publish} className="font-bold text-navy underline">
             publish your report
@@ -936,6 +1318,8 @@ export function PublishReport() {
   const known = field(d, "email").v || s.profile?.email || ""
   const [email, setEmail] = useState("")
   const [agree, setAgree] = useState(false)
+  // computer (Figma L11): match emails are a separate, optional choice — on by default, as in the design
+  const [alerts, setAlerts] = useState(true)
   const [tried, setTried] = useState(false)
   useEffect(() => {
     if (ready && d.submitted) router.replace(SEARCH.workspace)
@@ -945,24 +1329,28 @@ export function PublishReport() {
   const emailOk = EMAIL.test(value.trim())
   const n = petLabel(d)
   const sp = (field(d, "species").v || d.species || "pet").toLowerCase()
+  const name = d.pet || "your pet"
+  const desk = () => window.matchMedia("(min-width: 1280px)").matches
   return (
-    // computer (≥ 1280 px): Desktop · redis D · L11 (Figma 1243:3864) — the report summary on the left, the choices beside it
-    <div className="flex flex-col gap-4 xl:gap-0">
+    // computer (≥ 1280 px): Desktop · L11 (Figma 1692:4172) — the report summary on the left; what becomes public and the
+    // consent first, the optional match emails after, then Publish (Primary) and Continue without publishing (Secondary)
+    // (Figma 1692:4172: the back link 31 px under the header, then 24 px between the title, its line and the form)
+    <div className="flex flex-col gap-4 xl:-mt-[9px] xl:gap-6">
       <BackLink href={d.search ? SEARCH.matches : REPORT_PATH}>{d.search ? "Potential matches" : "My report"}</BackLink>
-      <PageTitle title="Publish your report" className="xl:mt-[30px] xl:[&_h1]:text-[46px] xl:[&_h1]:leading-[54px]">
-        Your report goes on the buddy search map, so people who find or see {n} can recognise it.
+      <PageTitle title="Publish your report" className="xl:[&_h1]:text-[36px] xl:[&_h1]:leading-[45px] xl:[&_h1]:font-bold xl:[&_h1]:tracking-normal xl:[&_h1]:text-[#10288b] xl:[&>p]:mt-6 xl:[&>p]:text-[17px] xl:[&>p]:leading-[26px] xl:[&>p]:tracking-normal xl:[&>p]:text-[#514b7a]">
+        <span className="xl:hidden">Your report goes on the buddy search map, so people who find or see {n} can recognise it.</span>
+        <span className="hidden xl:inline">Help people recognise {cap(n)} and contact you through buddy.</span>
       </PageTitle>
-      <div className="contents xl:mt-[50px] xl:grid xl:grid-cols-[300px_minmax(0,884px)] xl:items-start xl:gap-14">
+      <div className="contents xl:grid xl:grid-cols-[300px_minmax(0,780px)] xl:items-start xl:gap-12">
       <DeskReportSummary
         title={`Your report${d.pet ? `: ${d.pet}` : ""}`}
         lines={[
           // the same facts as the report card on the report screen
-          [field(d, "species").v, cap(whenShort(d)), field(d, "lost").v || field(d, "city").v, field(d, "size").v, field(d, "colour").v]
-            .filter((v) => v && v !== "Not sure")
-            .join(" · "),
-          "Saved automatically",
+          // (Figma L11: the breed when known, else the animal; size; colour — then where it was last seen)
+          [field(d, "breed").v.trim() || field(d, "species").v, field(d, "size").v, field(d, "colour").v].filter((v) => v && v !== "Not sure").join(" · "),
+          (field(d, "lost").v || field(d, "city").v) ? `Last seen ${[field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ")}` : "",
         ]}
-        photo={d.lostPhoto ?? undefined}
+        photo={d.lostPhoto}
       />
       <article className="flex items-center gap-3 rounded-[22px] bg-lost-soft p-3.5 xl:hidden">
         <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(sp)} size={72} className={d.lostPhoto ? undefined : "bg-transparent"} />
@@ -977,75 +1365,117 @@ export function PublishReport() {
         </Link>
       </article>
       <form
-        className="flex flex-col gap-3 xl:gap-6"
+        className="flex flex-col gap-3 xl:gap-5"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
           setTried(true)
-          if (!emailOk || !agree) return
-          publishSearch(value.trim())
+          if (desk()) {
+            // computer: only the consent is required; an email is needed only for the optional match emails
+            const typed = value.trim()
+            if (!agree || (alerts && !emailOk) || (typed && !emailOk)) return
+            publishSearch(emailOk ? typed : "", alerts && emailOk)
+          } else {
+            if (!emailOk || !agree) return
+            publishSearch(value.trim())
+          }
           toast("Your report is published")
           router.replace(SEARCH.workspace)
         }}
       >
-        {!known && (
-          <ClueSays>To publish your report and receive notifications about potential matches, please add your email address. No account needed.</ClueSays>
+        <h2 className="hidden xl:block xl:text-[20px] xl:leading-[29px] xl:font-bold xl:text-[#10288b]">What will be public</h2>
+        <p className="hidden xl:block xl:max-w-[760px] xl:text-[17px] xl:leading-[26px] xl:text-[#514b7a]">
+          {cap(name)}’s photo, description and the approximate area where {name} went missing. Your email and home address stay private.
+        </p>
+        {/* computer: the consent comes first; the phone keeps its order (email, then the tick) */}
+        <label className="hidden cursor-pointer items-start gap-3.5 py-3 text-[16px] leading-[24px] text-[#514b7a] xl:flex">
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className={DESK_CHECK} aria-describedby={tried && !agree ? "publish-agree-error" : undefined} />
+          <span>I agree to publish this report on the buddy search map.</span>
+        </label>
+        {tried && !agree && (
+          <span id="publish-agree-error" className="hidden xl:-mt-4 xl:block xl:text-[14px] xl:font-semibold xl:text-[#9b2e49]">
+            Tick the box to publish.
+          </span>
         )}
-        <label className="flex flex-col gap-1 text-[13px] font-bold xl:gap-2 xl:text-[16px] xl:leading-[24px] xl:text-d-title">
-          Email
+        <h2 className="hidden xl:block xl:text-[20px] xl:leading-[29px] xl:font-bold xl:text-[#10288b]">Email notifications · Optional</h2>
+        {!known && (
+          <div className="xl:hidden">
+            <ClueSays>To publish your report and receive notifications about potential matches, please add your email address. No account needed.</ClueSays>
+          </div>
+        )}
+        <label className="flex flex-col gap-1 text-[13px] font-bold xl:gap-5 xl:text-[14px] xl:leading-[23px] xl:font-normal xl:text-[#514b7a]">
+          <span className="xl:hidden">Email</span>
+          <span className="hidden xl:inline">You can publish without email alerts.</span>
           <input
             type="email"
             value={value}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
             placeholder="you@example.com"
-            className={cn(inputCls, INPUT_DESK, "xl:w-auto xl:max-w-[884px] xl:min-w-[195px] xl:self-start xl:rounded-[14px] xl:border-[#d9cfea] xl:bg-[#faf8fe] xl:[field-sizing:content]")}
-            aria-invalid={tried && !emailOk}
+            aria-label="Email"
+            className={cn(inputCls, INPUT_DESK, "xl:h-12 xl:w-[560px] xl:max-w-full xl:rounded-[14px] xl:border-[1.5px] xl:border-[#9482b0] xl:bg-[#faf8fe] xl:px-4 xl:text-[16px] xl:text-d-title")}
+            aria-invalid={tried && !emailOk && (!!value.trim() || alerts)}
           />
-          <span className="text-xs font-normal text-muted-foreground xl:text-[15px] xl:leading-[23px] xl:text-[#77738d]">Only for notifications about your search. It isn’t shown on the map or to finders.</span>
-          {tried && !emailOk && <span className="text-xs font-semibold text-magenta xl:text-[14px]">Add a valid email address.</span>}
+          <span className="text-xs font-normal text-muted-foreground xl:hidden">Only for notifications about your search. It isn’t shown on the map or to finders.</span>
+          {tried && !emailOk && (
+            <span className="text-xs font-semibold text-magenta xl:hidden">Add a valid email address.</span>
+          )}
+          {tried && !emailOk && (!!value.trim() || alerts) && (
+            <span className="hidden xl:-mt-3 xl:block xl:text-[14px] xl:font-semibold xl:text-[#9b2e49]">
+              {value.trim() ? "Add a valid email address." : "Add your email, or untick the match emails."}
+            </span>
+          )}
         </label>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-[16px] bg-white/80 p-3 text-[13.5px] leading-[19px] shadow-soft xl:gap-3.5 xl:rounded-none xl:bg-transparent xl:px-0 xl:py-3 xl:text-[16px] xl:leading-[24px] xl:text-d-secondary xl:shadow-none">
-          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-navy xl:mt-px xl:size-[22px]" />
+        <label className="hidden cursor-pointer items-start gap-3.5 py-3 text-[16px] leading-[24px] text-[#514b7a] xl:flex">
+          <input type="checkbox" checked={alerts} onChange={(e) => setAlerts(e.target.checked)} className={DESK_CHECK} />
+          <span>Email me when there are new potential matches.</span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-[16px] bg-white/80 p-3 text-[13.5px] leading-[19px] shadow-soft xl:hidden">
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-navy" />
           <span>
             I agree to publish this report on the buddy search map and to get emails about potential matches. My email and home stay private; people contact me through buddy.
           </span>
         </label>
-        {tried && !agree && <span className="-mt-1 text-xs font-semibold text-magenta xl:-mt-4 xl:text-[14px]">Tick the box to publish.</span>}
-        <div className="contents xl:flex xl:flex-col xl:gap-3">
-          {/* computer (Figma D · S03): greyed until the email and the tick are there — still pressable, so it can say what's missing */}
+        {tried && !agree && <span className="-mt-1 text-xs font-semibold text-magenta xl:hidden">Tick the box to publish.</span>}
+        <div className="contents xl:flex xl:gap-4">
+          {/* computer (Figma S03): Disabled until the consent is ticked */}
           <Button
             type="submit"
-            data-ready={emailOk && agree}
-            className="xl:h-12 xl:w-[300px] xl:rounded-[12px] xl:text-[16px] xl:data-[ready=false]:bg-[#e3e5ee] xl:data-[ready=false]:text-[#8b8fa6] xl:data-[ready=false]:shadow-none"
+            aria-disabled={!agree}
+            className={cn(deskBtn.primary, "xl:w-[280px] xl:aria-disabled:cursor-not-allowed")}
           >
             Publish my report
           </Button>
-          <Link href={d.search ? SEARCH.workspace : REPORT_PATH} className={cn(whiteBtn, "xl:h-12 xl:w-[300px]")}>
+          <Link href={d.search ? SEARCH.workspace : REPORT_PATH} className={cn(whiteBtn, deskBtn.secondary, "xl:w-[280px]")}>
             Continue without publishing
           </Link>
         </div>
+        {/* Figma says "edit or unpublish"; buddy has no Unpublish yet, so only what exists is promised */}
+        <p className="hidden xl:block xl:text-[14px] xl:leading-[23px] xl:text-[#514b7a]">You can edit your report later.</p>
       </form>
       </div>
     </div>
   )
 }
 
-/** computer: Desktop / Lost flow / Report summary — the mint glass card with the document icon (or the photo),
-    a line or two about the report and Edit (back to the report). */
-function DeskReportSummary({ title, lines, photo }: { title: string; lines: string[]; photo?: string }) {
+/** computer: a 22 px DS checkbox — navy when ticked, a lilac outline when not, the keyboard focus ring. */
+const DESK_CHECK =
+  "mt-px size-[22px] shrink-0 cursor-pointer rounded-[5px] accent-[#10288b] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#765f9a]"
+
+/** computer: Desktop / Lost flow / Report summary status (Figma 1454:627) — Unpublished lilac (hover darkens it):
+    the report's own photo or the empty-pet icon, the status tag, a line or two and Edit (back to the report). */
+function DeskReportSummary({ title, lines, photo }: { title: string; lines: string[]; photo?: string | null }) {
   const router = useRouter()
   return (
-    <section className="hidden min-h-[230px] flex-col rounded-[24px] border border-white/70 bg-[linear-gradient(127deg,rgb(255_255_255/0.85)_13.4%,rgb(255_255_255/0.35)_51.5%,rgb(255_255_255/0.2)_86.6%),linear-gradient(#cdeadb,#cdeadb)] p-[23px] shadow-[0_12px_16px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)] hover:bg-[linear-gradient(127deg,rgb(255_255_255/0.4)_13.4%,rgb(255_255_255/0.05)_50%,rgb(255_255_255/0.1)_86.6%),linear-gradient(#90d5b4,#90d5b4)] xl:flex">
+    <section className="hidden min-h-[230px] flex-col rounded-[24px] border border-[#c89ae9] bg-[#e7ccfa] p-[23px] transition-colors hover:bg-[#dcb8f6] xl:flex">
       <div className="flex items-center gap-4">
-        {photo ? (
-          <PetPhoto src={photo} size={60} />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element -- small static icon
-          <img src="/assets/desktop/report-document.svg" alt="" width={40} height={40} />
-        )}
-        <b className="text-[20px] leading-[30px] font-bold text-d-title">{title}</b>
+        <ReportThumb photo={photo} />
+        <b className="text-[22px] leading-[30px] font-bold text-[#653097]">{title}</b>
       </div>
-      <p className="mt-[27px] text-[15px] leading-[26px] text-d-secondary">
+      <StatusTag status="unpublished" className="mt-3.5">
+        Unpublished
+      </StatusTag>
+      <p className="mt-4 text-[13px] leading-[18px] text-[#514b7a]">
         {lines.filter(Boolean).map((l) => (
           <span key={l} className="block">
             {l}
@@ -1055,7 +1485,7 @@ function DeskReportSummary({ title, lines, photo }: { title: string; lines: stri
       <button
         type="button"
         onClick={() => openReportEditor() || router.push(REPORT_PATH)}
-        className={cn(DESK_LINK, "mt-1")}
+        className={cn(DESK_LINK, "mt-auto pt-4 text-[15px] leading-[24px]")}
       >
         <DeskPencil />
         Edit
@@ -1089,10 +1519,11 @@ export function WelcomeHome() {
         <div className="relative flex min-h-[182px] w-[560px] flex-col justify-center gap-2 py-6 pr-8 pl-12">
           {/* eslint-disable-next-line @next/next/no-img-element -- the speech shape */}
           <img src="/assets/desktop/welcome-speech.svg" alt="" aria-hidden className="absolute inset-0 size-full" />
-          <h1 className="relative text-[21px] leading-[30px] font-bold text-[#a133e5]">{name ? `Welcome home, ${name}!` : "We’re so glad your pet is back home!"}</h1>
-          <p className="relative text-[17px] leading-[26px] text-d-secondary">
-            Your search is complete.
-            {info?.published ? " Your lost pet report has been removed from the map, and match notifications have been stopped." : ""}
+          {/* (Figma L15 / L15b: Heading 2 28/36; the pet is home, the report closed and off the map, no more match emails) */}
+          <h1 className="relative text-[28px] leading-[36px] font-bold text-[#a133e5]">{name ? `Welcome home, ${name}!` : "We’re so glad your pet is back home!"}</h1>
+          <p className="relative text-[17px] leading-[26px] text-[#514b7a]">
+            {name ? `${name} is back home.` : "Your pet is back home."} Your report is now closed
+            {info?.published ? " and no longer appears on the map. Match notifications have stopped." : "."}
           </p>
         </div>
       </div>

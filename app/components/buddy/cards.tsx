@@ -10,11 +10,13 @@ type ChoiceCardProps = {
   dark?: boolean
   /** When set, the card is a link and shows the corner arrow (→ on navy, ↗ on light). */
   href?: string
+  /** A button that runs something (opens Clue) in place of a link */
+  onClick?: () => void
   className?: string
 }
 
 /** Choice card (Figma: "Light or navy · r 22"), e.g. Lost & Found · "I lost my pet" / "I found a pet". */
-export function ChoiceCard({ title, description, tag, dark = false, href, className }: ChoiceCardProps) {
+export function ChoiceCard({ title, description, tag, dark = false, href, onClick, className }: ChoiceCardProps) {
   const classes = cn(
     "flex w-full cursor-pointer flex-col gap-1.5 rounded-card p-4 text-left transition-shadow",
     dark
@@ -47,7 +49,7 @@ export function ChoiceCard({ title, description, tag, dark = false, href, classN
       {body}
     </Link>
   ) : (
-    <button type="button" data-dark={dark || undefined} className={classes}>
+    <button type="button" data-dark={dark || undefined} className={classes} onClick={onClick}>
       {body}
     </button>
   )

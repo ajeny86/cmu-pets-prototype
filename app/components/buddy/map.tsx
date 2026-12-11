@@ -4,6 +4,7 @@ import dynamic from "next/dynamic"
 
 import { cn } from "@/lib/utils"
 import type { LatLng } from "@/lib/ai/engine"
+import { areaAt, wholeArea } from "@/lib/report/places"
 
 /** "found": someone has the animal (navy); "spotted": only seen there, nobody took it (periwinkle, with a dotted
     "somewhere around here" circle on the search map). "you": where the person is now (a dot with a halo, as in map
@@ -102,6 +103,23 @@ export async function placeLL(q: string | null | undefined, cityLL?: Record<stri
   if (!(k in geoCache))
     geoCache[k] = osm(`search?limit=1&q=${encodeURIComponent(q!)}`).then((j) => (j && j[0] ? [+j[0].lat, +j[0].lon] : null))
   return geoCache[k]
+}
+
+/** How a pin is shown to people — never as coordinates (those stay in the report for the search):
+    - a spot on a street: its address ("Rua Sousa Martins 12, Arroios");
+    - a spot in a park or another place with no street there: the place's name and that the spot is marked
+      ("Jamor Park · spot marked on the map");
+    - nothing known around: "Spot marked on the map". `said`: the place the owner named, if any ("Jamor"). */
+export async function spotLabel(ll: LatLng, said?: string | null): Promise<string> {
+  const j = await osm(`reverse?zoom=18&addressdetails=1&lat=${ll[0]}&lon=${ll[1]}`)
+  const a = j?.address
+  const inside = a?.park || a?.leisure || a?.nature_reserve || a?.garden
+  const road = a?.road || a?.pedestrian
+  const area = a?.suburb || a?.quarter || a?.neighbourhood || a?.city_district || a?.town || a?.city || a?.village
+  if (!inside && road) return [a.house_number ? `${road} ${a.house_number}` : road, area !== road && area].filter(Boolean).join(", ")
+  const known = areaAt(ll) ?? (said ? wholeArea(said) : null)
+  const name = known?.name ?? inside ?? (said && !/^(pin |spot marked)/i.test(said) ? said : null) ?? area
+  return name ? `${name} · spot marked on the map` : "Spot marked on the map"
 }
 
 export async function placeName(ll: LatLng): Promise<string | null> {

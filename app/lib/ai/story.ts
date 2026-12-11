@@ -1,6 +1,7 @@
 /* Typed helpers around the ported prototype logic (./engine.js) for the lost-pet report. */
 
 import { applyBreed, type BreedNote } from "@/lib/breeds/infer"
+import { cityFor } from "@/lib/report/places"
 import {
   autocorrect,
   bindReport,
@@ -49,7 +50,22 @@ export type ConvoMsg = {
   from: "clue" | "me"
   text: string
   /** An interactive card inside the conversation; plain text when absent. */
-  kind?: "understood" | "plan" | "profile" | "photo" | "location" | "date" | "chips" | "confirm" | "saved" | "complete" | "email" | "welcome" | "unavailable" | "reunited" | "search"
+  kind?:
+    | "understood"
+    | "plan"
+    | "profile"
+    | "photo"
+    | "location"
+    | "date"
+    | "chips"
+    | "confirm"
+    | "saved"
+    | "complete"
+    | "email"
+    | "welcome"
+    | "unavailable"
+    | "reunited"
+    | "search"
   /** What the card needs (chip options, the asked field, the pending change…). */
   data?: Record<string, unknown>
   /** The user answered it: its buttons are no longer active. */
@@ -90,8 +106,20 @@ export type SearchMatch = {
   unknown: string[]
   /** km from where the pet went missing, when both places are known. */
   km: number | null
-  card: { kind: "found" | "spotted"; title: string; place: string; at: number; species: string | null }
-  contact?: { name: string; email: string; message: string; at: number; outcome?: ContactOutcome }
+  card: {
+    kind: "found" | "spotted"
+    title: string
+    place: string
+    at: number
+    species: string | null
+  }
+  contact?: {
+    name: string
+    email: string
+    message: string
+    at: number
+    outcome?: ContactOutcome
+  }
   /** Picked by the owner on the map — AI didn't suggest it. */
   fromMap?: boolean
 }
@@ -120,7 +148,12 @@ export type LostSearch = {
   steps?: Record<string, boolean>
   map?: SearchMapSettings
   /** Where to look for vets, shelters and pet shops; the pet's home stays private (never on the report). */
-  help?: { from: HelpFrom; ll?: [number, number] | null; name?: string; kinds?: HelpKind[] }
+  help?: {
+    from: HelpFrom
+    ll?: [number, number] | null
+    name?: string
+    kinds?: HelpKind[]
+  }
   /** The pet's home area for Nearby help — private, never published. */
   home?: { ll: [number, number]; name: string } | null
   /** The email shown on the post / poster, only if the owner added one there. */
@@ -147,18 +180,43 @@ export type SearchMapSettings = {
   /** More filters: animals of another species, and reports whose species isn't known (off: only the pet's species). */
   otherSpecies?: boolean
   unknownSpecies?: boolean
-  /** Only reports seen within this many days; "any" or absent = any time. */
-  since?: "any" | "1d" | "3d" | "7d" | "30d"
+  /** Only reports seen within this many days; "lost" = since the pet went missing; "date" = since `sinceDate`;
+      absent (or the older "any") = since the pet went missing. */
+  since?: "any" | "lost" | "1d" | "3d" | "7d" | "30d" | "date"
+  /** The day picked for "From a date…": YYYY-MM-DD. */
+  sinceDate?: string
   /** Settings version: 2 = other lost pets are off unless the owner turns them on. */
   v?: number
 }
 /** A tool Clue can open in the workspace — the same component the form uses. */
-export type WorkspaceTool = "matches" | "saved" | "map" | "share" | "poster" | "help" | "steps" | "edit" | "recheck" | "found" | "publish"
+export type WorkspaceTool =
+  | "matches"
+  | "saved"
+  | "map"
+  | "share"
+  | "poster"
+  | "help"
+  | "steps"
+  | "edit"
+  | "recheck"
+  | "found"
+  | "publish"
 /** route: Clue was asked how to get somewhere — the spot, shown as walk / drive / transit links under the answer. */
 /** animals: found / spotted reports Clue talks about (keys, numbered in the chat); contact: with "Contact …" links;
     onMap: the words in the answer that are a link to the map — the place ("where Max was last seen"); onReport: the
     words that open the full report on the page ("your report for Max"). */
-export type WorkspaceMsg = { id: string; from: "clue" | "me"; text: string; tool?: WorkspaceTool; route?: { ll: [number, number]; name: string }; animals?: string[]; contact?: boolean; onMap?: string; onReport?: string; at: number }
+export type WorkspaceMsg = {
+  id: string
+  from: "clue" | "me"
+  text: string
+  tool?: WorkspaceTool
+  route?: { ll: [number, number]; name: string }
+  animals?: string[]
+  contact?: boolean
+  onMap?: string
+  onReport?: string
+  at: number
+}
 
 export type LostDraft = ReportState & {
   fromProfile?: boolean
@@ -199,17 +257,42 @@ export type LostDraft = ReportState & {
 
 /** What a search uses from the report: when any of it changes, the matches may be different. */
 export function searchBasis(d: LostDraft) {
-  const keys = ["species", "breed", "colour", "coat", "size", "sex", "traits", "collar", "lost", "city", "time"] as const
-  return JSON.stringify([keys.map((k) => field(d, k).v), d.lostPin, d.lostPhoto?.length ?? 0, d.photoColour, d.photoBreed])
+  const keys = [
+    "species",
+    "breed",
+    "colour",
+    "coat",
+    "size",
+    "sex",
+    "traits",
+    "collar",
+    "lost",
+    "city",
+    "time",
+  ] as const
+  return JSON.stringify([
+    keys.map((k) => field(d, k).v),
+    d.lostPin,
+    d.lostPhoto?.length ?? 0,
+    d.photoColour,
+    d.photoBreed,
+  ])
 }
 
 /** The report changed since the last search: Clue offers "Check for matches again" (it never re-runs by itself). */
-export const searchOutdated = (d: LostDraft) => !!d.search?.ranAt && d.search.basis !== searchBasis(d)
+export const searchOutdated = (d: LostDraft) =>
+  !!d.search?.ranAt && d.search.basis !== searchBasis(d)
 
-export const newDraftId = () => `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+export const newDraftId = () =>
+  `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 
 /** Has the user put anything into this draft yet? An empty one isn't an "unfinished report". */
-export const draftHasContent = (d: LostDraft) => !!(d.lostPhoto || d.fields.some((f) => f.v) || d.convo?.some((m) => m.from === "me"))
+export const draftHasContent = (d: LostDraft) =>
+  !!(
+    d.lostPhoto ||
+    d.fields.some((f) => f.v) ||
+    d.convo?.some((m) => m.from === "me")
+  )
 
 export function freshDraft(): LostDraft {
   return {
@@ -231,16 +314,25 @@ export function freshDraft(): LostDraft {
   }
 }
 
-export const field = (d: { fields: Field[] }, k: FieldKey) => d.fields.find((f) => f.k === k)!
+export const field = (d: { fields: Field[] }, k: FieldKey) =>
+  d.fields.find((f) => f.k === k)!
 
 /** Corrects typos and wrong keyboard layout; returns the text and what was changed. */
 export function understand(text: string) {
   const fixed = autocorrect(text)
-  return { text: fixed, fixes: autocorrect.fixes ?? [], intent: detectIntent(fixed.toLowerCase()) }
+  return {
+    text: fixed,
+    fixes: autocorrect.fixes ?? [],
+    intent: detectIntent(fixed.toLowerCase()),
+  }
 }
 
 /** Reads a story into a copy of the draft. `merge` adds to what's there (a reply to Clue's question). */
-export function parseInto(draft: LostDraft, raw: string, opts?: { merge?: boolean; asked?: FieldKey | null }) {
+export function parseInto(
+  draft: LostDraft,
+  raw: string,
+  opts?: { merge?: boolean; asked?: FieldKey | null }
+) {
   const d = structuredClone(draft)
   const found = bindReport(d).parseStory(raw, opts)
   return { draft: d, found }
@@ -250,10 +342,14 @@ export function searchMatch(draft: LostDraft) {
   return bindReport(structuredClone(draft)).searchFound()
 }
 
-export const petLabel = (d: LostDraft) => d.pet || (d.species ? "your " + d.species : "your pet")
+export const petLabel = (d: LostDraft) =>
+  d.pet || (d.species ? "your " + d.species : "your pet")
 
 export const isMissingReq = (d: LostDraft, f: Field) =>
-  !!f.req && !f.v && !(f.k === "traits" && d.lostPhoto) && !(f.k === "city" && field(d, "lost").v)
+  !!f.req &&
+  !f.v &&
+  !(f.k === "traits" && d.lostPhoto) &&
+  !(f.k === "city" && field(d, "lost").v)
 
 export function counts(d: LostDraft) {
   const ok = d.fields.filter((f) => f.s === "ok" || f.s === "check").length
@@ -263,7 +359,15 @@ export function counts(d: LostDraft) {
 
 /* ---------- spec §6: what the report needs before AI matching ---------- */
 
-export type ReqKey = "species" | "location" | "time" | "photo" | "breed" | "size" | "colour" | "coat"
+export type ReqKey =
+  | "species"
+  | "location"
+  | "time"
+  | "photo"
+  | "breed"
+  | "size"
+  | "colour"
+  | "coat"
 export const REQ_LABEL: Record<ReqKey, string> = {
   species: "Animal",
   location: "Where it went missing",
@@ -276,7 +380,8 @@ export const REQ_LABEL: Record<ReqKey, string> = {
 }
 
 /** Photo or not decided — kept for the photo question; it no longer changes what's required. */
-export const describing = (d: LostDraft) => !d.lostPhoto && d.photoChoice === "describe"
+export const describing = (d: LostDraft) =>
+  !d.lostPhoto && d.photoChoice === "describe"
 
 /** Only dogs differ in size: cats, rabbits, birds, turtles… are all about the same, so their size isn't asked. */
 const DOG = /dog|puppy|собак|пёс|пес|щен|c[aã]o/i
@@ -289,7 +394,9 @@ export const sizeMatters = (d?: LostDraft) => {
     animal, where, when, colour, and size for a dog. A photo is optional — it only fills them in faster.
     Breed, coat, marks… make the search better. */
 export function requiredKeys(d?: LostDraft): ReqKey[] {
-  return sizeMatters(d) ? ["species", "location", "time", "size", "colour"] : ["species", "location", "time", "colour"]
+  return sizeMatters(d)
+    ? ["species", "location", "time", "size", "colour"]
+    : ["species", "location", "time", "colour"]
 }
 
 /** A kind of animal people may lose — in English, Russian or Portuguese. "SD" or "asdf" isn't one. */
@@ -301,7 +408,8 @@ export const isAnimal = (v: string) => ANIMAL.test(v.trim())
 
 export function isDone(d: LostDraft, k: ReqKey) {
   if (k === "species") return isAnimal(field(d, "species").v)
-  if (k === "location") return !!(field(d, "city").v || field(d, "lost").v || d.lostPin)
+  if (k === "location")
+    return !!(field(d, "city").v || field(d, "lost").v || d.lostPin)
   if (k === "photo") return !!d.lostPhoto
   return !!field(d, k).v
 }
@@ -310,7 +418,12 @@ export function isDone(d: LostDraft, k: ReqKey) {
 export function reportProgress(d: LostDraft) {
   const keys = requiredKeys(d)
   const missing = keys.filter((k) => !isDone(d, k))
-  return { done: keys.length - missing.length, total: keys.length, missing, ready: missing.length === 0 }
+  return {
+    done: keys.length - missing.length,
+    total: keys.length,
+    missing,
+    ready: missing.length === 0,
+  }
 }
 
 const REQ_ORDER: FieldKey[] = ["species", "name", "time"]
@@ -321,7 +434,10 @@ export function nextAsk(d: LostDraft): FieldKey | "photo" | null {
   if (!d.lostPhoto && !d.skipped.includes("photo")) return "photo"
   const r = REQ_ORDER.find((k) => isMissingReq(d, field(d, k)))
   if (r) return r
-  if (d.optionalMode) return OPT_ORDER.find((k) => !field(d, k).v && !d.skipped.includes(k)) ?? null
+  if (d.optionalMode)
+    return (
+      OPT_ORDER.find((k) => !field(d, k).v && !d.skipped.includes(k)) ?? null
+    )
   return null
 }
 
@@ -341,7 +457,12 @@ export function question(d: LostDraft, k: FieldKey | "photo") {
 }
 
 /** Sets one field from a typed or picked value. */
-export function setField(d: LostDraft, k: FieldKey, v: string, s: Field["s"] = "ok"): LostDraft {
+export function setField(
+  d: LostDraft,
+  k: FieldKey,
+  v: string,
+  s: Field["s"] = "ok"
+): LostDraft {
   const next = structuredClone(d)
   const f = field(next, k)
   f.v = v
@@ -351,10 +472,45 @@ export function setField(d: LostDraft, k: FieldKey, v: string, s: Field["s"] = "
   f.s = v ? s : f.req ? "missing" : "optional"
   if (k === "name") next.pet = v
   if (k === "species") next.species = v ? v.toLowerCase() : null
-  if (k === "lost") next.saidPlace = v || null
+  if (k === "lost") {
+    next.saidPlace = v || null
+    fillCity(next)
+  }
   // the breed knowledge base fills (or takes back) the species and size it suggested
-  if (k === "breed" || k === "age" || k === "species" || k === "size") applyBreed(next)
+  if (k === "breed" || k === "age" || k === "species" || k === "size")
+    applyBreed(next)
   return next
+}
+
+/** "Last seen" names a place whose town is known ("Jamor" → Oeiras): Area / city is filled in as a ✧ suggestion,
+    when it is empty or was filled the same way before (a new place then moves it along; a place with no known
+    town takes the suggestion back). A city the owner gave is never touched. `city` — found some other way, e.g. on
+    the map (lib/report/city-lookup). Changes the draft in place; returns whether it did. */
+export function fillCity(
+  d: LostDraft,
+  city: string | null = cityFor(field(d, "lost").v),
+  why?: string
+): boolean {
+  const c = field(d, "city")
+  if (c.v && c.inferred !== "place") return false
+  if (city) {
+    if (c.v === city) return false
+    Object.assign(c, {
+      v: city,
+      s: "check",
+      fromPhoto: false,
+      inferred: "place",
+      why: why ?? `${field(d, "lost").v} is in ${city}.`,
+    })
+    return true
+  }
+  if (c.inferred === "place" && !field(d, "lost").v) {
+    Object.assign(c, { v: "", s: c.req ? "missing" : "optional" })
+    delete c.inferred
+    delete c.why
+    return true
+  }
+  return false
 }
 
 /** Time chips → a concrete day and time ("Just now" → "Sat 28 Nov, 10:15"). */
@@ -369,12 +525,19 @@ export function setTimeChip(d: LostDraft, chip: string): LostDraft {
     exact: null,
     date: chip === "Yesterday" ? isoDay(y) : isoDay(new Date()),
     s: "ok",
-    v: chip === "Today" ? dayLabel({ date: isoDay(new Date()), part: null, exact: null }) : timeFromChip(chip),
+    v:
+      chip === "Today"
+        ? dayLabel({ date: isoDay(new Date()), part: null, exact: null })
+        : timeFromChip(chip),
   })
   return next
 }
 
-export function setTimeDate(d: LostDraft, date: string, part: string | null = null): LostDraft {
+export function setTimeDate(
+  d: LostDraft,
+  date: string,
+  part: string | null = null
+): LostDraft {
   const next = structuredClone(d)
   const f = field(next, "time")
   Object.assign(f, { chip: null, date, part, exact: null, s: "ok" })
@@ -389,7 +552,8 @@ export const DEMO_PROFILE_PET = {
   photo: "/assets/max.webp",
   breed: "Dachshund (smooth-haired)",
   colour: "Reddish brown",
-  traits: "Pedigree tattoo on the inside of the hind thigh · friendly, comes when you call “Max!”, afraid of scooters",
+  traits:
+    "Pedigree tattoo on the inside of the hind thigh · friendly, comes when you call “Max!”, afraid of scooters",
   city: "Lisbon",
   chip: "Microchip 900 000 000 000 001",
   home: "Saved in your profile · private",
@@ -399,7 +563,12 @@ export const DEMO_PROFILE_PET = {
 export type ProfilePet = typeof DEMO_PROFILE_PET & { size?: string }
 
 /** Fills only what the message didn't say; a message about another pet doesn't get the profile pet mixed in. */
-export function applyProfile(d: LostDraft, pet: ProfilePet, contact: string, email = ""): { draft: LostDraft; otherPet: boolean } {
+export function applyProfile(
+  d: LostDraft,
+  pet: ProfilePet,
+  contact: string,
+  email = ""
+): { draft: LostDraft; otherPet: boolean } {
   const next = structuredClone(d)
   const F = (k: FieldKey) => field(next, k)
   const nameSaid = F("name").v

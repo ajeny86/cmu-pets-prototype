@@ -16,7 +16,7 @@ import { lostPathFor, petStatus } from "@/lib/pet-status"
 import { currentReport, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { AiNote, LinkCard, PetPhoto, SectionTitle, speciesEmoji } from "@/components/buddy/kit"
-import { BuddyMap, MapKey, placeLL, placeName, type Pin } from "@/components/buddy/map"
+import { BuddyMap, MapKey, placeLL, placeName, spotLabel, type Pin } from "@/components/buddy/map"
 import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { centerFor, Pill, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
@@ -52,7 +52,7 @@ function PetChoice({ tint, media, title, text, action, href, onClick }: { tint: 
     <>
       {media}
       <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
-        <b className="text-[24px] leading-[34px] font-bold text-[#101036]">{title}</b>
+        <b className="text-[24px] leading-[34px] font-bold text-d-title">{title}</b>
         <span className="text-[16px] leading-6 text-[#69649a]">{text}</span>
         <span className="text-[17px] leading-[26px] font-bold text-navy underline underline-offset-[3px] group-hover:text-[#8052c1]">{action}</span>
       </span>
@@ -81,7 +81,7 @@ export function MemberChoice() {
         <BackLink href="/lost-found" className="xl:text-[17px] xl:leading-[26px] xl:text-navy xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
           Lost & Found
         </BackLink>
-        <PageTitle title="Which pet is missing?" className="xl:[&_h1]:text-[40px] xl:[&_h1]:leading-[52px] xl:[&_h1]:tracking-normal xl:[&_h1]:text-[#101036] xl:[&>p]:hidden">
+        <PageTitle title="Which pet is missing?" className="xl:[&_h1]:text-[40px] xl:[&_h1]:leading-[52px] xl:[&_h1]:tracking-normal xl:[&_h1]:text-d-title xl:[&>p]:hidden">
           {PICK_PET}
         </PageTitle>
         {/* computer (Figma D · M01): Clue, calm, says it in his bubble */}
@@ -150,7 +150,9 @@ export function MemberChoice() {
     <div className="flex flex-col gap-4 pt-2 xl:gap-0 xl:pt-0">
       <BackLink href="/lost-found">Lost & Found</BackLink>
       <PageTitle title="Are you already a member?" className="xl:mt-[30px] xl:[&_h1]:text-[46px] xl:[&_h1]:leading-[60px]">
-        Members report in seconds — your pet’s profile is already saved.
+        <span className="xl:hidden">Members report in seconds — your pet’s profile is already saved.</span>
+        {/* computer: the words of Figma D · L01 */}
+        <span className="hidden xl:inline">Sign in to use your pet’s saved details, or start a report as a guest.</span>
       </PageTitle>
       <div className="hidden grid-cols-2 gap-10 xl:mt-[60px] xl:grid">
         <DesktopActionCard
@@ -158,14 +160,14 @@ export function MemberChoice() {
           action="signin"
           onClick={signIn}
           title={s.profile ? `Continue as ${s.profile.name}` : "Sign in to your account"}
-          description="Your pet’s name, photo and the details in its profile fill in automatically. Just add when and where."
+          description="Use your pet’s saved name, photo and details. Just add where and when they went missing."
         />
         <DesktopActionCard
           wide
           action="guest"
           href="/lost-found/lost/report"
           title="Continue as guest"
-          description="No account needed. Tell the AI Guide what happened — by voice or text."
+          description="No account needed. AI-Clue will help you create a report, step by step."
         />
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
@@ -183,7 +185,10 @@ export function MemberChoice() {
           description="No account needed. Tell the AI Guide what happened — by voice or text."
         />
       </div>
-      <p className="text-xs text-muted-foreground xl:mt-10 xl:text-[14px] xl:text-d-secondary">Signing in opens the sign-in page; you come back here to pick your pet.</p>
+      <p className="text-xs text-muted-foreground xl:mt-10 xl:text-[14px] xl:text-d-secondary">
+        <span className="xl:hidden">Signing in opens the sign-in page; you come back here to pick your pet.</span>
+        <span className="hidden xl:inline">After signing in, choose your pet to continue the report.</span>
+      </p>
     </div>
   )
 }
@@ -287,9 +292,9 @@ export function LocationStep() {
         onPick={
           mode === "point"
             ? async (ll) => {
-                const name = await placeName(ll)
+                const name = await spotLabel(ll, field(d, "lost").v)
                 setDraft((x) => {
-                  const n = setField(x, "lost", name || `Pin ${ll[0].toFixed(4)}, ${ll[1].toFixed(4)}`, "ok")
+                  const n = setField(x, "lost", name, "ok")
                   n.lostPin = ll
                   return n
                 })

@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
+import { useBuddy, useHydrated } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import {
   HomeIcon,
@@ -31,7 +32,11 @@ export function TabBar({ member: memberProp, inline = false, className, ...props
   const pathname = usePathname()
   // four flat tabs for everyone: "Create account" lives in the header now (spec: Bottom Navigation)
   const member = memberProp ?? true
-  const items = member ? tabs : [tabs[0], tabs[1], null, tabs[2], tabs[3]]
+  // "My pets" is for an account: a guest only reports a lost or found animal and searches, so their bar has no My pets
+  const s = useBuddy()
+  const guest = useHydrated() && !s.profile && !inline
+  const own = guest ? tabs.filter((t) => t.href !== "/pets") : tabs
+  const items = member ? own : [own[0], own[1], null, ...own.slice(2)]
 
   return (
     <nav
@@ -75,7 +80,7 @@ export function TabBar({ member: memberProp, inline = false, className, ...props
       <div
         className={cn(
           "absolute inset-x-2.5 top-4 z-10 mx-auto grid max-w-[480px] text-center", // tabs stay together on wider screens
-          member ? "grid-cols-4" : "grid-cols-5"
+          member ? (items.length === 3 ? "grid-cols-3" : "grid-cols-4") : items.length === 4 ? "grid-cols-4" : "grid-cols-5"
         )}
       >
         {items.map((tab) =>

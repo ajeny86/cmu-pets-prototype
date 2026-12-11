@@ -8,6 +8,7 @@
    Parakeet and Whisper wait for you: they stop when you tap, or after a long silence once you've
    started speaking, so pauses between sentences don't cut you off. */
 
+import { toEnglish } from "@/lib/english"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { toast } from "@/lib/toast"
@@ -24,7 +25,9 @@ type Rec = {
   interimResults: boolean
   maxAlternatives: number
   continuous: boolean
-  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
+  onresult: (e: {
+    results: ArrayLike<ArrayLike<{ transcript: string }>>
+  }) => void
   onerror: (e: { error: string }) => void
   onend: () => void
   start(): void
@@ -33,7 +36,10 @@ type Rec = {
 
 function recogniser(): (new () => Rec) | null {
   if (typeof window === "undefined") return null
-  const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec }
+  const w = window as unknown as {
+    SpeechRecognition?: new () => Rec
+    webkitSpeechRecognition?: new () => Rec
+  }
   return w.SpeechRecognition || w.webkitSpeechRecognition || null
 }
 
@@ -43,7 +49,10 @@ let enginesP: Promise<Engines> | null = null
 export function localEngines() {
   enginesP ??= fetch("/api/transcribe", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : {}))
-    .then((j: { ok?: boolean; parakeet?: boolean }) => ({ parakeet: !!j.parakeet, whisper: !!j.ok }))
+    .then((j: { ok?: boolean; parakeet?: boolean }) => ({
+      parakeet: !!j.parakeet,
+      whisper: !!j.ok,
+    }))
     .catch(() => ({ parakeet: false, whisper: false }))
   return enginesP
 }
@@ -52,16 +61,23 @@ function parakeetDown() {
   enginesP = localEngines().then((e) => ({ ...e, parakeet: false }))
 }
 
-const canRecord = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined"
+const canRecord = () =>
+  typeof window !== "undefined" &&
+  !!navigator.mediaDevices?.getUserMedia &&
+  typeof MediaRecorder !== "undefined"
 
 const micError = (e: unknown) =>
   toast(
-    e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError")
+    e instanceof DOMException &&
+      (e.name === "NotAllowedError" || e.name === "SecurityError")
       ? "Microphone access is blocked — allow it for this site, or type"
       : "Couldn’t start the microphone — please type"
   )
 
-const getMic = () => navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+const getMic = () =>
+  navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+  })
 
 /** Has the person started speaking, and have they gone quiet? Fed a loudness (RMS) value every ~100 ms. */
 function silenceDetector() {
@@ -84,7 +100,11 @@ function silenceDetector() {
         spoke = true
         lastVoice = now
       }
-      return (spoke && now - lastVoice > END_SILENCE) || (!spoke && now - t0 > NO_SPEECH) || now - t0 > MAX_LENGTH
+      return (
+        (spoke && now - lastVoice > END_SILENCE) ||
+        (!spoke && now - t0 > NO_SPEECH) ||
+        now - t0 > MAX_LENGTH
+      )
     },
   }
 }
@@ -121,14 +141,19 @@ async function toWav16k(blob: Blob) {
   const ac = new AudioContext()
   const decoded = await ac.decodeAudioData(await blob.arrayBuffer())
   void ac.close()
-  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000)
+  const off = new OfflineAudioContext(
+    1,
+    Math.max(1, Math.ceil(decoded.duration * 16000)),
+    16000
+  )
   const src = off.createBufferSource()
   src.buffer = decoded
   src.connect(off.destination)
   src.start()
   const pcm = (await off.startRendering()).getChannelData(0)
   const out = new DataView(new ArrayBuffer(44 + pcm.length * 2))
-  const str = (o: number, s: string) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)))
+  const str = (o: number, s: string) =>
+    [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)))
   str(0, "RIFF")
   out.setUint32(4, 36 + pcm.length * 2, true)
   str(8, "WAVE")
@@ -142,7 +167,9 @@ async function toWav16k(blob: Blob) {
   out.setUint16(34, 16, true)
   str(36, "data")
   out.setUint32(40, pcm.length * 2, true)
-  pcm.forEach((v, i) => out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 0x7fff, true))
+  pcm.forEach((v, i) =>
+    out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 0x7fff, true)
+  )
   return new Blob([out.buffer], { type: "audio/wav" })
 }
 
@@ -210,7 +237,8 @@ export function useDictation({
     const det = silenceDetector()
     const timer = setInterval(() => {
       an.getFloatTimeDomainData(buf)
-      if (det.check(Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length))) stop()
+      if (det.check(Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length)))
+        stop()
     }, 100)
     const stop = () => {
       clearInterval(timer)
@@ -224,16 +252,22 @@ export function useDictation({
       void ac.close()
       setListening(false)
       // nothing loud enough heard and it's very short: nothing to send (Whisper filters noise in the rest)
-      if (!det.spoke && performance.now() - det.t0 < 1500) return toast("Didn’t catch that — try again")
+      if (!det.spoke && performance.now() - det.t0 < 1500)
+        return toast("Didn’t catch that — try again")
       setBusy(true)
       try {
         const wav = await toWav16k(new Blob(chunks, { type: rec.mimeType }))
-        const res = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav })
+        // English only: Whisper hears English, not whatever language it guesses
+        const res = await fetch("/api/transcribe?lang=en", {
+          method: "POST",
+          headers: { "Content-Type": "audio/wav" },
+          body: wav,
+        })
         if (!res.ok) throw new Error(String(res.status))
         const { text } = (await res.json()) as { text: string }
         if (!text.trim()) return toast("Didn’t catch that — try again")
-        onText?.(text.trim())
-        onDone?.(text.trim())
+        onText?.(toEnglish(text.trim()))
+        onDone?.(toEnglish(text.trim()))
       } catch {
         toast("Couldn’t turn that into text — please type")
       } finally {
@@ -260,7 +294,9 @@ export function useDictation({
     }
     let node: AudioWorkletNode
     try {
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }))
+      const url = URL.createObjectURL(
+        new Blob([WORKLET], { type: "text/javascript" })
+      )
       await ac.audioWorklet.addModule(url)
       URL.revokeObjectURL(url)
       node = new AudioWorkletNode(ac, "buddy-pcm-16k")
@@ -296,7 +332,9 @@ export function useDictation({
       pendingLen = 0
       ws.send(pcm.buffer)
     }
-    node.port.onmessage = (e: MessageEvent<{ pcm: Float32Array; rms: number }>) => {
+    node.port.onmessage = (
+      e: MessageEvent<{ pcm: Float32Array; rms: number }>
+    ) => {
       if (stopped) return
       loud += e.data.rms
       ticks++
@@ -323,8 +361,8 @@ export function useDictation({
       if (ws.readyState === WebSocket.OPEN) ws.close()
       const s = t.trim()
       if (!s) return toast("Didn’t catch that — try again")
-      onText?.(s)
-      onDone?.(s)
+      onText?.(toEnglish(s))
+      onDone?.(toEnglish(s))
     }
     const stop = () => {
       if (stopped) return
@@ -340,10 +378,13 @@ export function useDictation({
       } else finish(text)
     }
     ws.onmessage = (e) => {
-      const m = JSON.parse(String(e.data)) as { type: "partial" | "final"; text: string }
+      const m = JSON.parse(String(e.data)) as {
+        type: "partial" | "final"
+        text: string
+      }
       if (m.type === "partial") {
         text = m.text
-        if (!stopped) onText?.(text) // live, while you speak
+        if (!stopped) onText?.(toEnglish(text)) // live, while you speak
       } else finish(m.text)
     }
     ws.onclose = () => {
@@ -364,7 +405,9 @@ export function useDictation({
   const withBrowser = useCallback(() => {
     const SR = recogniser()
     if (!SR) {
-      const inApp = /WhatsApp|FBAN|FBAV|Instagram|Telegram|Line\//i.test(navigator.userAgent)
+      const inApp = /WhatsApp|FBAN|FBAV|Instagram|Telegram|Line\//i.test(
+        navigator.userAgent
+      )
       toast(
         inApp
           ? "The mic doesn’t work inside this app’s browser — open the link in Safari or Chrome"
@@ -373,7 +416,8 @@ export function useDictation({
       return
     }
     const r = new SR()
-    r.lang = navigator.language || "en-US"
+    // Clue understands English only: speech is always heard as English
+    r.lang = "en-US"
     r.interimResults = true
     r.maxAlternatives = 1
     r.continuous = true // keep listening through pauses; tap again to stop
@@ -383,7 +427,7 @@ export function useDictation({
         .map((x) => x[0].transcript)
         .join(" ")
         .replace(/\s+/g, " ")
-      onText?.(text)
+      onText?.(toEnglish(text))
     }
     r.onerror = (e) => {
       if (e.error === "aborted") return
@@ -398,7 +442,7 @@ export function useDictation({
     r.onend = () => {
       stopRef.current = null
       setListening(false)
-      if (text.trim()) onDone?.(text.trim())
+      if (text.trim()) onDone?.(toEnglish(text.trim()))
     }
     stopRef.current = () => r.stop()
     setListening(true)
@@ -414,7 +458,9 @@ export function useDictation({
   const toggle = useCallback(async () => {
     if (stopRef.current) return stopRef.current()
     if (busy) return
-    const engines = canRecord() ? await localEngines() : { parakeet: false, whisper: false }
+    const engines = canRecord()
+      ? await localEngines()
+      : { parakeet: false, whisper: false }
     if (engines.parakeet) {
       if (await withParakeet()) return
       parakeetDown()

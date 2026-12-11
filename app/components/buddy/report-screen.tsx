@@ -4,12 +4,14 @@
    Both read and write the same draft, so switching keeps everything. Clue's side runs on the app's own rules
    (lib/report/clue.ts) — no AI service needed, and the form always works without it. */
 
+import { useCityFromMap } from "@/lib/report/city-lookup"
+import { ChevronDown } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { cn } from "@/lib/utils"
-import { openReportEditor } from "@/components/buddy/report-editor"
+import { openReportEditor, REPORT_EDITED } from "@/components/buddy/report-editor"
 import { DAY_PARTS, TIME_CHIPS, isoDay, type LatLng } from "@/lib/ai/engine"
 import {
   applyProfile,
@@ -20,8 +22,10 @@ import {
   reportProgress,
   REQ_LABEL,
   searchOutdated,
+  setField,
   type ConvoMsg,
   type FieldKey,
+  type ReqKey,
   type LostDraft,
 } from "@/lib/ai/story"
 import {
@@ -33,6 +37,8 @@ import {
   OPTIONS,
   petName,
   formSnapshot,
+  afterCardEdit,
+  markCardEdit,
   resume,
   tidyConversation,
   startConversation,
@@ -74,7 +80,7 @@ import {
 } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { ClueCalm, DESK_ICON_HOVER, DESK_INPUT_STATES, DESK_LINK, DESK_LINK_XL, DeskPencil } from "@/components/buddy/desktop"
+import { ClueCalm, DeskChatHead, DESK_GLASS_SECONDARY, DESK_ICON_HOVER, DESK_INPUT_STATES, DESK_LINK, DESK_LINK_XL, deskBtn, DeskPencil, DESK_SEND, ReportThumb, SectionStatus, SendGlyph } from "@/components/buddy/desktop"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import {
   MicButton,
@@ -90,9 +96,10 @@ import {
   Pill,
   ReportFields,
   setDraft,
+  stillNeeded,
   useCurrentLocation,
 } from "@/components/buddy/lost-report"
-import { BuddyMap, placeName } from "@/components/buddy/map"
+import { BuddyMap, spotLabel } from "@/components/buddy/map"
 import { BackLink } from "@/components/buddy/page-title"
 import { Button } from "@/components/ui/button"
 
@@ -208,6 +215,22 @@ export function ReportScreen() {
   return <ReportEntry />
 }
 
+/** The draft choice the page is asking right now, so Clue's column asks the same — not the last report's
+    conversation — while it is open (null: no choice asked) */
+type DraftChoice = { drafts: LostDraft[]; pick: (id: string | null) => void }
+let draftChoice: DraftChoice | null = null
+const choiceSubs = new Set<() => void>()
+const setDraftChoice = (c: DraftChoice | null) => {
+  draftChoice = c
+  choiceSubs.forEach((f) => f())
+}
+const useDraftChoice = () =>
+  useSyncExternalStore(
+    (f) => (choiceSubs.add(f), () => void choiceSubs.delete(f)),
+    () => draftChoice,
+    () => null
+  )
+
 function ReportEntry() {
   const [offer, setOffer] = useState(() =>
     reportChosen() || sessionStorage.getItem(ON_REPORT)
@@ -239,7 +262,18 @@ function ReportEntry() {
         }}
       />
     )
-  return <ReportFlow chosen={chosen} resumed={resumed} />
+  return (
+    <>
+      <CityFromMap />
+      <ReportFlow chosen={chosen} resumed={resumed} />
+    </>
+  )
+}
+
+/** Area / city filled from the map for a "Last seen" place Clue doesn't know by name (lib/report/city-lookup). */
+function CityFromMap() {
+  useCityFromMap(useBuddy().draft)
+  return null
 }
 
 const draftTitle = (x: LostDraft) => {
@@ -267,6 +301,11 @@ function DraftChooser({
   drafts: LostDraft[]
   onPick: (id: string | null) => void
 }) {
+  // Clue's column asks the same choice while the page asks it
+  useEffect(() => {
+    setDraftChoice({ drafts, pick: onPick })
+    return () => setDraftChoice(null)
+  }, [drafts, onPick])
   const text =
     drafts.length === 1
       ? `You already have a report you started — ${draftTitle(drafts[0])}. Continue editing it, or start a new one?`
@@ -277,32 +316,41 @@ function DraftChooser({
     <div className="flex w-full flex-col gap-3 pt-2 pb-4 xl:gap-0 xl:pt-0">
       <BackLink href="/lost-found">Lost & Found</BackLink>
       <h1 className="text-h1 xl:mt-[30px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">Report a lost pet</h1>
-      <div className="mt-[109px] hidden items-start gap-[42px] pl-[30px] xl:flex">
+      {/* with Clue's column open the big Clue steps aside (globals.css): then no room is kept for him, and his words
+          are plain text under the title — no bubble pointing at nobody — with the drafts right under them */}
+      <div className="mt-[109px] hidden items-start gap-[42px] pl-[30px] xl:flex xl:[body:has([data-clue-column=split])_&]:mt-6 xl:[body:has([data-clue-column=split])_&]:gap-0 xl:[body:has([data-clue-column=split])_&]:pl-0">
         <ClueCalm width={285} />
-        <div className="mt-[101px] flex min-w-0 flex-col">
-          <div className="relative w-[780px] max-w-full rounded-[20px] border border-[#d8c8ee] bg-white px-7 py-6 text-[18px] leading-[28px] text-d-secondary">
+        <div className="mt-[101px] flex min-w-0 flex-col xl:[body:has([data-clue-column=split])_&]:mt-0">
+          <div className="relative w-[780px] max-w-full rounded-[20px] border border-[#d8c8ee] bg-white px-7 py-6 text-[18px] leading-[28px] text-d-secondary xl:[body:has([data-clue-column=split])_&]:border-0 xl:[body:has([data-clue-column=split])_&]:bg-transparent xl:[body:has([data-clue-column=split])_&]:p-0">
             {/* eslint-disable-next-line @next/next/no-img-element -- small static shape */}
-            <img src="/assets/desktop/clue-tail-left.svg" alt="" aria-hidden width={21} height={28} className="absolute top-[71px] -left-[14px]" />
-            {text}
+            <img src="/assets/desktop/clue-tail-left.svg" alt="" aria-hidden width={21} height={28} className="absolute top-[71px] -left-[14px] xl:[body:has([data-clue-column=split])_&]:hidden" />
+            {/* Figma D · S01: a heading, then what there is and what to do */}
+            <b className="block text-[24px] leading-[33px] font-bold text-d-title">Let’s pick up where you left off.</b>
+            <span className="mt-3 block text-[16px] leading-6">
+              {drafts.length === 1 ? `You already have a draft report for ${drafts[0].pet?.trim() || draftTitle(drafts[0])}.` : `You already have ${drafts.length} draft reports.`}
+              <br />
+              {drafts.length === 1 ? "Continue editing it, or start a new report." : "Continue one of them, or start a new report."}
+            </span>
           </div>
-          <ul className="mt-[15px] ml-[52px] flex flex-col gap-4">
+          <ul className="mt-[15px] ml-[52px] flex flex-col gap-4 xl:[body:has([data-clue-column=split])_&]:mt-8 xl:[body:has([data-clue-column=split])_&]:ml-0">
             {drafts.map((x, i) => (
               <li key={x.id} className="flex items-center gap-6">
                 <span className="flex w-[200px] min-w-0 flex-col gap-2">
                   <b className="truncate text-[24px] leading-[33px] font-bold text-d-title">{draftTitle(x)}</b>
                   <span className="text-[15px] text-d-secondary">Draft · {draftUpdated(x.updatedAt)}</span>
                 </span>
-                <Button
-                  variant={i === 0 ? "default" : "secondary"}
-                  className="h-11 w-[200px] rounded-[12px] text-[16px]"
+                {/* Desktop / Buttons / Button: Primary (underlined) and Secondary */}
+                <button
+                  type="button"
+                  className={cn(i === 0 ? deskBtn.primary : deskBtn.secondary, "xl:h-11 xl:w-[200px] xl:underline xl:decoration-1 xl:underline-offset-4")}
                   onClick={() => onPick(x.id!)}
                 >
                   Continue editing
-                </Button>
+                </button>
                 {i === 0 && (
-                  <Button variant="outline" className="h-11 w-[200px] rounded-[12px] text-[16px] shadow-[inset_0_0_0_1px_#c7cad5]" onClick={() => onPick(null)}>
+                  <button type="button" className={cn(deskBtn.secondary, "xl:h-11 xl:w-[200px]")} onClick={() => onPick(null)}>
                     Start a new report
-                  </Button>
+                  </button>
                 )}
               </li>
             ))}
@@ -377,6 +425,13 @@ function ReportFlow({
   const d = s.draft
   const mode = d.mode ?? "clue"
   const [cardOpen, setCardOpen] = useState(false)
+  const [fullConvo, setFullConvo] = useState(false)
+  // computer: the shared report editor saved or closed — Clue catches up with what was added there
+  useEffect(() => {
+    const on = () => act((x) => afterCardEdit(x, ctxNow()))
+    window.addEventListener(REPORT_EDITED, on)
+    return () => window.removeEventListener(REPORT_EDITED, on)
+  }, [])
   const [spot, setSpot] = useState(false)
   const [down, setDown] = useState(false)
   const started = useRef(false)
@@ -448,33 +503,47 @@ function ReportFlow({
   return (
     // computer (≥ 1280 px): Desktop · redis D · L02–L05 (Figma 1243:2039) — the report card and Clue in a column on
     // the left that stays in view, the tabs, Clue's messages and the message box on the right
+    // computer: one column of the form's width (880), centred — with Clue hidden or beside it
     <div
-      className="flex w-full flex-col gap-3 pt-2 pb-4 xl:gap-0 xl:pt-0"
+      className="flex w-full flex-col gap-3 pt-2 pb-4 xl:mx-auto xl:max-w-[880px] xl:gap-0 xl:pt-4"
       style={{ "--card-bottom": `${cardBottom}px` } as React.CSSProperties}
     >
       <BackLink href="/lost-found">Lost & Found</BackLink>
-      <div className="xl:mt-[30px]">
-        <h1 className="text-h1 lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">
+      <div className="xl:mt-6">
+        {/* computer: the design system's Heading 2 — 28/36 Bold, so the page's title doesn't compete with the buddy
+            logo above it; the sections under it step down to 20 and 18 (Figma: Typography · Manrope scale) */}
+        <h1 className="text-h1 lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px]">
           Report a lost pet
         </h1>
-        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground lg:mt-2 lg:text-[18px] lg:leading-[24px] lg:text-sub xl:mt-4 xl:text-[19px] xl:leading-[28px] xl:text-d-secondary">
+        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground lg:mt-2 lg:text-[18px] lg:leading-[24px] lg:text-sub xl:mt-2 xl:text-[16px] xl:leading-[24px] xl:text-d-secondary">
           Create a report and get help to find your pet faster.
         </p>
       </div>
-      <div className="contents xl:mt-[34px] xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-x-8">
-      <div className="contents xl:sticky xl:top-[97px] xl:mt-[70px] xl:flex xl:flex-col xl:items-center xl:gap-12">
+      {/* computer: the form itself is the report (Clue fills it from his column), so no "Your report" card beside it */}
+      <div className="contents xl:mt-[34px] xl:block">
+      <div className="contents xl:hidden">
       <div ref={cardRef} className="sticky top-2 z-30 md:top-20 xl:static xl:w-full">
-        <ReportCard d={d} open={cardOpen} setOpen={setCardOpen} />
+        <ReportCard
+          d={d}
+          open={cardOpen}
+          setOpen={(v) => {
+            // while Clue is asking, what's added in the card (a photo…) must reach Clue: it then skips that question
+            act(v ? markCardEdit : (x) => afterCardEdit(x, ctxNow()))
+            setCardOpen(v)
+          }}
+        />
       </div>
       {/* Clue, big, under the report card — the one speaking in the dialog beside */}
-      <ClueCalm width={280} className={cn("hidden", mode === "clue" && !down && "xl:block")} />
+      {/* (a computer: Clue talks in his column beside the page — the page shows the form) */}
       </div>
-      <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-6">
-      <ModeSwitch
-        mode={down ? "manual" : mode}
-        onClue={toClue}
-        onManual={toManual}
-      />
+      <div className="contents xl:flex xl:max-w-[880px] xl:min-w-0 xl:flex-col xl:gap-6">
+      <div className="contents xl:hidden">
+        <ModeSwitch
+          mode={down ? "manual" : mode}
+          onClue={toClue}
+          onManual={toManual}
+        />
+      </div>
       {down && (
         <div className="flex items-center gap-3 rounded-card bg-white p-4 shadow-soft">
           <Clue state="no-results" width={56} alt="" className="xl:hidden" />
@@ -497,11 +566,24 @@ function ReportFlow({
           </div>
         </div>
       )}
-      {mode === "clue" && !down ? (
-        <>
+      {mode === "clue" && !down && (
+        // phone and tablet: the conversation here; a computer has it in Clue's column (ReportCluePanel) and shows the
+        // form, which fills in as they talk
+        <div className="contents xl:hidden">
+          <DeskReportHelps />
+          <div className="hidden justify-end xl:-mt-2 xl:flex">
+            <button type="button" aria-expanded={fullConvo} onClick={() => setFullConvo(!fullConvo)} className={cn(DESK_LINK, "text-[16px] leading-6 xl:mr-4")}>
+              {fullConvo ? "Show the latest messages" : "View full conversation"}
+            </button>
+          </div>
           <Conversation
+            full={fullConvo}
             d={d}
-            onEdit={() => openReportEditor() || setCardOpen(true)}
+            onEdit={() => {
+              if (openReportEditor()) return
+              act(markCardEdit)
+              setCardOpen(true)
+            }}
             onSpot={() => setSpot(true)}
           />
           {/* asked where the conversation is, right above where you type */}
@@ -532,16 +614,133 @@ function ReportFlow({
               search.
             </p>
           )}
-        </>
-      ) : (
-        <>
-          <SameReport d={d} beside={false} />
-          <ManualForm d={d} onClue={toClue} />
-        </>
+        </div>
       )}
+      <div className={cn("contents", mode === "clue" && !down && "hidden xl:contents")}>
+        {/* a computer asks it only in Clue's column (ReportCluePanel), not over the form */}
+        <div className="contents xl:hidden">
+          <SameReport d={d} beside={false} />
+        </div>
+        <div id="report-form" className="contents xl:block xl:scroll-mt-24">
+          <ManualForm d={d} onClue={toClue} />
+        </div>
+      </div>
       {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
       </div>
       </div>
+    </div>
+  )
+}
+
+/** Computer: Clue's column on the lost report page. The report's own conversation is here — photo, questions, his
+    choices — and every answer goes straight into the form on the page, which the owner sees fill in beside it. */
+export function ReportCluePanel({ className, wide = false }: { className?: string; wide?: boolean }) {
+  const s = useBuddy()
+  const ready = useHydrated()
+  const d = s.draft
+  const [spot, setSpot] = useState(false)
+  // the conversation carries on here, even when the form was used before
+  useEffect(() => {
+    if (ready && (getState().draft.mode ?? "clue") !== "clue") act((x) => resume(x, ctxNow()))
+  }, [ready])
+  const choice = useDraftChoice()
+  if (!ready) return null
+  if (choice)
+    return <DraftChoiceInColumn choice={choice} wide={wide} className={className} />
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 flex-col gap-4",
+        // expanded: everything in one column up to 1200 px wide; the messages scroll on the whole width
+        wide && "[&>*:not([data-conv])]:mx-auto [&>*:not([data-conv])]:w-full [&>*:not([data-conv])]:max-w-[min(1200px,calc(100%-48px))]",
+        className
+      )}
+    >
+      <DeskChatHead />
+      <p className="-mt-1 text-[13px] leading-[18px] font-semibold text-d-secondary">
+        Working on · <b className="font-bold text-[#6b3fb0]">Lost pet report</b>
+      </p>
+      <Conversation
+        fill
+        wide={wide}
+        d={d}
+        onEdit={() => document.getElementById("report-form")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        onSpot={() => setSpot(true)}
+      />
+      <SameReport d={d} />
+      <InputBar onSend={(text) => act((x) => userSays(x, ctxNow(), text))} />
+      {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
+    </div>
+  )
+}
+
+/** Clue's column while the page asks which draft to continue: he asks the same, with the same choices; a typed
+    answer ("Rex", "the cat", "a new one") picks too */
+function DraftChoiceInColumn({
+  choice,
+  wide,
+  className,
+}: {
+  choice: DraftChoice
+  wide: boolean
+  className?: string
+}) {
+  const { drafts, pick } = choice
+  const [unsure, setUnsure] = useState(false)
+  const answer = (text: string) => {
+    const t = text.toLowerCase()
+    if (/\b(new|start|another|fresh)\b/.test(t)) return pick(null)
+    const hit = drafts.filter((x) => {
+      const name = (x.pet || field(x, "name").v || "").toLowerCase().trim()
+      const sp = (field(x, "species").v || x.species || "").toLowerCase()
+      return (name && t.includes(name)) || (sp && new RegExp(`\\b${sp}\\b`).test(t))
+    })
+    if (hit.length === 1) return pick(hit[0].id!)
+    setUnsure(true)
+  }
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 flex-col gap-4",
+        wide && "[&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[min(1200px,calc(100%-48px))]",
+        className
+      )}
+    >
+      <DeskChatHead />
+      <p className="-mt-1 text-[13px] leading-[18px] font-semibold text-d-secondary">
+        Working on · <b className="font-bold text-[#6b3fb0]">Lost pet report</b>
+      </p>
+      <div className="clue-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+        <div className={cn("speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-4 pl-4 text-[15px] leading-[21px] text-navy shadow-soft", DESK_BUBBLE)}>
+          <ClueTail />
+          <ClueName />
+          <p>
+            Let’s pick up where you left off.{" "}
+            {drafts.length === 1
+              ? `You already have a draft report for ${draftTitle(drafts[0])}. Continue editing it, or start a new report?`
+              : `You already have ${drafts.length} draft reports. Which one shall we continue — or start a new report?`}
+          </p>
+          {unsure && (
+            <p>Which one? Tell me the pet’s name or the animal, or press a button.</p>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          {drafts.map((x, i) => (
+            <button
+              key={x.id}
+              type="button"
+              className={cn(i === 0 ? deskBtn.primary : deskBtn.secondary, "w-full")}
+              onClick={() => pick(x.id!)}
+            >
+              Continue {draftTitle(x)}
+            </button>
+          ))}
+          <button type="button" className={cn(deskBtn.secondary, "w-full")} onClick={() => pick(null)}>
+            Start a new report
+          </button>
+        </div>
+      </div>
+      <InputBar photos={false} onSend={answer} />
     </div>
   )
 }
@@ -694,10 +893,8 @@ function ReportCard({
             className={d.lostPhoto ? undefined : "bg-transparent"}
           />
         </span>
-        {!d.lostPhoto && (
-          // eslint-disable-next-line @next/next/no-img-element -- small static icon
-          <img src="/assets/desktop/report-document.svg" alt="" width={40} height={40} className="hidden xl:block" />
-        )}
+        {/* computer: no photo yet → the shared empty-pet placeholder (Desktop / Report thumbnail), never another pet's photo */}
+        {!d.lostPhoto && <ReportThumb photo={null} className="hidden xl:grid" />}
         <span className="flex min-w-0 flex-1 flex-col xl:contents">
           <b className={cn("truncate text-[16px] lg:text-[20px] lg:leading-[26px] xl:leading-[30px] xl:font-bold xl:whitespace-normal xl:text-d-title", d.pet ? "xl:text-[20px]" : "xl:text-[22px]")}>
             Your report{d.pet ? `: ${d.pet}` : ""}
@@ -821,7 +1018,7 @@ function PhotoButton({
       <Button
         size={primary ? "default" : "sm"}
         variant={primary ? "default" : "outline"}
-        className={primary ? "w-full xl:h-12 xl:w-[190px] xl:text-[16px]" : "w-fit"}
+        className={primary ? cn("w-full", DESK_REPLY_SECONDARY) : "w-fit"}
         disabled={busy}
         aria-busy={busy}
         onClick={() => ref.current?.click()}
@@ -878,7 +1075,8 @@ export function ModeSwitch({
   const tab =
     "flex-1 cursor-pointer rounded-full px-3 py-2 text-[13.5px] font-bold transition-colors lg:flex-none lg:rounded-none lg:border-b-[3px] lg:border-transparent lg:bg-transparent lg:px-3 lg:pt-1 lg:pb-2 lg:text-[18px] lg:text-navy lg:hover:bg-transparent lg:aria-selected:border-[#b584fd] " +
     // computer: Desktop / Mode tab — lilac plates; the chosen one a stronger lilac with navy text
-    "xl:h-11 xl:rounded-[12px] xl:border-b-0 xl:bg-[#f7f4fc] xl:px-[18px] xl:py-0 xl:text-[16px] xl:text-d-secondary xl:hover:bg-[#d6c4f2] xl:hover:text-navy xl:aria-selected:bg-[#e5daf8] xl:aria-selected:text-navy xl:aria-selected:hover:bg-[#d6c4f2]"
+    // (Figma D · L02 / L04: Desktop / Controls / Choice — the chosen way a lilac pill, the other just its navy words)
+    "xl:h-11 xl:rounded-full xl:border-b-0 xl:bg-white xl:px-[25px] xl:py-0 xl:text-[16px] xl:text-[#10288b] xl:hover:bg-[#f2edfa] xl:hover:text-[#10288b] xl:aria-selected:bg-[#e6daf8] xl:aria-selected:text-[#10288b] xl:aria-selected:hover:bg-[#e6daf8]"
   return (
     <div role="tablist" aria-label={label} className="flex gap-1 lg:gap-8 xl:gap-3">
       <button
@@ -892,7 +1090,8 @@ export function ModeSwitch({
         )}
       >
         <span className="lg:hidden">✧ Clue</span>
-        <span className="hidden lg:inline">With Clue</span>
+        <span className="hidden lg:inline xl:hidden">With Clue</span>
+        <span className="hidden xl:inline">With AI-Clue</span>
       </button>
       <button
         role="tab"
@@ -916,33 +1115,218 @@ export function ModeSwitch({
 
 const NEEDED: FieldKey[] = ["species", "city", "lost", "time", "size", "colour"]
 
+/** Computer (Figma D · L04 / L05): the optional details folded into three sections; the heading + chevron opens one. */
+const DESK_GROUPS: { title: string; keys: FieldKey[] }[] = [
+  { title: "Identifying details", keys: ["name", "breed", "sex", "age", "chip", "collar"] },
+  { title: "Appearance", keys: ["coat", "traits"] },
+  { title: "Contact details", keys: ["email", "contact", "home"] },
+]
+
 function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
+  const rest = d.fields.map((f) => f.k).filter((k) => !NEEDED.includes(k))
   return (
     <div className="flex flex-col gap-3 xl:gap-4">
-      <h2 className="text-section xl:text-[22px] xl:leading-[30px] xl:font-bold xl:text-d-title">Needed to start the search</h2>
+      {/* computer: the photo first — Clue asks for it first, since it fills in most of the form (optional) */}
+      <section className="hidden flex-col gap-3 xl:mb-8 xl:flex">
+        {/* type scale: Section 20/28 Bold; the note Body compact 16/24 */}
+        <h2 className="text-[20px] leading-[28px] font-bold text-navy">Photo</h2>
+        <p className="-mt-1.5 text-[16px] leading-[24px] text-d-secondary">
+          Optional — but the quickest start: AI-Clue fills in the animal, its colour and other visible details from it.
+        </p>
+        <DeskPhoto d={d} />
+      </section>
+      <h2 className="text-section xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-navy">Needed to start the search</h2>
       <ReportFields d={d} keys={NEEDED} />
       {/* right under the required fields — not after all the optional ones */}
       <NextStep d={d} />
-      <h2 className="mt-4 text-section xl:mt-10 xl:text-[22px] xl:leading-[30px] xl:font-bold xl:text-d-title">Photo and more details</h2>
-      <p className="-mt-2 text-[13px] text-muted-foreground xl:-mt-1.5 xl:text-[14px] xl:text-d-secondary">
+      <h2 className="mt-4 text-section xl:mt-5 xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-navy">
+        <span className="xl:hidden">Photo and more details</span>
+        <span className="hidden xl:inline">More details</span>
+      </h2>
+      <p className="-mt-2 text-[13px] text-muted-foreground xl:-mt-1.5 xl:text-[16px] xl:leading-[24px] xl:text-d-secondary">
         Optional — they help people recognise your pet.
       </p>
-      <PhotoRow d={d} />
-      <ReportFields
-        d={d}
-        keys={d.fields.map((f) => f.k).filter((k) => !NEEDED.includes(k))}
-      />
-      <Button variant="outline" className="self-center" onClick={onClue}>
-        ✧ Continue with Clue
+      <div className="xl:hidden">
+        <PhotoRow d={d} />
+      </div>
+      <div className="xl:hidden">
+        <ReportFields d={d} keys={rest} />
+      </div>
+      <div className="hidden flex-col xl:mt-2 xl:flex xl:gap-2">
+        {DESK_GROUPS.map((g, i) => (
+          <DeskSection
+            key={g.title}
+            d={d}
+            title={g.title}
+            // a field that isn't in any group still has a place: the first one
+            keys={i === 0 ? [...g.keys, ...rest.filter((k) => !DESK_GROUPS.some((x) => x.keys.includes(k)))] : g.keys}
+          />
+        ))}
+      </div>
+      <Button variant="outline" className="self-center xl:hidden" onClick={onClue}>
+        <span aria-hidden>✧ </span>Continue with Clue
       </Button>
+      <ReviewAndPublish d={d} />
     </div>
+  )
+}
+
+/** One folded group of optional details. It opens by itself when it holds a field the search still needs. */
+function DeskSection({ d, title, keys }: { d: LostDraft; title: string; keys: FieldKey[] }) {
+  const needs = keys.some((k) => stillNeeded(d, k))
+  const [open, setOpen] = useState(needs)
+  const shown = open || needs
+  return (
+    <section className="flex flex-col">
+      {/* the heading and the chevron beside it are one toggle (Figma: no Expand / Collapse link at the far right) */}
+      <h3 className="flex min-h-[52px] items-center">
+        <button
+          type="button"
+          aria-expanded={shown}
+          onClick={() => setOpen(!shown)}
+          className="group flex cursor-pointer items-center gap-2 text-left text-[18px] leading-[28px] font-semibold text-navy outline-none focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#765f9a]"
+        >
+          {title}
+          <ChevronDown
+            size={20}
+            aria-hidden
+            className={cn("shrink-0 text-d-secondary transition-transform group-hover:text-[#10288b]", !shown && "-rotate-90")}
+          />
+          <span className="sr-only">{shown ? " (collapse)" : " (expand)"}</span>
+        </button>
+      </h3>
+      {shown && <ReportFields d={d} keys={keys} />}
+    </section>
+  )
+}
+
+/** Computer (Figma D · L04 / L05 / M02b): the photo, or an empty frame, with a line on what it's for and one action. */
+/** Figma: Desktop / Shared / Add photo — a small button, 36 high, 13 px bold; Change and Remove take its shape */
+const PHOTO_BTN =
+  "inline-flex h-9 cursor-pointer items-center gap-2 rounded-[12px] border pr-4 pl-3 text-[13px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765f9a] disabled:cursor-default disabled:opacity-60"
+
+function DeskPhoto({ d }: { d: LostDraft }) {
+  const busy = usePhotoBusy()
+  const file = useRef<HTMLInputElement>(null)
+  const pick = () => file.current?.click()
+  return (
+    <div className="hidden items-center gap-5 xl:flex">
+      {d.lostPhoto ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL or the profile photo)
+        <img src={d.lostPhoto} alt="" className="size-28 shrink-0 rounded-[18px] object-cover" />
+      ) : (
+        <ReportThumb photo={null} className="size-28 shrink-0 rounded-[18px] bg-[#f1ebfc] [&_img]:size-16" />
+      )}
+      <div className="flex min-w-0 flex-col items-start gap-3">
+        {busy ? (
+          <PhotoLoading />
+        ) : (
+          <p className="text-[17px] leading-[26px] text-d-secondary">
+            {d.photoNote ??
+              (d.lostPhoto
+                ? d.submitted
+                  ? "It’s shown on your published report."
+                  : "It stays private until you publish."
+                : d.submitted
+                  ? "A photo helps people recognise your pet. It’s shown on your published report."
+                  : "A photo helps people recognise your pet. It stays private until you publish.")}
+          </p>
+        )}
+        {d.lostPhoto ? (
+          // the same small buttons as "Add photo": Change (the edit pencil) and Remove (the destructive colour). What
+          // was filled in from the photo stays — the owner can change those fields.
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" disabled={busy} onClick={pick} className={cn(PHOTO_BTN, "border-[#ddcfef] bg-[#f2edfa] text-d-title hover:bg-[#e9e0f8]")}>
+              <DeskPencil className="size-4 text-navy" />
+              Change
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const was = getState().draft
+                setDraft((x) => ({ ...x, lostPhoto: null, photoNote: null, photoChoice: undefined }))
+                toast("Photo removed", {
+                  label: "Undo",
+                  run: () =>
+                    setDraft((x) => ({ ...x, lostPhoto: was.lostPhoto, photoNote: was.photoNote, photoChoice: was.photoChoice })),
+                })
+              }}
+              className={cn(PHOTO_BTN, "border-[#e3c3cc] bg-white text-[#9b2e49] hover:bg-[#fceef2]")}
+            >
+              Remove
+            </button>
+          </div>
+        ) : (
+          // Figma: Desktop / Shared / Add photo — lilac, 36 high, a camera and the label
+          <button
+            type="button"
+            disabled={busy}
+            onClick={pick}
+            className={cn(PHOTO_BTN, "border-[#ddcfef] bg-[#f2edfa] text-d-title hover:bg-[#e9e0f8]")}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            <img src="/assets/desktop/add-photo-camera.svg" alt="" width={20} height={20} />
+            Add photo
+          </button>
+        )}
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ""
+            if (!f) return
+            await addLostPhoto(f)
+            setDraft((x) => ({ ...x, photoChoice: "photo" }))
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Computer (Figma D · L04 / L05): "Review & publish my report" at the end of the form, a secondary button. Until the
+    search can start it points back to what's still missing; after that it sits beside "Search for my pet". */
+function ReviewAndPublish({ d }: { d: LostDraft }) {
+  const ready = reportProgress(d).ready
+  // once the search can start, it sits beside "Search for my pet" (NextStep) — not twice on the page
+  if (d.submitted || ready) return null
+  return (
+    <button
+      type="button"
+      aria-describedby="still-needed"
+      onClick={() => {
+        const line = document.getElementById("still-needed")
+        line?.scrollIntoView({ behavior: "smooth", block: "center" })
+        toast("Fill in what’s needed to start the search first")
+      }}
+      className={cn(deskBtn.secondary, "mt-8 hidden self-start xl:inline-flex xl:w-64")}
+    >
+      Review & publish my report
+    </button>
   )
 }
 
 /** The form's search button: the full width on a phone; on a tablet or computer a normal-sized button under the
     inputs (148px = the label column + gap of the field rows), not a bar across the whole form. */
 const WIDE_ONLY_ON_PHONE =
-  "md:min-w-64 md:self-start md:px-8 xl:h-12 xl:w-64 xl:text-[16px] xl:data-[variant=green]:bg-primary xl:data-[variant=green]:shadow-none xl:data-[variant=green]:hover:bg-[#254bc2]"
+  "md:min-w-64 md:self-start md:px-8 xl:h-12 xl:w-64 xl:self-start xl:text-[16px]"
+
+/** What's still missing, in the computer's sentence. */
+const DESK_MISSING: Record<ReqKey, string> = {
+  species: "the animal",
+  location: "where your pet was last seen",
+  time: "when your pet went missing",
+  photo: "a photo",
+  breed: "the breed or type",
+  size: "size",
+  colour: "main colour",
+  coat: "the coat",
+}
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`)
 
 /** What happens next: "all set — search", or what's still needed. Once ready it sticks under the report card,
     so the one "Search for my pet" stays in reach while the optional fields scroll up beneath it. */
@@ -952,23 +1336,28 @@ function NextStep({ d }: { d: LostDraft }) {
   // not ready yet: the button is there but can't be pressed, and the line above it says what's still missing
   if (!p.ready)
     return (
-      <div className="flex flex-col gap-2 pt-2 pb-3 md:pl-[148px] xl:gap-[19px] xl:pl-[168px]">
+      <div className="flex flex-col gap-2 pt-2 pb-3 md:pl-[148px] xl:gap-[19px] xl:pl-0">
         {/* the fields by the names they have in the form, so they're easy to find above */}
-        <p id="still-needed" className="text-[14px] text-foreground xl:text-[13px] xl:text-d-secondary">
-          To start the search, fill in:{" "}
-          <b className="text-magenta">
-            {p.missing
-              .map((k) =>
-                // either of the two place fields (or a pin) is enough
-                k === "location" ? "Area / city or Last seen" : REQ_LABEL[k]
-              )
-              .join(", ")}
-          </b>
+        <p id="still-needed" className="text-[14px] text-foreground xl:text-[14px] xl:text-[#38816b]">
+          <span className="xl:hidden">
+            To start the search, fill in:{" "}
+            <b className="text-magenta">
+              {p.missing
+                .map((k) =>
+                  // either of the two place fields (or a pin) is enough
+                  k === "location" ? "Area / city or Last seen" : REQ_LABEL[k]
+                )
+                .join(", ")}
+            </b>
+          </span>
+          {/* computer (Figma D · L04 / M02b): one plain sentence — "To start the search, add size and main colour." */}
+          <span className="hidden xl:inline">To start the search, add {andList(p.missing.map((k) => DESK_MISSING[k]))}.</span>
         </p>
         <Button
           variant="green"
           disabled
           aria-describedby="still-needed"
+          // computer (Figma: Desktop / Buttons / Button · Disabled): grey, 256 × 48
           className={WIDE_ONLY_ON_PHONE}
         >
           {publishesNow(d) ? "Publish on the map & search" : "Search for my pet"}
@@ -977,18 +1366,22 @@ function NextStep({ d }: { d: LostDraft }) {
     )
   const outdated = searchOutdated(d)
   return (
-    <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl md:pl-[148px] xl:top-[73px] xl:mx-0 xl:gap-[19px] xl:bg-white/90 xl:px-0 xl:pl-[168px]">
-      <p className="flex items-center gap-2 text-[14px] font-bold text-teal xl:text-[13px] xl:font-normal xl:text-[#188166]">
+    // computer: in place under the required fields (not stuck to the top), two actions that don't compete —
+    // the search (green, the main one) and the report (white glass, secondary)
+    <div className="sticky top-[var(--card-bottom)] z-20 -mx-1 flex flex-col gap-2 bg-tint/90 px-1 pt-2 pb-3 backdrop-blur-xl md:pl-[148px] xl:static xl:mx-0 xl:gap-[19px] xl:bg-transparent xl:px-0 xl:pl-0 xl:backdrop-blur-none">
+      <p className="flex items-center gap-2 text-[14px] font-bold text-teal xl:text-[16px] xl:leading-[24px] xl:font-normal xl:text-[#188166]">
         <span
-          className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold"
+          className="grid size-[18px] place-items-center rounded-full bg-match-soft text-[11px] font-extrabold xl:hidden"
           aria-hidden
         >
           ✓
         </span>
-        {outdated
-          ? "Your report has been updated."
-          : "All required fields are filled."}
+        {/* computer: the design system's thin green check (Desktop / Status / Section completion) */}
+        <SectionStatus done size={20} className="hidden xl:block" />
+        {outdated ? "Your report has been updated." : "All required fields are filled."}
+        <span className="hidden xl:inline">Your details are saved.</span>
       </p>
+      <div className="contents xl:flex xl:flex-wrap xl:items-center xl:gap-3">
       {d.search?.ranAt && !outdated ? (
         <Button
           className={WIDE_ONLY_ON_PHONE}
@@ -1009,6 +1402,12 @@ function NextStep({ d }: { d: LostDraft }) {
               : "Search for my pet"}
         </Button>
       )}
+      {!d.submitted && (
+        <button type="button" onClick={() => router.push(SEARCH.publish)} className={cn(deskBtn.secondary, "hidden xl:inline-flex xl:w-64")}>
+          Review & publish my report
+        </button>
+      )}
+      </div>
     </div>
   )
 }
@@ -1019,12 +1418,33 @@ function Conversation({
   d,
   onEdit,
   onSpot,
+  full = false,
+  fill = false,
+  wide = false,
 }: {
   d: LostDraft
   onEdit: () => void
   onSpot: () => void
+  /** a computer: the whole conversation, not just the latest messages in their window */
+  full?: boolean
+  /** in Clue's column: the messages take the column's height and scroll there */
+  fill?: boolean
+  /** Clue expanded to the whole width: the messages use the width (up to 1200 px, in the middle on a very wide
+      screen), so the owner's answers, the input and the scrollbar line up at the right edge */
+  wide?: boolean
 }) {
   const end = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  // a computer (Figma D · L02 / L03): the messages scroll in their own window, so the latest is followed there
+  // without moving the page; elsewhere (and with the whole conversation open) the page follows them
+  const follow = (smooth: boolean) => {
+    const el = box.current
+    if (el && el.scrollHeight > el.clientHeight + 1) {
+      el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" })
+      return
+    }
+    end.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" })
+  }
   const { speaking, toggle } = useReadAloud()
   const msgs = d.convo ?? []
   // a new report opens at the top, so the title, the report card and Clue's hello are what the owner sees first;
@@ -1040,18 +1460,36 @@ function Conversation({
     const before = seen.current
     seen.current = msgs.length
     if (before === null) {
-      if (answered) end.current?.scrollIntoView({ block: "end" })
+      // a computer: the window opens at the latest message; the page itself stays at the top
+      const el = box.current
+      if (el && el.scrollHeight > el.clientHeight + 1) el.scrollTop = el.scrollHeight
+      else if (answered) end.current?.scrollIntoView({ block: "end" })
       return
     }
-    if (before && msgs.length > before)
-      end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+    if (before && msgs.length > before) follow(true)
   }, [msgs.length, answered])
   // a photo can take half a minute to load and read: Clue says so, so the page doesn't look frozen
   useEffect(() => {
-    if (busy) end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+    if (busy) follow(true)
   }, [busy])
   return (
-    <div className="flex flex-col gap-2 py-1 lg:gap-6 xl:py-0" aria-live="polite">
+    <div
+      ref={box}
+      data-conv
+      className={cn(
+        "flex flex-col gap-2 py-1 lg:gap-6 xl:-mx-5 xl:gap-4 xl:px-5 xl:py-1",
+        // (Figma: "Conversation viewport · Vertical scroll" — 224 px on a 950 px screen, more on a taller one)
+        fill
+          ? cn(
+              // the left padding keeps the bubbles' tails and shadows from being cut off
+              "clue-scroll min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain xl:mx-0 xl:pr-2 xl:pl-3",
+              // right: less by the scrollbar and the answer's tail, so the owner's answers end where the input ends
+              wide && "xl:pr-[max(3px,calc((100%-1200px)/2-21px))] xl:pl-[max(24px,calc((100%-1200px)/2))]"
+            )
+          : !full && "xl:max-h-[max(224px,calc(100svh-726px))] xl:overflow-x-clip xl:overflow-y-auto xl:overscroll-contain"
+      )}
+      aria-live="polite"
+    >
       {msgs.map((m, i) =>
         m.from === "me" ? (
           <MyMessage key={m.id} m={m} />
@@ -1129,6 +1567,35 @@ export function ReadButton({
         )}
       </svg>
     </button>
+  )
+}
+
+/** Computer (Figma D · L02 / L03, Desktop / Report / Persistent benefits 1788:10539): what the report does, always above
+    the conversation — four lines with small icons, not a message from AI-Clue. */
+const REPORT_HELPS = [
+  { icon: "report-help-search", text: "Search found pets nearby" },
+  { icon: "report-help-database", text: "Add your pet to our database" },
+  { icon: "report-help-poster", text: "Create a printable poster" },
+  { icon: "report-help-share", text: "Make a post for social media" },
+]
+function DeskReportHelps() {
+  return (
+    <section aria-labelledby="report-helps" className="hidden flex-col gap-3 rounded-[24px] bg-[#f5f0fc] px-6 py-5 xl:flex">
+      <h2 id="report-helps" className="text-[20px] leading-7 font-bold text-[#10288b]">
+        Here’s how your report helps
+      </h2>
+      <ul className="flex flex-col gap-2">
+        {REPORT_HELPS.map((b) => (
+          <li key={b.icon} className="flex items-center gap-3 text-[17px] leading-[26px] text-d-secondary">
+            <span className="grid size-6 shrink-0 place-items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon from the design system */}
+              <img src={`/assets/desktop/${b.icon}.svg`} alt="" className="max-h-6 max-w-6" />
+            </span>
+            {b.text}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -1239,7 +1706,8 @@ function ClueMessage({
   // the first message: a big Clue next to it (a computer: bigger, beside a wide bubble)
   if (m.data?.hero)
     return (
-      <div className="flex items-end gap-2 lg:items-start lg:gap-6">
+      // a computer (Figma D · L02 / L03): no hello here — "Here’s how your report helps" stays above the conversation
+      <div className="flex items-end gap-2 lg:items-start lg:gap-6 xl:hidden">
         <Clue
           state="hello"
           width={140}
@@ -1345,10 +1813,16 @@ const DESK_BUBBLE =
 /** ≥ 1280 px: Desktop / Clue / Adaptive message — as wide as its text (360–640 px), never stretched across the column */
 const DESK_FIT = "xl:w-fit xl:min-w-[360px] xl:max-w-[640px] xl:self-start"
 
-/** Clue's quick answers on a computer: 48 high plates — navy for the main one, lilac for the rest (Desktop /
-    Interactive / Upload photo, Answer questions). */
+/** Figma D · L02: a reply to AI-Clue as a Secondary button — matte silver glass, navy words, lilac glass on hover. */
+const DESK_REPLY_SECONDARY = cn(
+  "xl:h-12 xl:w-[190px] xl:rounded-[14px] xl:text-[16px] xl:leading-6 xl:font-bold xl:no-underline",
+  DESK_GLASS_SECONDARY
+)
+
+/** Clue's quick answers on a computer (Figma D · L03 "Show Estrela map" / "Keep it as it is"): 48 high — the main
+    one a Secondary button (matte silver glass, lilac glass on hover), the rest lilac plates. */
 const REPLIES_DESK =
-  "xl:gap-4 xl:pl-0 xl:[&_button]:h-12 xl:[&_button]:rounded-[14px] xl:[&_button]:px-6 xl:[&_button]:text-[15px] xl:[&_button]:font-bold xl:[&_button:not([data-variant=default]):not([data-variant=green])]:bg-[#e7deff] xl:[&_button:not([data-variant=default]):not([data-variant=green])]:text-navy xl:[&_button:not([data-variant=default]):not([data-variant=green])]:shadow-none xl:[&_button:not([data-variant=default]):not([data-variant=green]):hover]:bg-d-hover xl:[&_button[aria-pressed=true]]:bg-navy xl:[&_button[aria-pressed=true]]:text-white xl:[&_button[data-variant=default]]:bg-navy xl:[&_button[data-variant=default]]:text-white xl:[&_button[data-variant=default]:hover]:bg-[#254bc2]"
+  "xl:gap-4 xl:pl-0 xl:[&_button]:h-12 xl:[&_button]:rounded-[14px] xl:[&_button]:px-6 xl:[&_button]:text-[16px] xl:[&_button]:leading-6 xl:[&_button]:font-bold xl:[&_button]:text-[#10288b] xl:[&_button:not([data-variant=default]):not([data-variant=green])]:bg-[#e7deff] xl:[&_button:not([data-variant=default]):not([data-variant=green])]:shadow-none xl:[&_button:not([data-variant=default]):not([data-variant=green]):hover]:bg-d-hover xl:[&_button[aria-pressed=true]]:bg-[#e6daf8] xl:[&_button[data-variant=default]]:border xl:[&_button[data-variant=default]]:border-[rgb(148_140_170/0.35)] xl:[&_button[data-variant=default]]:bg-transparent xl:[&_button[data-variant=default]]:bg-[linear-gradient(180deg,rgb(255_255_255/0.78),rgb(234_232_241/0.7))] xl:[&_button[data-variant=default]]:shadow-[0_2px_8px_rgb(81_75_122/0.1),inset_0_1px_0_rgb(255_255_255/0.7)] xl:[&_button[data-variant=default]]:backdrop-blur-[12px] xl:[&_button[data-variant=default]]:transition-[color,box-shadow,border-color] xl:[&_button[data-variant=default]:hover]:border-[rgb(96_66_184/0.45)] xl:[&_button[data-variant=default]:hover]:bg-[linear-gradient(180deg,rgb(140_110_216/0.9),rgb(117_86_200/0.94))] xl:[&_button[data-variant=default]:hover]:text-white xl:[&_button[data-variant=default]:hover]:shadow-[0_3px_10px_rgb(96_66_184/0.2),inset_0_1px_0_rgb(255_255_255/0.22)]"
 
 /** the help list's icons on a computer (Desktop / Icon / …) */
 const HELP_ICON: Record<string, string> = {
@@ -1402,7 +1876,8 @@ function AskingText({ text }: { text: string }) {
 function ClueName() {
   return (
     <span className="hidden text-[15px] leading-[20px] font-extrabold lg:block xl:text-[16px] xl:leading-[22px] xl:font-semibold xl:text-navy">
-      Clue
+      <span className="xl:hidden">Clue</span>
+      <span className="hidden xl:inline">AI-Clue</span>
     </span>
   )
 }
@@ -1461,8 +1936,8 @@ function PhotoChoice({ m, d }: { m: ConvoMsg; d: LostDraft }) {
       />
       <Button
         variant="outline"
-        // computer: Desktop / Interactive / Answer questions — a lilac plate beside Upload photo
-        className="w-full xl:h-12 xl:w-[190px] xl:bg-[#e7deff] xl:text-[16px] xl:shadow-none xl:hover:bg-d-hover xl:hover:shadow-[inset_0_0_0_1.5px_var(--d-hover-line)]"
+        // computer (Figma D · L02): Upload photo and Answer questions — two Secondary buttons, the words underlined
+        className={cn("w-full", DESK_REPLY_SECONDARY)}
         onClick={() =>
           say(
             { type: "photo", to: "describe" },
@@ -1628,7 +2103,7 @@ function Replies({
       )
     case "complete":
       return (
-        <div className="flex max-w-[min(90%,520px)] flex-col gap-1.5">
+        <div className="flex max-w-[min(90%,520px)] flex-col gap-1.5 xl:w-full xl:max-w-[440px] xl:gap-3">
           {m.data?.back ? (
             <Button
               className="w-full"
@@ -1655,22 +2130,31 @@ function Replies({
                   : "Search for my pet"}
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full"
-            onClick={onEdit}
-          >
+          {/* phone and tablet: white pills under the main one; a computer: two white-glass Secondary buttons side by
+              side under it, so the green search stays the one main action */}
+          <Button variant="outline" size="sm" className="w-full xl:hidden" onClick={onEdit}>
             Review & edit report
           </Button>
           <Button
             variant="outline"
             size="sm"
-            className="w-full"
+            className="w-full xl:hidden"
             onClick={() => act((x) => askMore(x, "Add more details"))}
           >
             Add more details
           </Button>
+          <div className="hidden xl:flex xl:flex-wrap xl:gap-3">
+            <button type="button" className={cn(deskBtn.secondary, "xl:flex-[1_1_auto] xl:whitespace-nowrap")} onClick={onEdit}>
+              Review & edit report
+            </button>
+            <button
+              type="button"
+              className={cn(deskBtn.secondary, "xl:flex-[1_1_auto] xl:whitespace-nowrap")}
+              onClick={() => act((x) => askMore(x, "Add more details"))}
+            >
+              Add more details
+            </button>
+          </div>
         </div>
       )
     case "reunited":
@@ -1751,15 +2235,16 @@ function LocationReplies({
     return (
       <div className={cn("flex flex-wrap gap-1.5 pl-1", REPLIES_DESK)}>
         <Pill className={chip} primary onClick={onSpot}>
-          🗺 Show the map of {place || "the area"}
+          <span className="xl:hidden">🗺 Show the map of {place || "the area"}</span>
+          <span className="hidden xl:inline">{place ? `Show ${place} map` : "Show the map"}</span>
         </Pill>
         <Pill
           className={chip}
           onClick={() =>
-            say({ type: "location", to: "approx" }, "Keep it as it is")
+            say({ type: "location", to: "approx" }, "Keep it roughly in this area")
           }
         >
-          Keep it as it is
+          Keep it roughly here
         </Pill>
       </div>
     )
@@ -1842,7 +2327,7 @@ function DatePick() {
           </Pill>
         ))}
         <label className="flex cursor-pointer items-center gap-1 rounded-full bg-white px-3.5 py-2 text-[13px] font-semibold shadow-[0_2px_6px_rgb(16_40_139/0.07)]">
-          📅
+          <span className="xl:hidden" aria-hidden>📅</span>
           <input
             type="date"
             max={today}
@@ -1886,32 +2371,36 @@ function DatePick() {
 function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
   const [center, setCenter] = useState<LatLng | null>(null)
   const [at, setAt] = useState<LatLng | null>(null)
-  const [name, setName] = useState<string | null>(null)
+  const [name, setName] = useState<{ at: LatLng; text: string } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // the place the owner named ("Jamor"): a spot inside it with no street is shown as that place
+  const said = field(d, "lost").v
+  const label = async (c: LatLng) => setName({ at: c, text: await spotLabel(c, said) })
   useEffect(() => {
     void centerFor(getState().draft).then((c) => {
       setCenter(c)
       setAt(c)
+      void label(c)
     })
+    // once, when the map opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const moved = (c: LatLng) => {
     setAt(c)
     clearTimeout(timer.current)
-    timer.current = setTimeout(async () => setName(await placeName(c)), 500)
+    timer.current = setTimeout(() => void label(c), 500)
   }
-  const confirmSpot = () => {
+  // the field shows the spot's address, or the place with "spot marked on the map" — never the coordinates,
+  // which stay in the report (lostPin) for the search
+  const confirmSpot = async () => {
     if (!at) return
-    const place =
-      name ??
-      (field(d, "lost").v || `Pin ${at[0].toFixed(4)}, ${at[1].toFixed(4)}`)
-    setDraft((x) => ({
-      ...x,
-      lostPin: at,
-      approxLocation: false,
-      fields: x.fields.map((f) =>
-        f.k === "lost" && !f.v ? { ...f, v: place, s: "ok" as const } : f
-      ),
-    }))
+    const place = name && name.at === at ? name.text : await spotLabel(at, said)
+    setDraft((x) => {
+      const n = setField(x, "lost", place, "ok")
+      n.lostPin = at
+      n.approxLocation = false
+      return n
+    })
     say({ type: "location", to: "pinned" }, `📍 ${place}`)
     onClose()
   }
@@ -1959,7 +2448,7 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
           Move the map so the pin is on the spot.
         </span>
         <span className="text-[14px] font-bold">
-          📍 {name ?? "Finding the address…"}
+          <span className="xl:hidden" aria-hidden>📍 </span>{name?.text ?? "Finding the address…"}
         </span>
         <Button onClick={confirmSpot}>Confirm this spot</Button>
       </div>
@@ -2061,9 +2550,9 @@ export function InputBar({
         type="submit"
         size="icon-sm"
         aria-label="Send"
-        className="size-10 xl:rounded-[14px] xl:bg-d-send"
+        className={cn("size-10", DESK_SEND)}
       >
-        <ArrowRightIcon />
+        <SendGlyph phone={<ArrowRightIcon />} />
       </Button>
     </form>
   )
