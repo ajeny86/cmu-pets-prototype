@@ -25,6 +25,11 @@ import { cn } from "@/lib/utils"
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
+/** Phone and tablet (Figma M · 05): 14 px semibold navy labels; 44 px fields with 14 px corners and a lilac rim.
+    The computer keeps its own (the xl classes of Label and Input). */
+const LABEL = "text-[14px] font-semibold text-[#0b1d66]"
+const FIELD = "rounded-[14px] border-[#dfd9fc] placeholder:text-[#6b637f]"
+
 const WELCOME =
   "Welcome back. Your pets, reports and drafts are kept in your account."
 
@@ -107,11 +112,22 @@ export function SignIn() {
   // computer (≥ 1280 px): Desktop · redis D · 05 (Figma 1243:1773) — the title and Clue saying welcome on the left,
   // the glass form on the right; with Clue's column open, the title and the form in one column in the middle of the page
   return (
-    <div className="flex flex-col gap-4 pt-2 xl:pt-0">
-      <BackLink href="/">Home</BackLink>
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-[46px] xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0 xl:[body:has([data-clue-column=split])_&]:grid-cols-[minmax(0,580px)] xl:[body:has([data-clue-column=split])_&]:justify-center xl:[body:has([data-clue-column=split])_&]:gap-8">
+    <div className="flex flex-1 flex-col gap-4 pt-2 xl:pt-0">
+      {/* phone: Figma M · 05 · Sign in (1980:8708) — no back link, no Clue; the tab bar is the way back */}
+      <BackLink href="/" className="hidden md:block">
+        Home
+      </BackLink>
+      <div className="flex flex-1 flex-col gap-4 md:grid md:flex-none md:grid-cols-2 md:gap-8 xl:mt-[46px] xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0 xl:[body:has([data-clue-column=split])_&]:grid-cols-[minmax(0,580px)] xl:[body:has([data-clue-column=split])_&]:justify-center xl:[body:has([data-clue-column=split])_&]:gap-8">
         <div className="flex flex-col gap-3 xl:gap-0">
-          <div className="flex flex-col gap-3 xl:hidden">
+          <div className="flex flex-col gap-1 md:hidden">
+            <h1 className="text-[18px] leading-[35px] font-semibold text-[#050133]">
+              Sign in
+            </h1>
+            <p className="text-[14px] leading-[19px] text-[#514b7a]">
+              {WELCOME}
+            </p>
+          </div>
+          <div className="hidden flex-col gap-3 md:flex xl:hidden">
             <Clue state="hello" width={120} />
             <PageTitle title="Sign in">{WELCOME}</PageTitle>
           </div>
@@ -126,10 +142,10 @@ export function SignIn() {
           </ClueWelcome>
         </div>
 
-        <div className="flex flex-col gap-4 xl:gap-0">
+        <div className="flex flex-1 flex-col gap-4 xl:gap-0">
           <form
             className={cn(
-              "flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6 xl:gap-0",
+              "flex flex-col gap-3 rounded-[18px] bg-white p-4 shadow-[0_10px_14px_rgb(16_40_139/0.1)] md:p-6 xl:gap-0",
               glassForm
             )}
             noValidate
@@ -143,7 +159,9 @@ export function SignIn() {
             }}
           >
             <div className="flex flex-col gap-1.5 xl:gap-3">
-              <Label htmlFor="si-email">Email</Label>
+              <Label htmlFor="si-email" className={LABEL}>
+                Email
+              </Label>
               <Input
                 id="si-email"
                 type="email"
@@ -152,6 +170,7 @@ export function SignIn() {
                 placeholder="name@example.com"
                 value={email}
                 aria-invalid={tried && !emailOk}
+                className={FIELD}
                 onChange={(e) => setEmail(e.target.value)}
               />
               {tried && !emailOk && (
@@ -162,7 +181,9 @@ export function SignIn() {
             </div>
 
             <div className="flex flex-col gap-1.5 xl:mt-[26px] xl:gap-3">
-              <Label htmlFor="si-password">Password</Label>
+              <Label htmlFor="si-password" className={LABEL}>
+                Password
+              </Label>
               <div className="relative">
                 <Input
                   id="si-password"
@@ -171,7 +192,7 @@ export function SignIn() {
                   placeholder="Your password"
                   value={password}
                   aria-invalid={tried && !password}
-                  className="pr-16"
+                  className={cn(FIELD, "pr-16")}
                   onChange={(e) => setPassword(e.target.value)}
                 />
                 <button
@@ -193,18 +214,18 @@ export function SignIn() {
 
             <Button
               type="submit"
-              className="mt-1 xl:mt-6 xl:h-[52px] xl:text-[16px]"
+              className="mt-1 max-xl:rounded-[14px] max-xl:bg-[#0b1d66] max-xl:text-[15px] max-xl:font-semibold max-xl:shadow-[0_6px_7px_rgb(16_40_139/0.3)] xl:mt-6 xl:h-[52px] xl:text-[16px]"
             >
               Sign in
             </Button>
 
             <div
-              className="flex items-center gap-3 text-xs font-semibold text-muted-foreground xl:my-[11px] xl:gap-[26px] xl:font-bold xl:text-d-secondary"
+              className="flex items-center gap-3 text-xs font-semibold text-[#514b7a] xl:my-[11px] xl:gap-[26px] xl:font-bold xl:text-d-secondary"
               aria-hidden="true"
             >
-              <span className="h-px flex-1 bg-border" />
+              <span className="h-px flex-1 bg-[#dfe3f0] xl:bg-border" />
               or
-              <span className="h-px flex-1 bg-border" />
+              <span className="h-px flex-1 bg-[#dfe3f0] xl:bg-border" />
             </div>
 
             <Button
@@ -213,7 +234,10 @@ export function SignIn() {
               onClick={() => setGoogle(true)}
               aria-describedby={google ? "si-google-note" : undefined}
               // computer (Figma D · 05, 1692:3381): the design system's secondary glass button, 48 high, navy label, no logo
-              className={cn(deskBtn.secondary, "xl:h-12 xl:w-full")}
+              className={cn(
+                deskBtn.secondary,
+                "max-xl:rounded-[24px] max-xl:bg-[#e7dffa] max-xl:text-[15px] max-xl:font-semibold max-xl:text-[#0b1d66] max-xl:shadow-none xl:h-12 xl:w-full"
+              )}
             >
               <span className="contents xl:hidden">
                 <GoogleG />
@@ -232,51 +256,53 @@ export function SignIn() {
             )}
           </form>
 
-          <p className="text-sm xl:mt-7 xl:text-[15px] xl:text-d-title">
-            New to buddy?{" "}
-            <Link
-              href="/signup"
-              className="font-bold text-navy underline xl:ml-1.5 xl:text-[17px]"
-              // keep "?next=…", so a new account also comes back to the page that sent them
-              onClick={(e) => {
-                e.preventDefault()
-                router.push(`/signup${window.location.search}`)
-              }}
-            >
-              Create account
-            </Link>
-          </p>
-          {/* computer (Figma D · 05): "Demo account · 1@1.com / 1", and Fill it in at the right */}
-          <p className="text-xs text-muted-foreground xl:mt-8 xl:flex xl:items-center xl:justify-between xl:text-[13px] xl:leading-[22px] xl:text-d-secondary">
-            <span className="xl:hidden">
-              Test account:{" "}
-              <span className="font-semibold text-navy">{TEST.email}</span>,
-              password{" "}
-              <span className="font-semibold text-navy">{TEST.password}</span> —{" "}
-              {TEST_OWNER.name} with {TEST_PET.name}, a{" "}
-              {TEST_PET.breed.toLowerCase()}, and {TEST_PET_PIP.name}, a{" "}
-              {TEST_PET_PIP.breed.toLowerCase()}.{" "}
-            </span>
-            <span className="hidden xl:inline">
-              Demo account · {TEST.email} / {TEST.password}
-            </span>
-            <button
-              type="button"
-              // computer: the tertiary compact underlined action (Figma: Desktop / Buttons / Label · Compact underlined)
-              className="font-semibold text-navy underline xl:mr-[100px] xl:leading-[18px] xl:font-bold xl:underline-offset-2 xl:hover:text-[#7046dc]"
-              onClick={() => {
-                setEmail(TEST.email)
-                setPassword(TEST.password)
-                setTried(false)
-              }}
-            >
-              Fill it in
-            </button>
-          </p>
-          <p className="text-xs text-muted-foreground xl:hidden">
-            Demo: there is no server yet, so the password isn’t checked and
-            nothing leaves this device.
-          </p>
+          <div className="mt-auto flex flex-col gap-4 pt-8 md:contents">
+            <p className="text-[14px] text-[#0b1d66] md:text-sm xl:mt-7 xl:text-[15px] xl:text-d-title">
+              New to buddy?{" "}
+              <Link
+                href="/signup"
+                className="font-bold text-navy underline xl:ml-1.5 xl:text-[17px]"
+                // keep "?next=…", so a new account also comes back to the page that sent them
+                onClick={(e) => {
+                  e.preventDefault()
+                  router.push(`/signup${window.location.search}`)
+                }}
+              >
+                Create account
+              </Link>
+            </p>
+            {/* computer (Figma D · 05): "Demo account · 1@1.com / 1", and Fill it in at the right */}
+            <p className="text-xs text-[#514b7a] xl:mt-8 xl:flex xl:items-center xl:justify-between xl:text-[13px] xl:leading-[22px] xl:text-d-secondary">
+              <span className="xl:hidden">
+                Test account:{" "}
+                <span className="font-semibold text-navy">{TEST.email}</span>,
+                password{" "}
+                <span className="font-semibold text-navy">{TEST.password}</span>{" "}
+                — {TEST_OWNER.name} with {TEST_PET.name}, a{" "}
+                {TEST_PET.breed.toLowerCase()}, and {TEST_PET_PIP.name}, a{" "}
+                {TEST_PET_PIP.breed.toLowerCase()}.{" "}
+              </span>
+              <span className="hidden xl:inline">
+                Demo account · {TEST.email} / {TEST.password}
+              </span>
+              <button
+                type="button"
+                // computer: the tertiary compact underlined action (Figma: Desktop / Buttons / Label · Compact underlined)
+                className="font-semibold text-navy underline xl:mr-[100px] xl:leading-[18px] xl:font-bold xl:underline-offset-2 xl:hover:text-[#7046dc]"
+                onClick={() => {
+                  setEmail(TEST.email)
+                  setPassword(TEST.password)
+                  setTried(false)
+                }}
+              >
+                Fill it in
+              </button>
+            </p>
+            <p className="text-xs text-[#514b7a] xl:hidden">
+              Demo: there is no server yet, so the password isn’t checked and
+              nothing leaves this device.
+            </p>
+          </div>
         </div>
       </div>
     </div>

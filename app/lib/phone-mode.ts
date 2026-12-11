@@ -69,3 +69,42 @@ export function setPhoneLook(l: PhoneLook) {
 export function usePhoneLook(): PhoneLook {
   return useSyncExternalStore(subscribe, readLook, () => "fluffy")
 }
+
+/** Open Clue's sheet in Classic Mode from the page itself (the lost report's "Ask Clue", Figma M · L04). */
+export const OPEN_CLUE_EVENT = "buddy:open-clue"
+export function openPhoneClue() {
+  window.dispatchEvent(new Event(OPEN_CLUE_EVENT))
+}
+
+/* the small Clue over a page (phone, Classic Mode): where he stands (px from the top left) and whether he's hidden
+   with his × — then he's an icon in the tab bar until it's tapped. On this device only. */
+const FLOAT_KEY = "buddy:clue-float"
+export const FLOAT_EVENT = "buddy:clue-float"
+export type FloatState = { x?: number; y?: number; hidden?: boolean }
+
+export function readFloat(): FloatState {
+  try {
+    return JSON.parse(localStorage.getItem(FLOAT_KEY) ?? "{}") as FloatState
+  } catch {
+    return {}
+  }
+}
+export function writeFloat(next: FloatState) {
+  try {
+    localStorage.setItem(FLOAT_KEY, JSON.stringify(next))
+  } catch {}
+  window.dispatchEvent(new Event(FLOAT_EVENT))
+}
+export const hidePhoneClue = () => writeFloat({ ...readFloat(), hidden: true })
+
+/** Whether Clue was hidden with his × (false on the server) */
+export function usePhoneClueHidden(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      window.addEventListener(FLOAT_EVENT, cb)
+      return () => window.removeEventListener(FLOAT_EVENT, cb)
+    },
+    () => !!readFloat().hidden,
+    () => false
+  )
+}

@@ -87,8 +87,11 @@ export default async function ReportPage({
   // computer (≥ 1280 px): Desktop · redis D · 04 (Figma 1243:1693) — the photo on the left, the facts on the right
   return (
     <Screen className="xl:max-w-[1240px]" deskHelp>
-      <div className="flex flex-col gap-4 pt-2 xl:pt-0">
-        <BackLink href="/lost-found/reports">All reports</BackLink>
+      {/* phone and tablet: Figma M · 04 · One report (1980:8617) */}
+      <div className="flex flex-col gap-2 pt-2 xl:gap-4 xl:pt-0">
+        <BackLink href="/lost-found/reports" className="text-[#a5a1be] xl:text-[#514b7a]">
+          All reports
+        </BackLink>
         <div className="flex flex-col gap-4 xl:mt-4 xl:grid xl:grid-cols-[580px_minmax(0,600px)] xl:items-start xl:gap-x-[60px] xl:[body:has([data-clue-column=split])_&]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:[body:has([data-clue-column=split])_&]:gap-x-8">
           <div className="flex flex-col gap-4">
             {/* computer: the status tag on the photo's top left corner */}
@@ -98,7 +101,7 @@ export default async function ReportPage({
                 <img
                   src={r.photo}
                   alt={`Photo from the ${r.status} report: ${title}`}
-                  className="max-h-[360px] w-full rounded-card object-contain md:w-auto md:self-start xl:h-[500px] xl:max-h-none xl:w-[580px] xl:rounded-[24px] xl:object-cover"
+                  className="aspect-[335/239] w-full rounded-[12px] object-cover md:aspect-auto md:max-h-[360px] md:w-auto md:self-start md:rounded-card md:object-contain xl:h-[500px] xl:max-h-none xl:w-[580px] xl:rounded-[24px] xl:object-cover"
                 />
               ) : (
                 <div className="hidden h-[500px] place-items-center rounded-[24px] bg-[#e8e1f7] text-[17px] text-d-secondary xl:grid">
@@ -118,13 +121,14 @@ export default async function ReportPage({
                 <span className="xl:hidden">
                   <StatusBadge status={r.status} />
                 </span>
-                <span className="text-xs text-muted-foreground xl:text-[13px] xl:text-d-secondary">
+                {/* (phone: the tag alone, as drawn) */}
+                <span className="hidden text-xs text-muted-foreground md:inline xl:text-[13px] xl:text-d-secondary">
                   {r.id}
                 </span>
               </span>
               {/* computer: the title with its bookmark beside it (found and spotted reports) */}
               <div className="flex items-center gap-2 xl:mt-3">
-                <h1 className="text-h1 xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px]">
+                <h1 className="text-[24px] leading-[35px] font-bold tracking-normal text-[#0b1d66] md:text-h1 xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px]">
                   <span className="xl:hidden">{title}</span>
                   <span className="hidden xl:inline">{deskTitle}</span>
                 </h1>
@@ -132,14 +136,14 @@ export default async function ReportPage({
                   <ReportSave id={r.id} />
                 )}
               </div>
-              <p className="text-sm leading-[19px] text-muted-foreground xl:hidden">
+              <p className="text-[14px] leading-[19px] text-[#514b7a] xl:hidden">
                 {r.description}
               </p>
               <p className="hidden whitespace-pre-line xl:mt-5 xl:block xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">
                 {lede}
               </p>
             </div>
-            <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 rounded-card bg-frost p-4 text-sm shadow-soft xl:mt-7 xl:grid-cols-3 xl:gap-x-5 xl:gap-y-5 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none">
+            <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 rounded-[18px] bg-white p-4 text-[14px] text-[#0b1d66] shadow-[0_10px_14px_rgb(16_40_139/0.1)] xl:mt-7 xl:grid-cols-3 xl:gap-x-5 xl:gap-y-5 xl:rounded-none xl:bg-transparent xl:p-0 xl:shadow-none">
               {rows
                 .filter(([, v]) => v)
                 .map(([k, v]) => (
@@ -170,7 +174,7 @@ export default async function ReportPage({
                   </div>
                 ))}
             </dl>
-            <p className="text-xs text-muted-foreground xl:hidden">
+            <p className="text-xs text-[#514b7a] xl:hidden">
               {STATUS_LABEL[r.status]} report · demo data. Contact goes through
               buddy; no personal details are published.
             </p>

@@ -9,7 +9,13 @@ import { createPortal } from "react-dom"
 import {
   readPhoneMode,
   setPhoneLook,
+  FLOAT_EVENT,
+  OPEN_CLUE_EVENT,
+  hidePhoneClue,
+  readFloat,
   setPhoneMode,
+  type FloatState,
+  writeFloat,
   usePhoneLook,
   usePhoneMode,
 } from "@/lib/phone-mode"
@@ -18,11 +24,13 @@ import { cn } from "@/lib/utils"
 import { ClueDock } from "@/components/buddy/ai"
 import { Clue } from "@/components/buddy/clue"
 import { TAB_CLUE_SLOT } from "@/components/buddy/tab-bar"
+import { ClueCloseDot } from "@/components/buddy/clue-close-dot"
 import { AppHeader } from "@/components/buddy/app-header"
 import { attention } from "@/components/buddy/profile"
 import { ReportCluePanel } from "@/components/buddy/report-screen"
 import { contextOf } from "@/components/buddy/clue-workspace"
 import { REPORT_PATH } from "@/lib/guide"
+import { clueStatus, type ClueStatus } from "@/lib/ai/clue-chat"
 
 /** Phone: the persistent mode switch under the header, on every page — "AI Mode" and a switch that slides on (Clue's
     violet: the conversation with Clue across the screen) or off (Classic Mode: the page, with a small Clue who
@@ -139,6 +147,16 @@ export function PhoneClue() {
   if ((on || mini) && !used) setUsed(true)
   const screen = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState(false)
+  // the line under "Clue · Chat": whether his words come from the local model on this device
+  const [status, setStatus] = useState<ClueStatus | null | undefined>()
+  useEffect(() => {
+    if (!on || status !== undefined) return
+    let live = true
+    clueStatus().then((st) => live && setStatus(st))
+    return () => {
+      live = false
+    }
+  }, [on, status])
   // New conversation starts Clue over; a workspace (or a pet) says what he is working on and asks him about it
   const [conv, setConv] = useState(0)
   const [topic, setTopic] = useState<Topic | null>(null)
@@ -146,6 +164,12 @@ export function PhoneClue() {
   const [big, setBig] = useState(false)
   // Classic: Clue waits small in the corner ("Tap me"); a tap opens his sheet over the page's foot
   const [open, setOpen] = useState(false)
+  // the page's own "Ask Clue" (the lost report's form) opens the sheet too
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener(OPEN_CLUE_EVENT, show)
+    return () => window.removeEventListener(OPEN_CLUE_EVENT, show)
+  }, [])
   // in AI Mode he is the screen; back in Classic he waits small again
   if (!mini && open) setOpen(false)
   const sheet = mini && open
@@ -217,63 +241,73 @@ export function PhoneClue() {
     }
   }, [sheet, big, path])
   if (!used || off) return null
-  const first = s.profile?.name.split(" ")[0]
-  const pets = s.pets.map((p) => p.name)
   const context = topic?.label ?? contextOf(path)
   const ask = (t: { label: string; say: string }) => {
     setTopic((o) => ({ ...t, n: (o?.n ?? 0) + 1 }))
     setMenu(false)
   }
-  // something real to keep in mind (the profile's "What needs your attention"): Clue mentions the first one; with
-  // nothing, the greeting and what to try are enough
   const need = s.profile ? attention(s, s.pets, router)[0] : undefined
-  const greeting = (
-    <div className="flex flex-col gap-2 pb-3">
-      {pets.length > 0 && (
-        <p className="text-[13px] leading-4 font-semibold text-[#514b7a]">
-          {pets.join(" + ")} · Your pets
-        </p>
-      )}
-      <h1 className="text-[28px] leading-9 font-bold tracking-[-0.4px] text-[#10288b]">
-        {first
-          ? `Hi ${first}, what can I help with today?`
-          : "Hi! What can I help with today?"}
-      </h1>
-      {/* what he is working on (the computer's "Working on · Home") */}
-      <p className="text-[13px] leading-[18px] font-semibold text-[#514b7a]">
-        <span className="look-fluffy">Clue</span>
-        <span className="look-glass">AI-Clue</span> · Working on{" "}
-        <b className="font-bold text-[#6b3fb0]">{context}</b>
-      </p>
-      {need && !topic && (
-        <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-4">
-          <span className="text-[13px] leading-[18px] font-semibold text-[#514b7a]">
-            Something to keep in mind
-          </span>
-          <b className="text-[16px] leading-6 text-[#050133]">{need.title}</b>
-          <p className="text-[14px] leading-5 text-[#514b7a]">{need.text}</p>
-          {need.action &&
-            (need.action.href ? (
-              <Link
-                href={need.action.href}
-                onClick={need.action.onClick}
-                className={NEED_BTN}
-              >
-                {need.action.label}
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={need.action.onClick}
-                className={NEED_BTN}
-              >
-                {need.action.label}
-              </button>
-            ))}
+  // the screen's head (Figma M · 07 · Chat with Clue, 1980:8197): back to the page in Classic Mode, then Clue
+  // with his laptop, "Clue · Chat" and whether the local AI is on
+  const head = (
+    <div className="flex shrink-0 flex-col gap-1.5 px-5 pb-3.5">
+      <button
+        type="button"
+        onClick={() => setPhoneMode("classic")}
+        className="flex w-fit cursor-pointer items-center gap-1 text-[13px] leading-[18px] font-semibold text-[#a5a1be] outline-none hover:text-[#8176b8] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+      >
+        <span aria-hidden className="text-[10px]">
+          ‹
+        </span>
+        {contextOf(path)}
+      </button>
+      <div className="flex items-center gap-2.5">
+        <Clue state="thinking" width={56} alt="" className="shrink-0" />
+        <div className="min-w-0">
+          <h1 className="text-[18px] leading-6 font-semibold text-[#050133]">
+            Clue · Chat
+          </h1>
+          <p className="text-[14px] leading-4 text-[#514b7a]">
+            {status === undefined
+              ? "Your AI guide · runs on this device"
+              : status?.ok
+                ? `Your AI guide · ${status.model} on this device`
+                : "Your AI guide · local AI off, simple replies"}
+          </p>
         </div>
-      )}
+      </div>
     </div>
   )
+  // something real to keep in mind (the profile's "What needs your attention"): Clue mentions the first one, at the
+  // top of the conversation; with nothing, his hello and what to try are enough
+  const greeting =
+    need && !topic ? (
+      <div className="flex flex-col gap-1.5 px-3.5 pt-1 pb-2">
+        <span className="text-[13px] leading-[18px] font-semibold text-[#514b7a]">
+          Something to keep in mind
+        </span>
+        <b className="text-[16px] leading-6 text-[#050133]">{need.title}</b>
+        <p className="text-[14px] leading-5 text-[#514b7a]">{need.text}</p>
+        {need.action &&
+          (need.action.href ? (
+            <Link
+              href={need.action.href}
+              onClick={need.action.onClick}
+              className={NEED_BTN}
+            >
+              {need.action.label}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={need.action.onClick}
+              className={NEED_BTN}
+            >
+              {need.action.label}
+            </button>
+          ))}
+      </div>
+    ) : undefined
   return (
     <>
       <div
@@ -301,7 +335,10 @@ export function PhoneClue() {
               onClick={() => setBig(!big)}
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[14px] px-2 py-0.5 text-left outline-none focus-visible:shadow-[inset_0_0_0_3px_#765f9a]"
             >
-              <Clue state="hello" width={34} alt="" className="shrink-0" />
+              {/* mirrored, as the small Clue he was before the tap */}
+              <span className="flex shrink-0 -scale-x-100">
+                <Clue state="hello" width={34} alt="" />
+              </span>
               <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] font-semibold text-[#514b7a]">
                 <span className="look-fluffy">Clue</span>
                 <span className="look-glass">AI-Clue</span> · Working on{" "}
@@ -348,36 +385,57 @@ export function PhoneClue() {
               </button>
             }
           />
-          <div className="mx-auto w-full max-w-[393px] px-5 pt-2">
+          {/* AI Mode spans the phone's whole width, 20 px from its edges (Figma M · 07 · Chat with Clue) */}
+          <div className="w-full px-5 pt-2">
             <ModeToggle className="w-full" />
           </div>
         </div>
-        <div className="mx-auto flex min-h-0 w-full max-w-[393px] flex-1 flex-col">
+        <div
+          className={cn(
+            "flex min-h-0 w-full flex-1 flex-col",
+            mini && "mx-auto max-w-[393px]"
+          )}
+        >
           {path === REPORT_PATH && !topic ? (
             // the lost report: the report's own conversation — every answer goes into the form (Classic Mode), as in
             // the computer's Clue column beside it
             <ReportCluePanel
               compact={mini}
+              card={!mini}
               className={cn("min-h-0 flex-1 px-5 pb-3", !mini && "mt-2")}
             />
           ) : (
-            <ClueDock
-              key={conv}
-              docked
-              general
-              phone
-              context={context}
-              say={topic ? { text: topic.say, n: topic.n } : undefined}
-              onDiscuss={onDiscuss}
-              intro={mini ? undefined : greeting}
-              className="min-h-0 flex-1"
-            />
+            <>
+              {!mini && head}
+              <ClueDock
+                key={conv}
+                docked
+                general
+                phone
+                chat={!mini}
+                placeholder="Type a message…"
+                context={context}
+                say={topic ? { text: topic.say, n: topic.n } : undefined}
+                onDiscuss={onDiscuss}
+                intro={mini ? undefined : greeting}
+                className="min-h-0 flex-1"
+              />
+            </>
           )}
         </div>
       </div>
       {/* Classic, folded: a small Clue over the page ("Tap me") — he can be dragged aside, or hidden */}
       {mini && !open && (
-        <PhoneClueFloat data-phone-clue="" onOpen={() => setOpen(true)} />
+        <PhoneClueFloat
+          data-phone-clue=""
+          // the report and its Publish screen: the small Clue over "Ask Clue" (Figma M · L04, 1984:33258)
+          ask={
+            path === REPORT_PATH ||
+            path === "/lost-found/lost/publish" ||
+            path === "/lost-found/lost/searching"
+          }
+          onOpen={() => setOpen(true)}
+        />
       )}
       {/* over everything, the tab bar too */}
       {menu && (
@@ -581,34 +639,20 @@ function ClueNavigation({
 
 /* ---------- the small Clue over a page (phone) ---------- */
 
-const FLOAT_KEY = "buddy:clue-float"
-const FLOAT_EVENT = "buddy:clue-float"
-/** where he stands (px from the top left), and whether he's hidden (then an icon in the tab bar) */
-type FloatState = { x?: number; y?: number; hidden?: boolean }
-
-function readFloat(): FloatState {
-  try {
-    return JSON.parse(localStorage.getItem(FLOAT_KEY) ?? "{}") as FloatState
-  } catch {
-    return {}
-  }
-}
-function writeFloat(next: FloatState) {
-  try {
-    localStorage.setItem(FLOAT_KEY, JSON.stringify(next))
-  } catch {}
-  window.dispatchEvent(new Event(FLOAT_EVENT))
-}
-
-/** Phone: Clue waiting small over the page — "Tap me" in a pale blue cloud. A tap opens him; a drag moves him out
-    of the way (he stays there, on every page); the small × hides him, and then he's an icon in the tab bar, between
-    Adoption and Services: a tap brings him back. Where he is and whether he's hidden stay on this
+/** Phone: Clue waiting small over the page — "Tap me" in a white speech bubble, Clue turned towards it. A tap opens
+    him; a drag moves him out of the way (he stays there, on every page); the plain × on his other side (away from
+    the bubble, never over him) hides him, and then he's an icon in the tab bar, between Adoption and Services: a tap
+    brings him back — he's on the page or in the tab bar, never both. On the lost report he sits on a lilac
+    "Ask Clue" with a small round × on its corner (Figma M · L04). Where he is and whether he's hidden stay on this
     device. */
 export function PhoneClueFloat({
   onOpen,
+  ask = false,
   ...rest
 }: {
   onOpen: () => void
+  /** the lost report (Figma M · L04): Clue sits on an "Ask Clue" button, above the form's Continue */
+  ask?: boolean
   "data-phone-clue"?: string
   "data-clue-own"?: string
 }) {
@@ -628,15 +672,16 @@ export function PhoneClueFloat({
     moved: boolean
   } | null>(null)
   const [live, setLive] = useState<{ x: number; y: number } | null>(null)
-  // kept on screen (his size about 170 × 110: the cloud and Clue)
-  const clamp = (x: number, y: number, w = 170, h = 110) => ({
+  // kept on screen (his size about 200 × 110: the bubble, Clue and the ×)
+  const clamp = (x: number, y: number, w = 200, h = 110) => ({
     x: Math.min(Math.max(4, x), window.innerWidth - w - 4),
     y: Math.min(Math.max(60, y), window.innerHeight - h - 8),
   })
   const at =
     live ??
     (st.x !== undefined && st.y !== undefined ? clamp(st.x, st.y) : null)
-  // hidden: he's an icon in the tab bar, between Adoption and Services, named as the tabs are; a tap brings him back
+  // hidden with his ×: he's an icon in the tab bar instead, between Adoption and Services, named as the tabs are;
+  // a tap brings him back over the page. Never both: on the page or in the tab bar.
   const slot = st.hidden ? document.getElementById(TAB_CLUE_SLOT) : null
   if (st.hidden)
     return slot
@@ -648,7 +693,9 @@ export function PhoneClueFloat({
             onClick={() => writeFloat({ ...readFloat(), hidden: false })}
             className="group flex cursor-pointer flex-col items-center text-[12px] font-semibold tracking-[-0.55px] text-[#8e89ae] outline-none focus-visible:rounded-[12px] focus-visible:shadow-[0_0_0_3px_#765f9a] md:hidden"
           >
-            <span className="grid h-[34px] w-[52px] place-items-center">
+            {/* mirrored, as the small Clue over the page */}
+            {/* (the Digital look's glass Clue already faces left: turned back) */}
+            <span className="grid h-[34px] w-[52px] -scale-x-100 place-items-center [&_.clue-glass]:[transform:scaleX(-1)]">
               <Clue
                 state="hello"
                 width={34}
@@ -667,12 +714,16 @@ export function PhoneClueFloat({
     <div
       ref={box}
       {...rest}
+      data-ask-float={ask || undefined}
       style={
         at
           ? { left: at.x, top: at.y, right: "auto", bottom: "auto" }
           : undefined
       }
-      className="fixed right-3 bottom-[calc(var(--phone-tab-h,0px)+12px)] z-[16] md:hidden"
+      className={cn(
+        "fixed right-2 bottom-[calc(var(--phone-tab-h,0px)+12px)] z-[16] flex items-end md:hidden",
+        left && "flex-row-reverse"
+      )}
     >
       <div
         role="button"
@@ -726,32 +777,74 @@ export function PhoneClueFloat({
           left && "flex-row-reverse"
         )}
       >
+        {ask && (
+          // Figma M · L04: small Clue on top of a lilac "✧ Ask Clue" button
+          <span className="flex flex-col items-end">
+            <span
+              className={cn(
+                "pointer-events-none mr-2.5 -mb-1 flex",
+                !left && "-scale-x-100",
+                "[&_.clue-glass]:[transform:scaleX(-1)] [&_.clue-glass]:[filter:none]"
+              )}
+            >
+              <Clue
+                state="hello"
+                width={46}
+                alt=""
+                className="transition-transform group-active:scale-95"
+              />
+            </span>
+            <span className="flex h-[37px] items-center gap-2 rounded-[14px] bg-[#e7dffa] px-4 text-[14px] font-bold text-[#050133] shadow-[0_6px_12px_rgb(16_40_139/0.1)] group-hover:bg-[#ddd0f8]">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+              <img
+                src="/assets/mobile/sparkles-small.svg"
+                alt=""
+                width={15}
+                height={15}
+              />
+              Ask Clue
+            </span>
+          </span>
+        )}
+        {/* his words: a white speech bubble with a soft navy shadow (as Clue's chat), its tail towards him */}
         <span
           className={cn(
-            "mb-9 rounded-[18px] bg-[#dfe8fd] px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy",
+            ask && "hidden",
+            "mb-9 rounded-[18px] bg-white px-3.5 py-2 text-[14px] leading-[18px] font-semibold text-[#6b3fb0] drop-shadow-[0_6px_12px_rgb(16_40_139/0.14)]",
             left ? "speech-left rounded-bl-md" : "speech-right rounded-br-md"
           )}
         >
           Tap me
         </span>
-        <Clue
-          state="hello"
-          width={72}
-          alt=""
-          className="pointer-events-none drop-shadow-[0_8px_14px_rgb(91_75_196/0.22)] transition-transform group-active:scale-95"
-        />
+        {/* he looks at his bubble: mirrored when it is on his left */}
+        <span
+          className={cn(
+            "pointer-events-none flex",
+            !left && "-scale-x-100",
+            // the Digital look's glass Clue already faces left (turned back), and has no shadow: the faint haze
+            // round his picture would show as a square
+            "[&_.clue-glass]:[transform:scaleX(-1)] [&_.clue-glass]:[filter:none]",
+            ask && "hidden"
+          )}
+        >
+          <Clue
+            state="hello"
+            width={72}
+            alt=""
+            className="drop-shadow-[0_8px_14px_rgb(91_75_196/0.22)] transition-transform group-active:scale-95"
+          />
+        </span>
       </div>
-      {/* hide him: he's an icon in the tab bar then */}
+      {ask && <ClueCloseDot className="absolute right-[-6px] bottom-[27px]" />}
+      {/* hide him: a plain × on his other side, away from the bubble */}
       <button
         type="button"
         aria-label="Hide Clue"
-        onClick={() => writeFloat({ ...readFloat(), hidden: true })}
-        className={cn(
-          "absolute -top-1 grid size-7 cursor-pointer place-items-center rounded-full bg-white text-[#8176b8] shadow-[0_2px_6px_rgb(16_40_139/0.18)] outline-none focus-visible:shadow-[0_0_0_3px_#765f9a]",
-          left ? "left-1" : "right-1"
-        )}
+        hidden={ask}
+        onClick={hidePhoneClue}
+        className="-mx-1 grid size-8 shrink-0 cursor-pointer place-items-center self-start rounded-full text-[#a5a1be] outline-none hover:text-[#6b3fb0] focus-visible:shadow-[0_0_0_3px_#765f9a]"
       >
-        <X size={15} strokeWidth={2.4} aria-hidden />
+        <X size={18} strokeWidth={2} aria-hidden />
       </button>
     </div>
   )

@@ -23,7 +23,7 @@ export default function HomePage() {
     <Screen width="wide" className="xl:max-w-[1040px] xl:[body:has([data-clue-column=hidden])_&]:max-w-[1240px]">
       {/* phone: M · 01 · Home (Figma 1984:34004) — Clue's glass card, the message box with "Try asking me", then the
           topics as white rows */}
-      <div className="flex flex-col pt-6 md:hidden">
+      <div className="flex flex-col pt-3 md:hidden">
         <MClueHello />
         <div className="mt-5">
           <AskPill />
@@ -224,7 +224,7 @@ function MClueHello() {
           Tell me what you need. I’ll help you find the right information and guide you step by step.
         </p>
       </div>
-      <Image src="/assets/mobile/clue-hello.png" alt="" width={112} height={102} priority className="look-fluffy absolute top-[52px] right-3 h-[102px] w-[112px]" />
+      <Image src="/assets/mobile/clue-hello.png" alt="" width={112} height={102} priority className="look-fluffy absolute top-[52px] right-3 h-[102px] w-[112px] -scale-x-100" />
       {/* Settings → the glass look: the glass AI-Clue waves instead */}
       <Image src="/assets/desktop/clue-welcome.png" alt="" width={108} height={108} className="look-glass absolute top-[46px] right-3 size-[108px]" />
     </section>

@@ -9,6 +9,10 @@
    started speaking, so pauses between sentences don't cut you off. */
 
 import { toEnglish } from "@/lib/english"
+import { spokenToWritten } from "@/lib/spoken"
+
+/** What was heard, as it would be typed: Cyrillic read as English, numbers as digits, an email as an email */
+const heard = (t: string) => spokenToWritten(toEnglish(t))
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { toast } from "@/lib/toast"
@@ -266,8 +270,8 @@ export function useDictation({
         if (!res.ok) throw new Error(String(res.status))
         const { text } = (await res.json()) as { text: string }
         if (!text.trim()) return toast("Didn’t catch that — try again")
-        onText?.(toEnglish(text.trim()))
-        onDone?.(toEnglish(text.trim()))
+        onText?.(heard(text.trim()))
+        onDone?.(heard(text.trim()))
       } catch {
         toast("Couldn’t turn that into text — please type")
       } finally {
@@ -361,8 +365,8 @@ export function useDictation({
       if (ws.readyState === WebSocket.OPEN) ws.close()
       const s = t.trim()
       if (!s) return toast("Didn’t catch that — try again")
-      onText?.(toEnglish(s))
-      onDone?.(toEnglish(s))
+      onText?.(heard(s))
+      onDone?.(heard(s))
     }
     const stop = () => {
       if (stopped) return
@@ -384,7 +388,7 @@ export function useDictation({
       }
       if (m.type === "partial") {
         text = m.text
-        if (!stopped) onText?.(toEnglish(text)) // live, while you speak
+        if (!stopped) onText?.(heard(text)) // live, while you speak
       } else finish(m.text)
     }
     ws.onclose = () => {
@@ -427,7 +431,7 @@ export function useDictation({
         .map((x) => x[0].transcript)
         .join(" ")
         .replace(/\s+/g, " ")
-      onText?.(toEnglish(text))
+      onText?.(heard(text))
     }
     r.onerror = (e) => {
       if (e.error === "aborted") return
@@ -442,7 +446,7 @@ export function useDictation({
     r.onend = () => {
       stopRef.current = null
       setListening(false)
-      if (text.trim()) onDone?.(toEnglish(text.trim()))
+      if (text.trim()) onDone?.(heard(text.trim()))
     }
     stopRef.current = () => r.stop()
     setListening(true)

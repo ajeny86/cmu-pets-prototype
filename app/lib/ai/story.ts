@@ -219,6 +219,8 @@ export type WorkspaceMsg = {
 }
 
 export type LostDraft = ReportState & {
+  /** The owner's name, asked on the phone's Publish screen when there's no account (Figma 1984:33258). */
+  owner?: string
   fromProfile?: boolean
   /** The saved pet (MyPet id) this report was started from with "Mark as lost" — its profile shows the status. */
   fromPet?: string
@@ -467,6 +469,7 @@ export function setField(
   const f = field(next, k)
   f.v = v
   f.fromPhoto = false
+  delete f.ai
   delete f.inferred // typed or picked by the owner: theirs now, not a suggestion
   delete f.why
   f.s = v ? s : f.req ? "missing" : "optional"

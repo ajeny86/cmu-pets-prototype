@@ -99,10 +99,11 @@ export function RecentActivity() {
 
   if (!mine.length && !matches.length && !found.length) return null
   return (
-    <section className="mt-8 flex flex-col gap-4 xl:mt-10">
+    // phone: as the rest of Home (Figma M · 01) — the heading as "Or explore by topic", white rows with navy words
+    <section className="mt-6 flex flex-col gap-3.5 md:mt-8 md:gap-4 xl:mt-10">
       {/* computer: Desktop / Type / Heading 3 (24/32), as "Explore on your own" above it; the chevron beside it unfolds
           the other reports (no "Expand section" link under the rows) */}
-      <SectionTitle className="justify-start md:[&>h2]:text-[26px] md:[&>h2]:leading-[30px] xl:[&>h2]:text-[24px] xl:[&>h2]:leading-[32px] xl:[&>h2]:font-bold xl:[&>h2]:tracking-normal xl:[&>h2]:text-d-ink">
+      <SectionTitle className="justify-start max-md:[&>h2]:text-[18px] max-md:[&>h2]:leading-7 max-md:[&>h2]:font-semibold max-md:[&>h2]:tracking-[-0.44px] max-md:[&>h2]:text-[#050133] md:[&>h2]:text-[26px] md:[&>h2]:leading-[30px] xl:[&>h2]:text-[24px] xl:[&>h2]:leading-[32px] xl:[&>h2]:font-bold xl:[&>h2]:tracking-normal xl:[&>h2]:text-d-ink">
         {/* no "See all": every report is already here, unfolded with "N more" (phone, tablet) or the chevron */}
         {mine.length > 1 ? (
           <>
@@ -132,7 +133,7 @@ export function RecentActivity() {
           </div>
           {mine.length > 1 && (
             <>
-              <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="cursor-pointer self-start text-[13px] font-bold text-navy hover:underline xl:hidden">
+              <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="cursor-pointer self-start text-[14px] font-semibold text-[#0b1d66] hover:underline xl:hidden">
                 {more ? "Show less ▴" : `${mine.length - 1} more ▾`}
               </button>
             </>
@@ -166,11 +167,11 @@ function Fold({ title, count, note, children }: { title: string; count: number; 
     <div className="flex flex-col gap-2.5">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center justify-between gap-3 text-left">
         <span className="flex items-center gap-2">
-          <b className="text-[15.5px] font-extrabold text-navy">{title}</b>
-          <span className="text-[13px] font-semibold text-muted-foreground">{count}</span>
+          <b className="text-[16px] font-semibold tracking-[-0.3px] text-[#050133]">{title}</b>
+          <span className="text-[13px] font-semibold text-[#514b7a]">{count}</span>
           {note && <span className="rounded-full bg-match-soft px-2 py-0.5 text-[11px] font-extrabold text-teal">{note}</span>}
         </span>
-        <span className={cn("text-[13px] font-bold text-navy transition-transform", open && "rotate-180")} aria-hidden>
+        <span className={cn("text-[13px] font-bold text-[#0b1d66] transition-transform", open && "rotate-180")} aria-hidden>
           ▾
         </span>
       </button>
@@ -291,16 +292,16 @@ function Row({ i, onDelete }: { i: Item; onDelete?: () => void }) {
   return (
     <>
     {i.desk && <DeskRow i={i} onDelete={onDelete} />}
-    <article className={cn("flex items-center gap-3 rounded-card bg-frost p-3 shadow-soft hover:shadow-lift md:gap-5 md:rounded-[26px] md:bg-white md:px-6 md:py-4", i.desk && "xl:hidden")}>
+    <article className={cn("flex items-center gap-3 rounded-[18px] bg-white p-3 shadow-[0_10px_14px_rgb(16_40_139/0.1)] hover:shadow-[0_10px_20px_rgb(16_40_139/0.14)] md:gap-5 md:shadow-soft md:hover:shadow-lift md:rounded-[26px] md:bg-white md:px-6 md:py-4", i.desk && "xl:hidden")}>
       <Link href={i.href} onClick={i.pick} className="flex min-w-0 flex-1 items-center gap-3 md:gap-6">
         <PetPhoto src={i.photo} emoji={i.emoji} size={52} className="md:h-[72px]! md:w-[92px]! md:rounded-[18px] xl:h-[84px]! xl:w-[110px]!" />
         <span className="min-w-0">
-          <b className="block truncate text-sm font-extrabold first-letter:uppercase md:text-[19px] md:leading-[24px] xl:text-[22px] xl:leading-[28px]">{i.title}</b>
-          <span className="block truncate text-xs text-muted-foreground md:mt-0.5 md:text-[15px] xl:text-[17px]">{i.meta}</span>
+          <b className="block truncate text-[16px] font-bold tracking-[-0.3px] text-[#101036] first-letter:uppercase md:text-[19px] md:tracking-normal md:leading-[24px] xl:text-[22px] xl:leading-[28px]">{i.title}</b>
+          <span className="block truncate text-[13px] text-[#514b7a] md:mt-0.5 md:text-[15px] xl:text-[17px]">{i.meta}</span>
         </span>
       </Link>
       {i.notMine && (
-        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-bold text-muted-foreground underline-offset-2 hover:text-navy hover:underline md:self-center md:text-[15px]" onClick={i.notMine}>
+        <button type="button" className="shrink-0 cursor-pointer self-end text-[13px] font-semibold text-[#514b7a] underline-offset-2 hover:text-navy hover:underline md:self-center md:text-[15px]" onClick={i.notMine}>
           Not my pet
         </button>
       )}

@@ -31,12 +31,22 @@ const BADGE_DESK: Record<Status, string> = {
   reunited: "xl:bg-[#ecf7ef] xl:text-[#246746]",
 }
 
+// phone and tablet: Figma M · 03 · All reports (1980:8244) — the semantic tag, 24 high, 8 px corners, a thin rim
+const BADGE_PHONE: Record<Status, string> = {
+  found: "border-[#20865a] bg-[#9bd9bc] text-[#05643b]",
+  lost: "border-[#300121] bg-[#d741a6] text-white",
+  sighted: "border-[#dfd9fc] bg-[#f8f7ff] text-[#101036]",
+  reunited: "border-[#dfd9fc] bg-[#f8f7ff] text-[#101036]",
+}
+
 export function StatusBadge({ status }: { status: Status }) {
   return (
     <Badge
       variant={BADGE[status]}
       className={cn(
-        "text-xs xl:h-[30px] xl:rounded-[10px] xl:border-0 xl:px-[15px] xl:text-[14px] xl:font-bold",
+        "h-6 rounded-[8px] border px-[9px] py-0 text-[12px] leading-[18px] font-semibold",
+        BADGE_PHONE[status],
+        "xl:h-[30px] xl:rounded-[10px] xl:border-0 xl:px-[15px] xl:text-[14px] xl:font-bold",
         BADGE_DESK[status]
       )}
     >
@@ -77,7 +87,8 @@ export function ReportCard({ r }: { r: PetReport }) {
   return (
     <Link
       href={reportPath(r)}
-      className="group flex items-start gap-3 rounded-card bg-frost p-3.5 shadow-soft transition-shadow hover:shadow-[0_10px_26px_rgb(16_40_139/0.12)] xl:grid xl:min-h-[244px] xl:grid-cols-[112px_minmax(0,1fr)] xl:grid-rows-[auto_1fr_auto] xl:gap-x-5 xl:gap-y-4 xl:rounded-[24px] xl:border xl:border-[#e5dcf7] xl:bg-[linear-gradient(145.2deg,rgb(255_255_255/0.8)_13.4%,rgb(255_255_255/0.25)_86.6%),linear-gradient(var(--d-glass),var(--d-glass))] xl:p-[19px] xl:shadow-[0_8px_24px_rgb(117_97_206/0.08)] xl:hover:shadow-[0_8px_24px_rgb(117_97_206/0.08)]"
+      // phone and tablet (Figma 1980:8285): white, 18 px corners, the soft navy shadow
+      className="group flex items-start gap-3 rounded-[18px] bg-white p-3.5 shadow-[0_10px_14px_rgb(16_40_139/0.1)] transition-shadow hover:shadow-[0_10px_26px_rgb(16_40_139/0.14)] xl:grid xl:min-h-[244px] xl:grid-cols-[112px_minmax(0,1fr)] xl:grid-rows-[auto_1fr_auto] xl:gap-x-5 xl:gap-y-4 xl:rounded-[24px] xl:border xl:border-[#e5dcf7] xl:bg-[linear-gradient(145.2deg,rgb(255_255_255/0.8)_13.4%,rgb(255_255_255/0.25)_86.6%),linear-gradient(var(--d-glass),var(--d-glass))] xl:p-[19px] xl:shadow-[0_8px_24px_rgb(117_97_206/0.08)] xl:hover:shadow-[0_8px_24px_rgb(117_97_206/0.08)]"
     >
       {/* phone and tablet */}
       {r.photo ? (
@@ -90,7 +101,7 @@ export function ReportCard({ r }: { r: PetReport }) {
         />
       ) : (
         <span
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-tint text-2xl xl:hidden"
+          className="grid size-12 shrink-0 place-items-center rounded-full bg-[#e7dffa] text-2xl xl:hidden"
           aria-hidden
         >
           {EMOJI[r.species]}
@@ -129,14 +140,14 @@ export function ReportCard({ r }: { r: PetReport }) {
         {r.id} · {whenText(r)}
       </span>
       <span className="flex min-w-0 flex-col gap-1 xl:hidden">
-        <span className="flex flex-wrap items-center gap-1.5">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusBadge status={r.status} />
-          <span className="text-xs text-muted-foreground">
+          <span className="text-[12px] text-[#514b7a]">
             {r.id} · {whenText(r)}
           </span>
         </span>
-        <b className="text-[15px] leading-5">{title}</b>
-        <span className="text-[13px] leading-[18px] text-muted-foreground">
+        <b className="text-[15px] leading-5 text-[#0b1d66]">{title}</b>
+        <span className="text-[12.7px] leading-[18px] text-[#514b7a]">
           {whereText(r)} · {r.description}
         </span>
       </span>
@@ -169,7 +180,8 @@ export function ReportFilters({ active }: { active: Status[] }) {
   }
   return (
     <nav
-      className="flex flex-wrap gap-1.5 xl:gap-3"
+      // phone and tablet (Figma 1980:8271): one row of small pills
+      className="-mx-5 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none] xl:mx-0 xl:flex-wrap xl:gap-3 xl:overflow-visible xl:px-0"
       aria-label="Filter reports · pick one or more"
     >
       {FILTERS.map((f) => {
@@ -181,14 +193,14 @@ export function ReportFilters({ active }: { active: Status[] }) {
             scroll={false}
             aria-current={on ? "true" : undefined}
             className={cn(
-              "inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold",
+              "inline-flex h-[31px] shrink-0 items-center rounded-full px-3 text-[12px] font-semibold whitespace-nowrap",
               // computer: Desktop / Reports / Status filters — 42 high, as wide as the label (20 px each side, at least 72), radius 12; the label as the topic pills on Home
               // (SemiBold 15): a thin 14 px was hard to read
               "xl:flex xl:h-[42px] xl:min-w-[72px] xl:items-center xl:justify-center xl:rounded-[12px] xl:px-5 xl:py-0 xl:text-[15px] xl:font-semibold xl:tracking-[-0.33px]",
               on
-                ? "bg-navy text-white xl:border xl:border-navy"
+                ? "bg-[#0b1d66] text-[13px] text-white xl:border xl:border-navy"
                 : // computer: a 1 px #9482b0 outline (3.45:1 to white, WCAG 1.4.11) so an inactive filter doesn't look switched off
-                  "bg-tint text-navy hover:brightness-95 xl:border xl:border-[#9482b0] xl:bg-[#e6daf8] xl:text-navy xl:hover:border-[#8052c1] xl:hover:bg-[#dccbf9] xl:hover:brightness-100"
+                  "bg-[#f7f4fc] text-[#0b1d66] hover:brightness-95 xl:border xl:border-[#9482b0] xl:bg-[#e6daf8] xl:text-navy xl:hover:border-[#8052c1] xl:hover:bg-[#dccbf9] xl:hover:brightness-100"
             )}
           >
             {/* several can be on: a tick says which (All needs none) */}

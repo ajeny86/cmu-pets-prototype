@@ -16,3 +16,17 @@ export function useXl() {
     () => false
   )
 }
+
+/** True on a phone (< 768 px), where the lost report's form comes in two steps. False on the server. */
+const PHONE = "(max-width: 767px)"
+export function usePhone() {
+  return useSyncExternalStore(
+    (on) => {
+      const m = window.matchMedia(PHONE)
+      m.addEventListener("change", on)
+      return () => m.removeEventListener("change", on)
+    },
+    () => window.matchMedia(PHONE).matches,
+    () => false
+  )
+}

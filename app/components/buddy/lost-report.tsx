@@ -225,13 +225,26 @@ export const stillNeeded = (d: LostDraft, k: FieldKey) =>
 /** The mark beside a field. Computer (≥ 1280 px): the shared section icons — green ✓ in a circle when it's done,
     lilac ! in a circle when it's required but still empty (or needs fixing). Phone and tablet keep the small marks. */
 function Status({ f, d }: { f: Field; d: LostDraft }) {
-  if (f.s === "check")
+  // filled in by AI-Clue (from the photo, the breed, or what was said): his sparkle (Figma M · L04, the ✧ glyph)
+  if (f.s === "check" || (f.ai && f.v.trim()))
     return (
       <span
-        title={f.why ? `${f.why} Please check.` : "Filled by AI — check it"}
-        className="text-xs font-bold text-pink-ink"
+        title={
+          f.s === "check"
+            ? f.why
+              ? `${f.why} Please check.`
+              : "Filled by AI — check it"
+            : "Filled in by AI-Clue"
+        }
+        className="grid h-[18px] place-items-center"
       >
-        ✧
+        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+        <img
+          src="/assets/mobile/ai-sparkle.svg"
+          alt=""
+          width={12}
+          height={12}
+        />
       </span>
     )
   const mark = (done: boolean, title: string, small: React.ReactNode) => (
@@ -274,8 +287,12 @@ function Row({
   return (
     // computer: the label in a 128 px column, 16 px from the field, on the line of the field itself (not centred on
     // the field + chips + hint, where it lost touch with its field); navy, like the page's title
-    <div className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 py-2 md:grid-cols-[140px_minmax(0,1fr)_16px] xl:grid-cols-[128px_minmax(0,1fr)_0px] xl:items-start xl:gap-x-4 xl:gap-y-0 xl:py-[9px]">
+    <div
+      data-row={f.k}
+      className="grid grid-cols-[96px_minmax(0,1fr)_14px] items-start gap-2 py-2 md:grid-cols-[140px_minmax(0,1fr)_16px] xl:grid-cols-[128px_minmax(0,1fr)_0px] xl:items-start xl:gap-x-4 xl:gap-y-0 xl:py-[9px]"
+    >
       <span
+        data-label
         className={cn(
           // type scale: Label 16/24 SemiBold
           "pt-2.5 text-[12.5px] font-bold text-navy-muted xl:text-[16px] xl:leading-[24px] xl:font-semibold xl:tracking-[-0.3px] xl:text-navy",
@@ -297,7 +314,7 @@ function Row({
       <div className="flex min-w-0 flex-col gap-1.5 xl:gap-[7px]">
         {children}
       </div>
-      <span className="pt-2.5 xl:hidden">
+      <span data-mark className="pt-2.5 xl:hidden">
         <Status f={f} d={d} />
       </span>
     </div>
@@ -338,6 +355,8 @@ function TextField({
           value={f.v}
           placeholder={hint}
           onChange={(e) => onChange(e.target.value)}
+          data-input
+          data-check={ai || undefined}
           className={cn(
             cls,
             "field-sizing-content min-h-[42px] resize-none xl:h-auto xl:min-h-[60px] xl:py-[11px]",
@@ -350,6 +369,8 @@ function TextField({
           list={list}
           placeholder={hint}
           onChange={(e) => onChange(e.target.value)}
+          data-input
+          data-check={ai || undefined}
           className={cn(cls, ai && "xl:pr-11")}
         />
       )}
@@ -470,7 +491,11 @@ function DeskWhen({ f }: { f: Field }) {
               value={day}
               max={today}
               labelledBy="desk-missing-date-pick"
-              onPick={(iso) => setDraft((x) => setTimeDate(x, iso, iso === day ? f.part : null))}
+              onPick={(iso) =>
+                setDraft((x) =>
+                  setTimeDate(x, iso, iso === day ? f.part : null)
+                )
+              }
               onClose={() => setOpen(false)}
             />
           )}
@@ -533,6 +558,7 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
       <DeskWhen f={f} />
       <div className="contents xl:hidden">
         <span
+          data-when
           className={cn(
             "pt-2 text-[14.5px] font-semibold xl:pt-[13px] xl:text-[15px] xl:font-bold",
             f.v
@@ -540,9 +566,8 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
               : "text-periwinkle-2 xl:text-[#81799b]"
           )}
         >
-          {f.v
-            ? `${f.s === "check" ? "✧ " : ""}${f.v}`
-            : `When did you last see ${petLabel(d)}?`}
+          {/* (filled in by AI: his ✧ is beside the field, not in the words) */}
+          {f.v || `When did you last see ${petLabel(d)}?`}
         </span>
         <div className="flex flex-wrap gap-1.5 xl:gap-2">
           {TIME_CHIPS.map((t) => (
@@ -554,8 +579,10 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
               {t}
             </Pill>
           ))}
+          {/* opens the date box, and closes it again once a date is picked (the date stays, in the line above) */}
           <Pill
             on={custom || (!!f.date && !f.chip)}
+            aria-expanded={custom}
             onClick={() => setCustom(!custom)}
           >
             <span className="hidden md:inline xl:hidden" aria-hidden>
@@ -564,7 +591,7 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
             Pick a date
           </Pill>
         </div>
-        {(custom || (f.date && !f.chip)) && (
+        {custom && (
           <input
             type="date"
             max={today}
@@ -572,6 +599,7 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
             onChange={(e) =>
               e.target.value && setDraft((x) => setTimeDate(x, e.target.value))
             }
+            data-input
             className={cn(
               "w-fit rounded-[12px] bg-white px-3 py-1.5 text-sm text-navy shadow-soft xl:w-full",
               FIELD_DESK
@@ -580,7 +608,10 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
         )}
         {parts.length > 0 && !f.chip?.match(/Just now|hours/) && (
           <>
-            <span className="text-[11.5px] text-muted-foreground xl:text-[14px] xl:text-d-title">
+            <span
+              data-hint
+              className="text-[11.5px] text-muted-foreground xl:text-[14px] xl:text-d-title"
+            >
               What part of the day?
             </span>
             <div className="flex flex-wrap gap-1.5 xl:gap-2">
@@ -608,6 +639,7 @@ export function Pill({
   className,
   primary,
   action,
+  "aria-expanded": expanded,
 }: {
   on?: boolean
   onClick?: () => void
@@ -615,12 +647,15 @@ export function Pill({
   className?: string
   /** the main answer: navy on a computer */ primary?: boolean
   /** computer: an action (Current location, Mark on map) — a small outlined button, not a choice */ action?: boolean
+  /** a button that opens something (Pick a date → the date box) */
+  "aria-expanded"?: boolean
 }) {
   return (
     <button
       type="button"
       data-variant={primary ? "default" : undefined}
       aria-pressed={!!on}
+      aria-expanded={expanded}
       onClick={onClick}
       className={cn(
         "cursor-pointer rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-navy shadow-[0_2px_6px_rgb(16_40_139/0.07)] hover:bg-tint aria-pressed:bg-navy aria-pressed:text-white",
@@ -672,7 +707,11 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
   // the pin's coordinates stay in the report for the search; the field shows its address or place, never numbers
   const pin = (ll: LatLng, name: string | null) =>
     setDraft((x) => {
-      const n = setField(x, "lost", name || field(x, "lost").v || "Spot marked on the map")
+      const n = setField(
+        x,
+        "lost",
+        name || field(x, "lost").v || "Spot marked on the map"
+      )
       n.lostPin = ll
       return n
     })
@@ -712,7 +751,9 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
           zoom={15}
           hint={`Tap where ${petLabel(d)} was last seen`}
           pins={d.lostPin ? [{ ll: d.lostPin, kind: "lost" }] : []}
-          onPick={async (ll) => pin(ll, await spotLabel(ll, field(d, "lost").v))}
+          onPick={async (ll) =>
+            pin(ll, await spotLabel(ll, field(d, "lost").v))
+          }
         />
       )}
     </Row>
@@ -740,6 +781,8 @@ function SpeciesField({ f, d }: { f: Field; d: LostDraft }) {
             setDraft((x) => setField(x, "species", e.target.value))
           }
           aria-invalid={wrong}
+          data-input
+          data-check={f.s === "check" || undefined}
           className={cn(
             "w-full rounded-[14px] bg-white px-3 py-2 text-[14.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:font-normal placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]" +
               FIELD_DESK,
