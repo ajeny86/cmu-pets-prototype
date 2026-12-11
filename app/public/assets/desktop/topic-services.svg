@@ -1,6 +1,6 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="52" height="52" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="Frame">
-<path id="Vector" d="M15.1667 16.25H36.8333C40.4232 16.25 43.3333 19.1601 43.3333 22.75V35.75C43.3333 39.3399 40.4232 42.25 36.8333 42.25H15.1667C11.5768 42.25 8.66667 39.3399 8.66667 35.75V22.75C8.66667 19.1601 11.5768 16.25 15.1667 16.25Z" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke="#B3AEC9"/>
-<path id="Vector_2" d="M19.5 16.25V13C19.5 11.8507 19.9565 10.7485 20.7692 9.93587C21.5819 9.12321 22.6841 8.66667 23.8333 8.66667H28.1667C29.3159 8.66667 30.4181 9.12321 31.2308 9.93587C32.0435 10.7485 32.5 11.8507 32.5 13V16.25M26 23.4V35.1M20.15 29.25H31.85" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke="#B3AEC9"/>
+<path id="Vector" d="M15.1667 16.25H36.8333C40.4232 16.25 43.3333 19.1601 43.3333 22.75V35.75C43.3333 39.3399 40.4232 42.25 36.8333 42.25H15.1667C11.5768 42.25 8.66667 39.3399 8.66667 35.75V22.75C8.66667 19.1601 11.5768 16.25 15.1667 16.25Z" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke="#514B7A"/>
+<path id="Vector_2" d="M19.5 16.25V13C19.5 11.8507 19.9565 10.7485 20.7692 9.93587C21.5819 9.12321 22.6841 8.66667 23.8333 8.66667H28.1667C29.3159 8.66667 30.4181 9.12321 31.2308 9.93587C32.0435 10.7485 32.5 11.8507 32.5 13V16.25M26 23.4V35.1M20.15 29.25H31.85" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke="#514B7A"/>
 </g>
 </svg>

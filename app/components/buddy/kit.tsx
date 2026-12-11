@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
-import { DESK_INPUT_STATES } from "@/components/buddy/desktop"
+import { DESK_INPUT_STATES, DESK_SEND, SendGlyph } from "@/components/buddy/desktop"
 import { usePhotoBusy, whilePhotoLoads } from "@/lib/photo-busy"
 import { dismissToast, useToast } from "@/lib/toast"
 import { useDictation } from "@/lib/ai/speech"
@@ -285,8 +285,8 @@ export function AskBar({
           {sendLabel}
         </Button>
       ) : (
-        <Button type="submit" size="icon-sm" aria-label="Send" className="size-10 xl:bg-d-send xl:hover:bg-[#203b9c] xl:hover:shadow-none">
-          <ArrowRightIcon className="xl:size-4" />
+        <Button type="submit" size="icon-sm" aria-label="Send" className={cn("size-10", DESK_SEND)}>
+          <SendGlyph phone={<ArrowRightIcon />} />
         </Button>
       )}
     </form>

@@ -15,11 +15,14 @@ import { usePhotoBusy } from "@/lib/photo-busy"
 import { getState, update, useBuddy } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { DEFAULT_CENTER } from "@/lib/demo-data"
-import { BuddyMap, placeName } from "@/components/buddy/map"
+import { BuddyMap, spotLabel } from "@/components/buddy/map"
 import { SectionStatus } from "@/components/buddy/desktop"
 import { addLostPhoto, centerFor, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
+import { markCardEdit } from "@/lib/report/clue"
 
 const EDIT_REPORT = "buddy:edit-report"
+/** Sent when the editor closes after Save, so an open conversation with Clue can catch up. */
+export const REPORT_EDITED = "buddy:report-edited"
 
 /** On a computer, opens the shared editor and returns true; on a phone or tablet returns false (the caller opens its own panel). */
 export function openReportEditor() {
@@ -32,7 +35,14 @@ export function openReportEditor() {
 export function ReportEditorHost() {
   const [snap, setSnap] = useState<LostDraft | null>(null)
   useEffect(() => {
-    const open = () => setSnap(structuredClone(getState().draft))
+    const open = () => {
+      // the snapshot is taken first, so Cancel / Escape also forget the mark below
+      setSnap(structuredClone(getState().draft))
+      // while Clue is asking: remember the report as it is, so Clue can see afterwards what was added here
+      update((s) => {
+        s.draft = markCardEdit(s.draft)
+      })
+    }
     window.addEventListener(EDIT_REPORT, open)
     return () => window.removeEventListener(EDIT_REPORT, open)
   }, [])
@@ -61,6 +71,9 @@ function ReportEditor({ snap, onClose }: { snap: LostDraft; onClose: () => void 
     ...req.filter((k) => !isDone(d, k)),
     ...(emailReq && !field(d, "email").v.trim() ? ["email"] : []),
   ]
+  // an unfinished report saves whatever is there (a photo alone too) — the missing things are only a hint;
+  // a published report is on the map, so it keeps everything it needs
+  const blocking = d.submitted ? missing : []
   const isReq = (k: string) => (req as string[]).includes(k) || (k === "email" && emailReq)
   const cancel = () => {
     update((s) => {
@@ -69,10 +82,11 @@ function ReportEditor({ snap, onClose }: { snap: LostDraft; onClose: () => void 
     onClose()
   }
   const save = () => {
-    if (missing.length) return
+    if (blocking.length) return
     setDraft((x) => ({ ...x, updatedAt: Date.now() }))
     toast("Your report has been updated")
     onClose()
+    window.dispatchEvent(new Event(REPORT_EDITED))
   }
   useEffect(() => {
     box.current?.focus()
@@ -161,7 +175,7 @@ function ReportEditor({ snap, onClose }: { snap: LostDraft; onClose: () => void 
         <footer className="flex min-h-[88px] shrink-0 items-center justify-between gap-6 border-t border-[#e1e4ea] px-8 py-4">
           {missing.length ? (
             <p className="text-[15px] leading-6 font-semibold text-[#a32cf0]">
-              Still needed: {missing.map((k) => NEEDED[k] ?? k).join(", ")}
+              {d.submitted ? "Still needed" : "Still needed to start the search"}: {missing.map((k) => NEEDED[k] ?? k).join(", ")}
             </p>
           ) : (
             <p className="text-[15px] leading-6 text-navy">* Required fields</p>
@@ -170,14 +184,15 @@ function ReportEditor({ snap, onClose }: { snap: LostDraft; onClose: () => void 
             <button
               type="button"
               onClick={cancel}
-              className="h-12 w-[124px] cursor-pointer rounded-[12px] border border-[#c7cad5] bg-white text-[16px] font-bold text-navy hover:bg-[#f6f3fc]"
+              // Figma 1606:858: Cancel is the quiet, underlined (tertiary) action beside Save changes
+              className="h-12 w-[124px] cursor-pointer rounded-[14px] text-[16px] font-bold text-navy underline decoration-1 underline-offset-4 hover:bg-[#f2edfa] hover:text-[#a133e5]"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={save}
-              disabled={missing.length > 0}
+              disabled={blocking.length > 0}
               className="h-12 w-[180px] cursor-pointer rounded-[12px] bg-[#10288b] text-[16px] font-bold text-white hover:bg-[#203b9c] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-[#10288b]"
             >
               Save changes
@@ -345,7 +360,7 @@ function LastSeen({ d }: { d: LostDraft }) {
   const [center, setCenter] = useState<LatLng>(d.lostPin ?? DEFAULT_CENTER)
   const pin = (ll: LatLng, name: string | null) =>
     setDraft((x) => {
-      const n = setField(x, "lost", name || field(x, "lost").v || `Pin ${ll[0].toFixed(4)}, ${ll[1].toFixed(4)}`)
+      const n = setField(x, "lost", name || field(x, "lost").v || "Spot marked on the map")
       n.lostPin = ll
       return n
     })
@@ -404,7 +419,7 @@ function LastSeen({ d }: { d: LostDraft }) {
           zoom={15}
           hint={`Click where ${d.pet?.trim() || "your pet"} was last seen`}
           pins={d.lostPin ? [{ ll: d.lostPin, kind: "lost" }] : []}
-          onPick={async (ll) => pin(ll, await placeName(ll))}
+          onPick={async (ll) => pin(ll, await spotLabel(ll, field(d, "lost").v))}
         />
       )}
     </>

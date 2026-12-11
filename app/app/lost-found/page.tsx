@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 
+import { AskClueActionCard, AskClueChoiceCard } from "@/components/buddy/ask-clue-card"
 import { ChoiceCard } from "@/components/buddy/cards"
 import { DesktopActionCard } from "@/components/buddy/desktop"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Lost & Found · buddy" }
    three glass action cards in a row. */
 export default function LostFoundPage() {
   return (
-    <Screen className="xl:max-w-[1240px]">
+    <Screen className="xl:max-w-[1240px]" deskHelp>
       <div className="flex flex-col gap-4 pt-2 xl:gap-0 xl:pt-0">
         <BackLink href="/">Home</BackLink>
         <div className="xl:mt-[27px]">
@@ -33,17 +34,12 @@ export default function LostFoundPage() {
             title="I found a pet"
             description="Snap a photo — AI fills in the report for you."
           />
-          <ChoiceCard
-            href="/chat"
-            tag={<Badge variant="other" className="text-xs">ask AI</Badge>}
-            title="Something else"
-            description="Ask the AI Guide anything."
-          />
+          <AskClueChoiceCard />
         </div>
         <div className="mt-[62px] hidden grid-cols-3 gap-[23px] xl:grid">
-          <DesktopActionCard href="/lost-found/lost" action="lost" title="I lost my pet" description="Create a lost report and let AI look for matches." />
-          <DesktopActionCard href="/lost-found/found" action="found" title="I found a pet" description="Snap a photo — AI fills in the report for you." />
-          <DesktopActionCard href="/chat" action="ask" clue title="Something else" description="Ask the AI Guide anything." />
+          <DesktopActionCard href="/lost-found/lost" action="lost" title="I lost my pet" description="Create a lost report and let AI-Clue look for matches." />
+          <DesktopActionCard href="/lost-found/found" action="found" title="I found a pet" description="Snap a photo — AI-Clue fills in the report for you." />
+          <AskClueActionCard />
         </div>
         <Link href="/lost-found/reports" className="self-start text-sm font-semibold text-navy underline-offset-4 hover:underline xl:mt-10 xl:text-[17px] xl:leading-[26px] xl:font-bold xl:underline xl:decoration-from-font">
           See all lost & found reports ›

@@ -30,7 +30,7 @@ export interface Field {
   req?: boolean
   fromPhoto?: boolean
   /** Filled in from the breed (lib/breeds/infer.ts): a suggestion about the breed, not a fact about this pet. */
-  inferred?: "breed"
+  inferred?: "breed" | "place"
   /** Where a suggested value comes from, e.g. "Typical adult Labrador Retriever: 25–36 kg, 55–62 cm." */
   why?: string
   chip?: string | null

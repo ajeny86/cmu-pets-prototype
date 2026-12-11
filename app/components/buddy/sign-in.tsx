@@ -6,11 +6,16 @@ import { useState } from "react"
 
 import { markReportChosen } from "@/lib/drafts"
 import { backPath, REPORT_PATH } from "@/lib/guide"
-import { TEST_OWNER, TEST_PET, TEST_PET_PIP, signInTestAccount } from "@/lib/pet-status"
+import {
+  TEST_OWNER,
+  TEST_PET,
+  TEST_PET_PIP,
+  signInTestAccount,
+} from "@/lib/pet-status"
 import { signUp, useBuddy, useHydrated } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { ClueWelcome, glassForm } from "@/components/buddy/desktop"
+import { ClueWelcome, deskBtn, glassForm } from "@/components/buddy/desktop"
 import { AiNote } from "@/components/buddy/kit"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { Button } from "@/components/ui/button"
@@ -20,14 +25,19 @@ import { cn } from "@/lib/utils"
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
-const WELCOME = "Welcome back. Your pets, reports and drafts are kept in your account."
+const WELCOME =
+  "Welcome back. Your pets, reports and drafts are kept in your account."
 
 /** Test account for trying the app quickly: the test owner Alex Demo with Max. Not a secret — there is no server. */
 const TEST = { email: TEST_OWNER.email, password: "1" }
 
 /** "maria.silva@…" → "Maria": a first name for the demo account until the profile has one. */
 const nameFrom = (email: string) => {
-  const w = email.split("@")[0].split(/[._\-+0-9]/).find(Boolean) ?? "Member"
+  const w =
+    email
+      .split("@")[0]
+      .split(/[._\-+0-9]/)
+      .find(Boolean) ?? "Member"
   return w[0].toUpperCase() + w.slice(1).toLowerCase()
 }
 
@@ -35,10 +45,22 @@ const nameFrom = (email: string) => {
 function GoogleG() {
   return (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
     </svg>
   )
 }
@@ -63,7 +85,10 @@ export function SignIn() {
       <div className="flex flex-col gap-4 pt-2">
         <BackLink href="/">Home</BackLink>
         <AiNote title="✓  You’re signed in">
-          Signed in as {s.profile.name}. <Link href="/profile" className="underline">Open your profile</Link>
+          Signed in as {s.profile.name}.{" "}
+          <Link href="/profile" className="underline">
+            Open your profile
+          </Link>
         </AiNote>
       </div>
     )
@@ -80,23 +105,33 @@ export function SignIn() {
   }
 
   // computer (≥ 1280 px): Desktop · redis D · 05 (Figma 1243:1773) — the title and Clue saying welcome on the left,
-  // the glass form on the right
+  // the glass form on the right; with Clue's column open, the title and the form in one column in the middle of the page
   return (
     <div className="flex flex-col gap-4 pt-2 xl:pt-0">
       <BackLink href="/">Home</BackLink>
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-[46px] xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0">
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-[46px] xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0 xl:[body:has([data-clue-column=split])_&]:grid-cols-[minmax(0,580px)] xl:[body:has([data-clue-column=split])_&]:justify-center xl:[body:has([data-clue-column=split])_&]:gap-8">
         <div className="flex flex-col gap-3 xl:gap-0">
           <div className="flex flex-col gap-3 xl:hidden">
             <Clue state="hello" width={120} />
             <PageTitle title="Sign in">{WELCOME}</PageTitle>
           </div>
-          <h1 className="hidden text-[52px] leading-[66px] font-bold tracking-[-1.27px] text-navy xl:block">Sign in</h1>
-          <ClueWelcome className="mt-[15px] hidden xl:block">{WELCOME}</ClueWelcome>
+          <h1 className="hidden text-[52px] leading-[66px] font-bold tracking-[-1.27px] text-navy xl:block">
+            Sign in
+          </h1>
+          {/* computer: the words of Figma D · 05 */}
+          <ClueWelcome className="mt-[15px] hidden xl:block">
+            Welcome back.
+            <br />
+            Let’s pick up where you left off.
+          </ClueWelcome>
         </div>
 
         <div className="flex flex-col gap-4 xl:gap-0">
           <form
-            className={cn("flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6 xl:gap-0", glassForm)}
+            className={cn(
+              "flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6 xl:gap-0",
+              glassForm
+            )}
             noValidate
             onSubmit={(e) => {
               e.preventDefault()
@@ -119,7 +154,11 @@ export function SignIn() {
                 aria-invalid={tried && !emailOk}
                 onChange={(e) => setEmail(e.target.value)}
               />
-              {tried && !emailOk && <span className="text-xs font-semibold text-destructive">Enter an email like name@example.com</span>}
+              {tried && !emailOk && (
+                <span className="text-xs font-semibold text-destructive">
+                  Enter an email like name@example.com
+                </span>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5 xl:mt-[26px] xl:gap-3">
@@ -145,14 +184,24 @@ export function SignIn() {
                   {show ? "Hide" : "Show"}
                 </button>
               </div>
-              {tried && !password && <span className="text-xs font-semibold text-destructive">Enter your password</span>}
+              {tried && !password && (
+                <span className="text-xs font-semibold text-destructive">
+                  Enter your password
+                </span>
+              )}
             </div>
 
-            <Button type="submit" className="mt-1 xl:mt-6 xl:h-[52px] xl:text-[16px]">
+            <Button
+              type="submit"
+              className="mt-1 xl:mt-6 xl:h-[52px] xl:text-[16px]"
+            >
               Sign in
             </Button>
 
-            <div className="flex items-center gap-3 text-xs font-semibold text-muted-foreground xl:my-[11px] xl:gap-[26px] xl:font-bold xl:text-d-secondary" aria-hidden="true">
+            <div
+              className="flex items-center gap-3 text-xs font-semibold text-muted-foreground xl:my-[11px] xl:gap-[26px] xl:font-bold xl:text-d-secondary"
+              aria-hidden="true"
+            >
               <span className="h-px flex-1 bg-border" />
               or
               <span className="h-px flex-1 bg-border" />
@@ -163,15 +212,22 @@ export function SignIn() {
               variant="secondary"
               onClick={() => setGoogle(true)}
               aria-describedby={google ? "si-google-note" : undefined}
-              // computer: Desktop / Interactive / Continue with Google — white glass with a lilac rim
-              className="xl:bg-white/70 xl:text-[15px] xl:text-d-title xl:shadow-[inset_0_0_0_1px_#dcd0f1]"
+              // computer (Figma D · 05, 1692:3381): the design system's secondary glass button, 48 high, navy label, no logo
+              className={cn(deskBtn.secondary, "xl:h-12 xl:w-full")}
             >
-              <GoogleG />
+              <span className="contents xl:hidden">
+                <GoogleG />
+              </span>
               Continue with Google
             </Button>
             {google && (
-              <p id="si-google-note" role="status" className="text-xs text-muted-foreground xl:mt-3 xl:text-[13px] xl:text-d-secondary">
-                Google sign-in needs the buddy server, which isn’t ready yet. For now, sign in with your email.
+              <p
+                id="si-google-note"
+                role="status"
+                className="text-xs text-muted-foreground xl:mt-3 xl:text-[13px] xl:text-d-secondary"
+              >
+                Google sign-in needs the buddy server, which isn’t ready yet.
+                For now, sign in with your email.
               </p>
             )}
           </form>
@@ -190,12 +246,24 @@ export function SignIn() {
               Create account
             </Link>
           </p>
-          <p className="text-xs text-muted-foreground xl:mt-8 xl:text-[13px] xl:leading-[22px] xl:text-d-secondary">
-            Test account: <span className="font-semibold text-navy">{TEST.email}</span>, password{" "}
-            <span className="font-semibold text-navy">{TEST.password}</span> — {TEST_OWNER.name} with {TEST_PET.name}, a {TEST_PET.breed.toLowerCase()}, and {TEST_PET_PIP.name}, a {TEST_PET_PIP.breed.toLowerCase()}.{" "}
+          {/* computer (Figma D · 05): "Demo account · 1@1.com / 1", and Fill it in at the right */}
+          <p className="text-xs text-muted-foreground xl:mt-8 xl:flex xl:items-center xl:justify-between xl:text-[13px] xl:leading-[22px] xl:text-d-secondary">
+            <span className="xl:hidden">
+              Test account:{" "}
+              <span className="font-semibold text-navy">{TEST.email}</span>,
+              password{" "}
+              <span className="font-semibold text-navy">{TEST.password}</span> —{" "}
+              {TEST_OWNER.name} with {TEST_PET.name}, a{" "}
+              {TEST_PET.breed.toLowerCase()}, and {TEST_PET_PIP.name}, a{" "}
+              {TEST_PET_PIP.breed.toLowerCase()}.{" "}
+            </span>
+            <span className="hidden xl:inline">
+              Demo account · {TEST.email} / {TEST.password}
+            </span>
             <button
               type="button"
-              className="font-semibold text-navy underline"
+              // computer: the tertiary compact underlined action (Figma: Desktop / Buttons / Label · Compact underlined)
+              className="font-semibold text-navy underline xl:mr-[100px] xl:leading-[18px] xl:font-bold xl:underline-offset-2 xl:hover:text-[#7046dc]"
               onClick={() => {
                 setEmail(TEST.email)
                 setPassword(TEST.password)
@@ -205,7 +273,10 @@ export function SignIn() {
               Fill it in
             </button>
           </p>
-          <p className="text-xs text-muted-foreground xl:mt-3 xl:text-[13px] xl:text-d-secondary">Demo: there is no server yet, so the password isn’t checked and nothing leaves this device.</p>
+          <p className="text-xs text-muted-foreground xl:hidden">
+            Demo: there is no server yet, so the password isn’t checked and
+            nothing leaves this device.
+          </p>
         </div>
       </div>
     </div>

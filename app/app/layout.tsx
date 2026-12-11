@@ -1,13 +1,17 @@
 import type { Metadata, Viewport } from "next"
+import { cookies } from "next/headers"
 import { Geist_Mono, Google_Sans_Flex, Manrope } from "next/font/google"
 
 import "./globals.css"
+import { ClueWorkspace } from "@/components/buddy/clue-workspace"
 import { IconDefs } from "@/components/buddy/icons"
 import { Toaster } from "@/components/buddy/kit"
 import { ReportEditorHost } from "@/components/buddy/report-editor"
+import { DevFreshCss } from "@/components/dev-fresh-css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { publicOrigin } from "@/lib/lost-pets/origin"
 import { cn } from "@/lib/utils"
+import { CLUE_COOKIE, CLUE_GRIP, clueCol, readClueView } from "@/lib/clue-view"
 
 const googleSansFlex = Google_Sans_Flex({
   subsets: ["latin"],
@@ -39,15 +43,25 @@ export const viewport: Viewport = {
   themeColor: "#f5f7fd",
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // computer: Clue's column as it was left (hidden, split or expanded, and its width) — a reload opens it the same way
+  const clue = readClueView((await cookies()).get(CLUE_COOKIE)?.value)
   return (
     <html
       lang="en"
       suppressHydrationWarning
+      // Clue's column as the server knows it (the script keeps it up to date): the header lines up with the page from
+      // the first paint, and in Safari too (globals.css)
+      data-clue-panel={clue.mode}
+      style={
+        {
+          "--clue-w": `calc(${clueCol(clue.w)} + ${CLUE_GRIP}px)`,
+        } as React.CSSProperties
+      }
       className={cn(
         "antialiased",
         fontMono.variable,
@@ -60,8 +74,12 @@ export default function RootLayout({
         <IconDefs />
         {/* buddy has no dark mode yet */}
         <ThemeProvider forcedTheme="light">{children}</ThemeProvider>
+        {/* computer: AI-Clue's column, open from page to page (the split workspace) */}
+        <ClueWorkspace initial={clue} />
         <Toaster />
         <ReportEditorHost />
+        {/* local development only: Safari kept an old copy of the stylesheet; this loads the current one */}
+        <DevFreshCss />
       </body>
     </html>
   )

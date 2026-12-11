@@ -136,6 +136,8 @@ const VOCAB = (
 const VOCAB_SET = new Set(VOCAB);
 // ordinary words that look like keywords — never "correct" these
 const KEEP = new Set(('close those nose rose hose post most cost host list last lest fond fund find fine kind mind wind good hood wood mood ' +
+  // "show me sighted reports": a request about the page, never the Shop
+  'show shows showed shown showing sighted sighting sightings seen report reports filter filters only ones reunited ' +
   'foot feed need seed weed big bag bat hat car cut cot not dot hot dig dug fog log hog cap cab cut bed red ted ' +
   'near wear hear year dear bear fear gear dark bark mark work word help held here there where were when then them they this that what ' +
   'with have has had was will want went walk talk tall wall ball call fall hall sell tell well shop ship shot shoot short shut stop ' +

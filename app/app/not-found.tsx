@@ -28,7 +28,7 @@ export default function NotFound() {
           </div>
           <Link
             href="/"
-            className="flex h-12 w-[200px] items-center justify-center rounded-[12px] bg-[#10288b] text-[16px] font-bold text-white transition-colors hover:bg-[#203b9c]"
+            className="flex h-12 w-[200px] items-center justify-center rounded-[14px] text-[16px] font-bold text-[#10288b] underline decoration-1 underline-offset-4 transition-colors hover:bg-[#f2edfa] hover:text-[#a133e5]"
           >
             Back to home
           </Link>

@@ -5,6 +5,7 @@ import { filterReports, listReports } from "@/lib/lost-pets/query"
 import type { Status } from "@/lib/lost-pets/db"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { ReportCard, ReportFilters } from "@/components/buddy/pet-reports"
+import { ArchivedAware, ReportsCount } from "@/components/buddy/report-actions"
 import { Screen } from "@/components/buddy/screen"
 
 export const metadata: Metadata = {
@@ -17,7 +18,10 @@ export const metadata: Metadata = {
 export default async function ReportsPage({ searchParams }: PageProps<"/lost-found/reports">) {
   await connection() // dates are relative to today
   const sp = await searchParams
-  const status = (["found", "sighted", "lost", "reunited"] as const).find((s) => s === sp.status) ?? null
+  // one or more categories (?status=found,sighted), as the public API takes them; none or all four = All
+  const picked = String(sp.status ?? "").split(",")
+  const statuses = (["found", "sighted", "lost", "reunited"] as const).filter((s) => picked.includes(s))
+  const active: Status[] = statuses.length === 4 ? [] : statuses
   // the same fields as the public API (?species=cat&colour=white&area=Arroios&since=7d) narrow the list for links from
   // AI assistants; the page's own filters stay as they are
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : null)
@@ -25,21 +29,31 @@ export default async function ReportsPage({ searchParams }: PageProps<"/lost-fou
   const narrowed = fields.some((k) => one(k))
   const reports = narrowed
     ? filterReports({ status: one("status"), ...Object.fromEntries(fields.map((k) => [k, one(k)])) }).results
-    : listReports(status as Status | null)
+    : listReports().filter((r) => !active.length || active.includes(r.status))
   return (
-    <Screen width="wide">
+    <Screen width="wide" deskHelp>
       <div className="flex flex-col gap-4 pt-2 xl:gap-6 xl:pt-0">
         <BackLink href="/lost-found">Lost & Found</BackLink>
         <PageTitle title="Lost & found reports">
-          Animals people found, saw or lost, newest first. Contact goes through buddy. AI assistants can search these too.
+          <span className="xl:hidden">
+            Animals people found, saw or lost, newest first. Contact goes through buddy. AI assistants can search these too.
+          </span>
+          {/* computer: the words of Figma D · 03 */}
+          <span className="hidden xl:inline">Browse animals found, sighted or missing nearby. Connect safely through Buddy.</span>
         </PageTitle>
-        <ReportFilters active={status} />
+        <ReportFilters active={active} />
         {reports.length ? (
           <>
-            <p className="text-xs text-muted-foreground">{reports.length} reports</p>
+            <p className="text-xs text-muted-foreground xl:text-[14px] xl:text-d-secondary">
+              <ReportsCount ids={reports.map((r) => r.id)} />
+              <span className="hidden xl:inline"> · Demo dataset — synthetic reports, no real incidents or contacts</span>
+            </p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:gap-6">
               {reports.map((r) => (
-                <ReportCard key={r.id} r={r} />
+                // "Not my pet" put it in the person's archive: out of the list
+                <ArchivedAware key={r.id} id={r.id}>
+                  <ReportCard r={r} />
+                </ArchivedAware>
               ))}
             </div>
           </>

@@ -290,7 +290,7 @@ export function evaluate(lost: Lost, c: Candidate, from: LatLng | null, radiusKm
   if (km == null) unknown.push("The exact place isn’t known")
   else if (km <= radiusKm) {
     near = 1
-    reasons.push(`${seen} ${fmtKm(km)} from where ${lost.pet} went missing`)
+    reasons.push(km < 0.1 ? `${seen} in the same area where ${lost.pet} went missing` : `${seen} ${fmtKm(km)} from where ${lost.pet} went missing`)
   } else if (km > radiusKm * 3) differences.push(`${seen} ${fmtKm(km)} away — farther than pets usually go`)
   const days = Math.floor((c.at - lost.since) / DAY)
   if (days <= 7) reasons.push(days <= 0 ? `${seen} the day ${lost.pet} went missing` : `${seen} ${days} day${days > 1 ? "s" : ""} after ${lost.pet} went missing`)
@@ -495,7 +495,8 @@ export function setOutcome(key: string, outcome: "waiting" | "unsure") {
 }
 
 /** Publishes the report: the same draft_id, now on the search map, with match notifications on. */
-export function publishSearch(email: string) {
+/** `alerts` — emails about new potential matches; on a computer they are optional (Figma L11), elsewhere always on. */
+export function publishSearch(email: string, alerts = true) {
   update((s) => {
     const e = field(s.draft, "email")
     if (email && e.v !== email) Object.assign(e, { v: email, s: "ok" })
@@ -503,8 +504,8 @@ export function publishSearch(email: string) {
     s.draft.published = true
     s.draft.search = { startedAt: now, ranAt: 0, basis: "", matches: [], ...s.draft.search, publishedAt: now }
     submitDraft(s)
-    s.settings.matchAlerts = true
-    s.draft.search.alerts = true
+    if (alerts) s.settings.matchAlerts = true
+    s.draft.search.alerts = alerts
   })
 }
 

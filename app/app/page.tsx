@@ -1,6 +1,7 @@
+import { cn } from "@/lib/utils"
 import { AskPill, ClueGreeting } from "@/components/buddy/ai"
 import { Clue } from "@/components/buddy/clue"
-import { ClueGlass, ClueSpeech, DesktopTopicCard } from "@/components/buddy/desktop"
+import { ClueGlass, DesktopTopicCard } from "@/components/buddy/desktop"
 import { BagTopicIcon, CareTopicIcon, HeartTopicIcon, PawIcon, SearchTopicIcon } from "@/components/buddy/icons"
 import { ReadAloud } from "@/components/buddy/read-aloud"
 import { RecentActivity } from "@/components/buddy/recent-activity"
@@ -11,11 +12,11 @@ import { TopicCard, TopicTile } from "@/components/buddy/topic-tile"
    - phone (< 768 px): the Figma screen — title, Clue's greeting, the message box, "Try asking me", four small tiles;
    - tablet (768–1279 px): a lilac banner with the title, the message box, "Try asking me" and Clue saying hello, then
      four big topic cards — two by two on an upright tablet, in one row from 1024 px;
-   - computer (≥ 1280 px): Desktop · redis D · 01 (Figma 1243:1076) — white page, the glass Clue on the right with his
-     glass bubble beside him, glass topic cards. */
+   - computer (≥ 1280 px): the split workspace, D01 (Figma 1968:14120) — the page (title, "Explore on your own", glass
+     topic cards two by two, the person's reports) on the left, AI-Clue's own column on the right (ClueWorkspace). */
 export default function HomePage() {
   return (
-    <Screen width="wide" className="xl:max-w-[1240px]">
+    <Screen width="wide" className="xl:max-w-[1040px] xl:[body:has([data-clue-column=hidden])_&]:max-w-[1240px]">
       <div className="md:hidden">
         <div className="pt-[22px]">
           <h1 className="text-display">
@@ -49,9 +50,23 @@ export default function HomePage() {
           <TopicCard href="/shop" tone="lilac" icon={<BagTopicIcon />} title="Shop" subtitle="Pet essentials for a happy life" />
         </div>
       </div>
-      <div className="hidden xl:block">
+      {/* computer: the visual side of the split workspace (Figma 1968:14130) — AI-Clue works in his own column on the
+          right, so the page has no big Clue and no message box of its own */}
+      {/* Clue's column hidden (× or the header's AI-Clue): the big AI-Clue comes back to Home */}
+      <div className="hidden xl:[body:has([data-clue-column=hidden])_&]:block">
         <DesktopHero />
-        <div className="mt-8 grid grid-cols-4 gap-5">
+        <div className="mt-10 grid grid-cols-4 gap-5">
+          <DesktopTopicCard href="/lost-found" topic="lost" title="Lost & Found" subtitle="Report or find a pet" />
+          <DesktopTopicCard href="/adoption" topic="adoption" title="Adoption" subtitle="Find a new friend" />
+          <DesktopTopicCard href="/services" topic="services" title="Services & Care" subtitle="Vets, grooming and more" />
+          <DesktopTopicCard href="/shop" topic="shop" title="Shop" subtitle="Pet essentials for a happy life" />
+        </div>
+      </div>
+      <div className="hidden xl:block xl:[body:has([data-clue-column=hidden])_&]:hidden">
+        <h1 className="text-[44px] leading-[52px] font-bold tracking-[-0.8px] text-[#10288b]">How can we help you today?</h1>
+        <p className="mt-3 text-[18px] leading-[26px] text-d-secondary">One place for every part of pet life.</p>
+        <h2 className="mt-10 text-[24px] leading-[32px] font-bold text-d-ink">Explore on your own</h2>
+        <div className="mt-5 grid grid-cols-2 gap-5">
           <DesktopTopicCard href="/lost-found" topic="lost" title="Lost & Found" subtitle="Report or find a pet" />
           <DesktopTopicCard href="/adoption" topic="adoption" title="Adoption" subtitle="Find a new friend" />
           <DesktopTopicCard href="/services" topic="services" title="Services & Care" subtitle="Vets, grooming and more" />
@@ -112,32 +127,88 @@ function Hero() {
   )
 }
 
-const HELLO = "I’ll help you find the right information step by step."
-
-/** Computer: the title, the message box and "Try asking me" on the left; the glass Clue on the right, his bubble
-    beside him with its tail pointing up at his mouth (Figma 1243:1125). */
+/** Computer, Clue's column hidden: the Home it was before the split workspace — the big glass AI-Clue on the left
+    and his liquid-glass speech, the message box under it. */
 function DesktopHero() {
   return (
-    <section className="relative h-[513.5px] pt-12 pl-14">
-      <div className="relative z-10 w-[498px]">
-        <h1 className="text-[54px] leading-[64px] font-extrabold tracking-[-2px] whitespace-nowrap text-navy">
-          How can we
+    <section className="relative -mt-2 min-h-[530px]">
+      <div className="absolute top-[27px] -left-[58px] size-[320px]" aria-hidden>
+        <span className="absolute top-[16px] -left-[32px] size-[384px] rounded-full bg-[radial-gradient(circle,rgb(196_178_240/0.35)_0%,rgb(190_232_214/0.25)_45%,transparent_70%)] blur-[6px]" />
+        <span className="absolute top-[392px] left-[76px] h-6 w-[176px] rounded-[50%] bg-[radial-gradient(closest-side,rgb(120_190_160/0.32),transparent)]" />
+        <ClueGlass width={320} priority className="absolute top-[64px] left-0 -scale-x-100" />
+      </div>
+      {/* soft colour behind the speech, so its liquid glass has something to bend: Clue's own lilac, mint and pink */}
+      <span aria-hidden className="absolute top-[30px] left-[540px] size-[240px] rounded-full bg-[rgb(196_178_240/0.3)] blur-[52px]" />
+      <span aria-hidden className="absolute top-[190px] left-[330px] size-[190px] rounded-full bg-[rgb(170_225_205/0.28)] blur-[48px]" />
+      <span aria-hidden className="absolute top-[210px] left-[640px] size-[150px] rounded-full bg-[rgb(240_190_235/0.24)] blur-[44px]" />
+      {/* centred on Clue (the row is items-center in Figma): 27 + (320 − 256) / 2.
+          Liquid glass: see-through and frosted, a bright rim along the top, a faint lilac edge, a soft shadow under it */}
+      <div className="absolute top-[59px] left-[310px] flex h-[256px] w-[451px] flex-col gap-4 px-7 py-6">
+        {/* the speech and its tail are ONE piece of glass (the tail points at Clue from the lower left): one outline,
+            one frosted white fill, one rim and one shadow — so no seam where the tail meets the speech */}
+        <span aria-hidden className="pointer-events-none absolute top-0 -left-[47px] h-[256px] w-[498px]">
+          <svg width="498" height="256" viewBox="0 0 498 256" className="absolute inset-0 overflow-visible">
+            <defs>
+              <filter id="speech-shadow" x="-20%" y="-20%" width="140%" height="160%">
+                <feGaussianBlur stdDeviation="16" />
+              </filter>
+            </defs>
+            <path d={SPEECH} fill="rgb(101 80 128)" opacity="0.13" transform="translate(0 16)" filter="url(#speech-shadow)" />
+          </svg>
+          {/* the glass: frosted white, the light catching its top left, a whisper of lilac low down */}
+          <span
+            className={cn("absolute inset-0", GLASS_FILL)}
+            style={{
+              clipPath: `path('${SPEECH}')`,
+              backgroundImage:
+                "radial-gradient(120% 80% at 18% 0%, rgb(255 255 255 / 0.8), transparent 55%), linear-gradient(180deg, transparent 60%, rgb(204 188 232 / 0.12)), linear-gradient(135deg, rgb(255 255 255 / 0.7) 0%, rgb(255 255 255 / 0.45) 55%, rgb(250 248 255 / 0.55) 100%)",
+            }}
+          />
+          {/* the rim: a thin lilac edge, bright white along the top */}
+          <svg width="498" height="256" viewBox="0 0 498 256" className="absolute inset-0 overflow-visible">
+            <defs>
+              <linearGradient id="speech-light" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
+                <stop offset="0.35" stopColor="#fff" stopOpacity="0" />
+              </linearGradient>
+              <clipPath id="speech-inside">
+                <path d={SPEECH} />
+              </clipPath>
+            </defs>
+            <path d={SPEECH} fill="none" stroke="#ccbce8" strokeOpacity="0.75" strokeWidth="1.2" />
+            <path d={SPEECH} fill="none" stroke="url(#speech-light)" strokeWidth="3" clipPath="url(#speech-inside)" />
+          </svg>
+        </span>
+        <div className="relative flex items-center gap-3">
+          {/* computer: his name as in Figma — "AI-Clue" (phone and tablet keep "Clue") */}
+          <p className="text-[20px] leading-[28px] font-bold text-[#a133e5]">Hi, I’m AI-Clue.</p>
+          <ReadAloud text={`Hi, I’m AI-Clue. How can I help you today? ${SUB}`} />
+        </div>
+        <h1 className="relative text-[48px] leading-[56px] font-bold text-[#10288b]">
+          How can I help
           <br />
-          help you today?
+          you today?
         </h1>
-        <p className="mt-4 text-[19px] leading-[26px] text-d-secondary">Find, report and care for pets — all in one place.</p>
-        <div className="mt-9">
+        <p className="relative text-[17px] leading-[26px] text-[#514b7a]">{SUB}</p>
+      </div>
+      {/* in the flow, not pinned: when AI-Clue answers under the message box, the hero grows and the topic cards move
+          down instead of covering the answer (530 px high as in Figma until then) */}
+      <div className="pointer-events-none relative ml-[379px] w-[800px] pt-[355px]">
+        <div className="pointer-events-auto">
           <AskPill />
         </div>
       </div>
-      <ClueGlass width={370} priority className="absolute top-[54px] left-[875px] rotate-[0.48deg]" />
-      <ClueSpeech
-        className="absolute top-[344px] left-[585px]"
-        title="Hi! I’m Clue."
-        action={<ReadAloud text={`Hi! I’m Clue. ${HELLO}`} className="-mt-[3px] -mr-1" />}
-      >
-        {HELLO}
-      </ClueSpeech>
     </section>
   )
 }
+
+const SUB = "Find, report and care for pets — all in one place."
+
+/** The speech with its tail, in one outline: the 451 × 256 speech (32 px corners) starts 47 px in, the tail's tip is at
+    the left edge, low down (Figma: AI speech · Lower left tail, 48 × 38) */
+const SPEECH =
+  "M79 0H466A32 32 0 0 1 498 32V224A32 32 0 0 1 466 256H79A32 32 0 0 1 47 224V223C34 217 20 212 2 210C18 207 31 199 47 187V32A32 32 0 0 1 79 0Z"
+
+/** Liquid glass (Apple-style plates): a see-through white that blurs and brightens what's behind it */
+const GLASS_FILL =
+  "bg-[linear-gradient(135deg,rgb(255_255_255/0.62)_0%,rgb(255_255_255/0.34)_55%,rgb(246_240_255/0.46)_100%)] backdrop-blur-[18px] backdrop-saturate-[1.8]"

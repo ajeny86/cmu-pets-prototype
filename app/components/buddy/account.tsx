@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { cap, field, petLabel } from "@/lib/ai/story"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
@@ -35,7 +35,8 @@ function TextInput({ id, label, value, onChange, type = "text", placeholder }: {
 
 export function ProfileForm({ initial, submit, cta, className }: { initial: Profile; submit: (p: Profile) => void; cta: string; className?: string }) {
   const [p, setP] = useState(initial)
-  const set = (k: keyof Profile) => (v: string) => setP({ ...p, [k]: v })
+  // from the latest form, so several fields written in at once (by Clue) all stay
+  const set = (k: keyof Profile) => (v: string) => setP((x) => ({ ...x, [k]: v }))
   const valid = p.name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)
   return (
     <form
@@ -58,6 +59,7 @@ export function ProfileForm({ initial, submit, cta, className }: { initial: Prof
 }
 
 const WELCOME = "Save your pets and get alerts when someone finds them."
+const DESK_PERKS = ["Your pets, together in one place", "Support for every stage of their life", "A community to help you along the way"]
 const PERKS = [
   "Report a lost pet in seconds with the Lost button",
   "Instant alerts when a found pet nearby looks like yours",
@@ -78,17 +80,29 @@ export function SignUp() {
   // computer (≥ 1280 px): Desktop · redis D · 06 (Figma 1243:1876) — the title and Clue welcoming you on the left,
   // the glass registration form on the right, as on Sign in
   return (
-    <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-16 xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0">
+    <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-16 xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0 xl:[body:has([data-clue-column=split])_&]:grid-cols-[minmax(0,580px)] xl:[body:has([data-clue-column=split])_&]:justify-center xl:[body:has([data-clue-column=split])_&]:gap-8">
       <div className="flex flex-col gap-3 xl:gap-0">
         <div className="flex flex-col gap-3 xl:hidden">
           <Clue state="hello" width={120} />
           <PageTitle title="Create account">{WELCOME}</PageTitle>
         </div>
         <h1 className="hidden text-[48px] leading-[62px] font-bold tracking-[-1px] text-navy xl:block">Create account</h1>
+        {/* computer: the words of Figma D · 06 */}
         <ClueWelcome sparkles className="mt-[23px] hidden h-[341px] xl:block" bubbleClassName="top-[165px]">
-          {WELCOME}
+          Welcome to Buddy.
+          <br />
+          Let’s get started.
         </ClueWelcome>
-        <ul className="flex flex-col gap-1.5 text-[13.5px] xl:text-[15px] xl:leading-[20px] xl:text-d-secondary">
+        {/* with Clue's column open (no mascot): one paragraph under the title, the three points joined with "·" */}
+        <ul className="hidden flex-col gap-1.5 xl:flex xl:text-[15px] xl:leading-[26px] xl:text-d-secondary xl:[body:has([data-clue-column=split])_&]:mt-2 xl:[body:has([data-clue-column=split])_&]:block">
+          {DESK_PERKS.map((perk, i) => (
+            <li key={perk} className="xl:[body:has([data-clue-column=split])_&]:inline">
+              {i > 0 && <span className="hidden xl:[body:has([data-clue-column=split])_&]:inline"> · </span>}
+              {perk}
+            </li>
+          ))}
+        </ul>
+        <ul className="flex flex-col gap-1.5 text-[13.5px] xl:hidden">
           {PERKS.map((perk) => (
             <li key={perk}>
               <span className="xl:hidden">✓ </span>
@@ -96,7 +110,7 @@ export function SignUp() {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground xl:mt-6 xl:text-[13px] xl:leading-[22px] xl:text-d-secondary">Demo: the account is kept on this device only, no password and nothing is sent anywhere.</p>
+        <p className="text-xs text-muted-foreground xl:hidden">Demo: the account is kept on this device only, no password and nothing is sent anywhere.</p>
       </div>
       <div className="flex flex-col gap-3 xl:gap-0">
         <ProfileForm
@@ -181,8 +195,20 @@ export function PetForm({ initial, onSave, onCancel }: { initial?: MyPet; onSave
   )
 }
 
+/** My pets is for an account: a guest who opens it (an old link, AI-Clue) is sent to create one, and comes back here. */
+export function GuestToSignUp() {
+  const s = useBuddy()
+  const hydrated = useHydrated()
+  const router = useRouter()
+  useEffect(() => {
+    if (hydrated && !s.profile) router.replace("/signup?next=/pets")
+  }, [hydrated, s.profile, router])
+  return null
+}
+
 export function MyPets() {
   const s = useBuddy()
+  const hydrated = useHydrated()
   const router = useRouter()
   const [adding, setAdding] = useState(false)
   const lostButton = (p: MyPet) => {
@@ -190,17 +216,14 @@ export function MyPets() {
     router.push(lostPathFor(p))
   }
   const favs = ADOPTION.filter((a) => s.favourites.includes(a.id))
+  if (!hydrated || !s.profile) return null
   return (
     <div className="flex flex-col gap-6">
-      <PageTitle title="My pets">Your pets’ profiles, reports and reminders — saved on this device.</PageTitle>
+      {/* computer: DeskMyPets (Figma D · 19) shows the title, pets and reports instead */}
+      <PageTitle title="My pets" className="xl:hidden">Your pets’ profiles, reports and reminders — saved on this device.</PageTitle>
 
-      <section className="flex flex-col gap-3">
-        <SectionTitle action={s.profile && !adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}>+ Add pet</Button>}>Pets</SectionTitle>
-        {!s.profile && (
-          <AiNote>
-            Create a free account to save your pets — then one tap on the Lost button reports them. <Link href="/signup" className="font-bold underline">Create account</Link>
-          </AiNote>
-        )}
+      <section className="flex flex-col gap-3 xl:hidden">
+        <SectionTitle action={!adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}>+ Add pet</Button>}>Pets</SectionTitle>
         {adding && (
           <PetForm
             onCancel={() => setAdding(false)}
@@ -233,7 +256,7 @@ export function MyPets() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-3 xl:hidden">
         <SectionTitle>Reports</SectionTitle>
         {!s.reports.length && !s.foundReports.length && <p className="text-sm text-muted-foreground">No reports yet. Lost or found reports you make show up here.</p>}
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
