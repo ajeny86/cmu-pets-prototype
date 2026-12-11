@@ -374,8 +374,12 @@ export function ClueDock({
       !model.current ||
       (p.kind !== "offer" && p.kind !== "link") ||
       (p.kind === "offer" && p.exact) ||
-      // a pet's profile or My pets: the button opens it — the rules' words, never a model's guess about the page
-      (p.kind === "link" && !!p.path && /^\/pets(\/[^/]+)?$/.test(p.path))
+      // a part of the site (a section, a pet's profile, My pets): the button opens it, or it's lit up on the page —
+      // the rules' words, never a model's guess about the page ("tap it in the menu", "scroll down")
+      (p.kind === "link" && !!p.path) ||
+      // …and an offer whose button does it (report a lost or found pet): his words stand — the model would only
+      // retell them, and slip in its own instructions ("the app shows a button…")
+      (p.kind === "offer" && !p.unclear && !p.more)
     )
       return
     const ctl = new AbortController()
@@ -489,12 +493,14 @@ export function ClueDock({
         : null
     // while he waits for a name or email, a request about the report ("not my pet", "save it") is still that request,
     // never a name
+    // on a finder's page a name or an email told outright counts too ("my name is Marina, my email is …")
+    const toldDetails = onMatch && /\b(name|e-?mail|mail|call me)\b|@|\bi[’']?m [A-Z]/i.test(text)
     const got =
-      waiting && !(docked && reportChoiceOn(pathNow, text))
+      (waiting || toldDetails) && !(docked && reportChoiceOn(pathNow, text))
         ? detailsIn(text)
         : {}
-    // he waited for the email and was told about it, but no address could be read from it
-    const unread = !!waiting && /\be-?mail|\bmail\b|@/i.test(text) && !got.email
+    // he waited for the email, or was told about it, but no address could be read from it
+    const unread = !!(waiting || toldDetails) && /\be-?mail|\bmail\b|@/i.test(text) && !got.email
     // the contact form open here and another email or name wanted: only in this message, or in the profile too?
     // ("only here" / "everywhere" answers his question; a new request asks it)
     const form0 = onMatch ? contactForm() : null
@@ -562,7 +568,7 @@ export function ClueDock({
         })
         const thanks =
           got.name || got.email
-            ? "Thanks — I’ve added that to the message. "
+            ? `Thanks — I’ve put ${[got.name, got.email].filter(Boolean).join(" and ")} in the form. `
             : ""
         setAsk(
           unread
@@ -1329,15 +1335,29 @@ function whereChange(
   at: string,
   form: { name: string; email: string }
 ): Ask | null {
-  const email = /\be-?mail|\bmail\b|@/i.test(text)
-  const name = !email && /\b(name|i[’']?m|i am|call me)\b/i.test(text)
-  if (!(email || name)) return null
-  const field = email ? "email" : "name"
-  const value = detailsIn(text)[field]
-  // "my name is Sasha" with Alex in the form is a change too; the same one as in the form is nothing to ask about
-  const other = !!value && value.toLowerCase() !== form[field].toLowerCase()
-  if (!other && !(SWAP_WORDS.test(text) && !value)) return null
-  return { kind: "where-change", field, value, at }
+  const said = detailsIn(text)
+  const aboutMail = /\be-?mail|\bmail\b|@/i.test(text)
+  // only a value that replaces one already in the form is asked about; an empty field is simply filled (below)
+  const changed = (["name", "email"] as const).filter(
+    (k) => !!said[k] && !!form[k].trim() && said[k]!.toLowerCase() !== form[k].trim().toLowerCase()
+  )
+  if (!changed.length) {
+    // "change my email" with no new one yet: asks where it should change
+    if (!SWAP_WORDS.test(text)) return null
+    if (aboutMail && !said.email) return { kind: "where-change", field: "email", at }
+    if (!aboutMail && /\b(name|i[’']?m|i am|call me)\b/i.test(text) && !said.name)
+      return { kind: "where-change", field: "name", at }
+    return null
+  }
+  const [field, other] = changed
+  return {
+    kind: "where-change",
+    field,
+    value: said[field],
+    at,
+    ...(other ? { also: { field: other, value: said[other]! } } : {}),
+    ...(aboutMail && !said.email ? { unheard: true as const } : {}),
+  }
 }
 
 /** His question answered: the new value goes into this message, and "profile too" also opens the profile's form
@@ -1346,13 +1366,18 @@ function chooseWhere(
   p: Extract<Ask, { kind: "where-change" }>,
   where: "here" | "profile"
 ): Ask {
-  const word = p.field === "email" ? "email address" : "name"
-  if (p.value) fillContact({ [p.field]: p.value })
+  const word = p.also ? "name and email address" : p.field === "email" ? "email address" : "name"
+  if (p.value) fillContact({ [p.field]: p.value, ...(p.also ? { [p.also.field]: p.also.value } : {}) })
+  const values = [p.value, p.also?.value].filter(Boolean).join(" and ")
+  // the email he couldn't make out: asked for again now
+  const again = p.unheard
+    ? " But I couldn’t make out your email address — could you say it again, or write it like name@example.com?"
+    : ""
   if (where === "profile")
     return {
       kind: "edit-open",
       question: p.value
-        ? `I’ve put ${p.value} in this message. Your profile’s ${word} changes in your profile — tap below and edit it there.`
+        ? `I’ve put ${values} in this message. Your profile’s ${word} changes in your profile — tap below and edit it there.${again}`
         : `Your ${word} changes in your profile — tap below and edit it there. Then tell me the new one and I’ll put it in this message too.`,
       path: "/profile?edit",
       label: "Edit my profile",
@@ -1360,7 +1385,8 @@ function chooseWhere(
   return p.value
     ? {
         kind: "did",
-        say: `Done — ${p.value} is in this message only. Your profile stays as it was.`,
+        ...(p.unheard ? { at: p.at, need: ["email" as const] } : {}),
+        say: `Done — ${values} ${p.also ? "are" : "is"} in this message only. Your profile stays as it was.${again}`,
       }
     : {
         kind: "did",
@@ -1793,7 +1819,7 @@ function ClueAsks({
     plan.kind === "did"
       ? plan.say
       : plan.kind === "where-change"
-        ? `${plan.value ? `Put ${plan.value} in` : `Change your ${plan.field === "email" ? "email address" : "name"} in`} this message only, or in your profile too?`
+        ? `${plan.value ? `Put ${[plan.value, plan.also?.value].filter(Boolean).join(" and ")} in` : `Change your ${plan.field === "email" ? "email address" : "name"} in`} this message only, or in your profile too?`
         : plan.kind === "not-mine"
         ? plan.done === "removed"
           ? "Done — I’ve removed it from your search and put the report in your archive."
@@ -1816,7 +1842,9 @@ function ClueAsks({
                 ? plan.path === "/pets"
                   ? "Here are all your pets and their profiles."
                   : plan.path
-                  ? `Here’s ${plan.label}.`
+                  ? /\breports$/.test(plan.label)
+                    ? `Here are the ${plan.label.replace(/^the /, "")}.`
+                    : `Here’s ${plan.label}.`
                   : `${plan.label === "That page" ? "That page" : `The ${plan.label} page`} is still in development — it’s coming soon. Meanwhile I can take you to Lost & Found, Adoption, Services & Care or the Shop.`
                 : plan.kind === "edit" ||
                     plan.kind === "edit-open" ||

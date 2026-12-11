@@ -203,7 +203,16 @@ export type Plan =
     }
   /** The contact form is open and the person wants another email or name: only in this message, or in the profile
       too? Clue asks first — he never changes the profile on his own */
-  | { kind: "where-change"; field: "email" | "name"; value?: string; at: string }
+  | {
+      kind: "where-change"
+      field: "email" | "name"
+      value?: string
+      at: string
+      /** the other one changed in the same message ("my name is Marina, my email is …"): goes the same way */
+      also?: { field: "email" | "name"; value: string }
+      /** an email was said but couldn't be made out: asked for again once this is answered */
+      unheard?: true
+    }
   /** Something Clue just did on the page for the person (pressed one of its buttons): what he says about it */
   | {
       kind: "did"
@@ -444,8 +453,9 @@ export function planMessage(typed: string, petId?: string): Plan {
   }
 }
 
+// …or animals in the plural ("show me found dogs", "lost cats nearby") — "I found a cat" is one's own find
 const REPORTS_WORD =
-  /\breports\b|\bones\b|\bonly\b|\bfilter|\blistings?\b|отч[её]т|объявлен|только/i
+  /\breports\b|\bones\b|\bonly\b|\bfilter|\blistings?\b|\b(found|spotted|sighted|seen|lost|missing|reunited) (dogs|cats|animals|pets|birds|rabbits)\b|отч[её]т|объявлен|только/i
 const VIEW_STATUS: [
   RegExp,
   "found" | "sighted" | "lost" | "reunited" | null,

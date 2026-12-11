@@ -498,7 +498,7 @@ export function userSays(
     push(
       next,
       say(
-        `Got it — ${r.saved.map((k) => `${label(next, k)}: ${field(next, k).inferred ? "✧ " : ""}${field(next, k).v}`).join(" · ")}.${
+        `Got it — ${r.saved.map((k) => `${label(next, k)}: ${field(next, k).inferred ? "✧ " : ""}${field(next, k).v}`).join(" · ")}.${unheardEmail(text, r.saved)}${
           r.saved.includes("size") && field(next, "size").inferred
             ? ` ✧ ${field(next, "size").why} That’s the usual size for the breed — change it if ${petName(next)} is different.`
             : ""
@@ -511,7 +511,8 @@ export function userSays(
     push(
       next,
       say(
-        "I didn’t catch a detail in that — could you say it another way? The buttons work too."
+        unheardEmail(text, r.saved).trim() ||
+          "I didn’t catch a detail in that — could you say it another way? The buttons work too."
       )
     )
   proceed(
@@ -520,6 +521,14 @@ export function userSays(
     r.saved.some((k) => k !== asked) && !!asked && !r.saved.includes(asked)
   )
   return touch(next)
+}
+
+/** An email was said but no address could be read from it ("my email is @van.com", a voice note that lost it):
+    the rest is kept, and he asks for the email again. */
+function unheardEmail(text: string, saved: FieldKey[]) {
+  return /\be-?mail\b|@/i.test(text) && !saved.includes("email")
+    ? " I couldn’t make out your email address — could you say it again, or write it like name@example.com?"
+    : ""
 }
 
 function resolve(d: LostDraft, ctx: Ctx, accept: boolean): LostDraft {

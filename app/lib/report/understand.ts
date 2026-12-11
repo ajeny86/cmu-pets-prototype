@@ -216,8 +216,18 @@ export function understandMessage(before: LostDraft, text: string, asked: FieldK
     }
   }
 
-  // a direct answer to the question, when nothing above recognised it ("Luna", "Jamor Park", "about 3 years")
-  if (asked && !unsure && F(asked).v === field(before, asked).v) {
+  // a reply that tells other things ("my email is …, he has a red collar") and names no place is not the place,
+  // even when Clue had just asked about the spot
+  const toldOther = d.fields.some((f) => f.k !== asked && f.k !== "lost" && f.k !== "city" && f.v !== field(before, f.k).v)
+  const placeWords = !!areaIn(raw) || /\b(in|at|near|by|on|from|street|road|park|square|garden|rua|avenida|praça|largo|travessa|beco)\b/i.test(raw.replace(EMAIL, " "))
+  if (toldOther && !placeWords) {
+    for (const k of ["lost", "city"] as FieldKey[]) if (F(k).v !== field(before, k).v) Object.assign(F(k), structuredClone(field(before, k)))
+    d.saidPlace = before.saidPlace
+  }
+
+  // a direct answer to the question, when nothing above recognised it ("Luna", "Jamor Park", "about 3 years") —
+  // never a whole message that told other things
+  if (asked && !unsure && F(asked).v === field(before, asked).v && !(toldOther && asked !== "species")) {
     if (asked === "time") {
       if (!parseWhen(raw)) Object.assign(F("time"), { v: cap(raw), s: "ok", chip: null, date: null, part: null, exact: null })
     } else if (asked === "species") {
