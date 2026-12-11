@@ -64,6 +64,7 @@ import {
   tickStep,
   unavailable,
   unsaveMatch,
+  showDismissed,
 } from "@/lib/lost-search"
 import { saysReunited } from "@/lib/report/clue"
 import { getState, update, useBuddy, type BuddyState } from "@/lib/store"
@@ -688,6 +689,13 @@ function SearchStatus({
       ? "We’ll keep checking new reports and notify you when we find a potential match."
       : ""
   }
+  // none left because the owner marked them "Not my pet": said, so it never reads as nothing found
+  const hidden = (x?.matches ?? []).filter((m) => m.status === "dismissed").length
+  const allHidden = !checking && !!x?.ranAt && !x.error && !fresh.length && !saved.length && !unreviewed.length && hidden > 0
+  if (allHidden) {
+    title = "No new potential matches."
+    sub = `You marked ${plural(hidden, "match", "matches")} “Not my pet”, so ${hidden > 1 ? "they’re" : "it’s"} hidden.`
+  }
   return (
     <div
       className={cn(
@@ -723,6 +731,11 @@ function SearchStatus({
         >
           {sub}
         </span>
+      )}
+      {allHidden && (
+        <button type="button" onClick={showDismissed} className="cursor-pointer self-start text-[13.5px] font-bold text-navy underline underline-offset-2">
+          Show {hidden > 1 ? "them" : "it"} again
+        </button>
       )}
       {!!x?.ranAt && !x.error && !checking && !searchOutdated(d) && (
         <span
@@ -791,6 +804,13 @@ function DeskStatus({
       ? "We’ll keep checking new reports and notify you when we find a potential match."
       : ""
   }
+  // none left because the owner marked them "Not my pet": said, so it never reads as nothing found
+  const hidden = (x?.matches ?? []).filter((m) => m.status === "dismissed").length
+  const allHidden = !checking && !!x?.ranAt && !x.error && !fresh.length && !saved.length && !unreviewed.length && hidden > 0
+  if (allHidden) {
+    title = "No new potential matches."
+    sub = `You marked ${plural(hidden, "match", "matches")} “Not my pet”, so ${hidden > 1 ? "they’re" : "it’s"} hidden.`
+  }
   const any = fresh.length || saved.length || unreviewed.length
   const quietCheck = !checking && !!x?.ranAt && !x.error
   return (
@@ -834,6 +854,16 @@ function DeskStatus({
         >
           {sub}
         </p>
+      )}
+      {allHidden && (
+        <button
+          type="button"
+          onClick={showDismissed}
+          className="mt-1 cursor-pointer self-start font-bold underline decoration-1 underline-offset-4"
+          style={{ fontSize: 16, lineHeight: "24px", color: "#10288b" }}
+        >
+          Show {hidden > 1 ? "them" : "it"} again
+        </button>
       )}
       {!!x?.ranAt && !x.error && !checking && !searchOutdated(d) && (
         <p

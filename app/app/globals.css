@@ -817,3 +817,8 @@ a:hover:not([aria-current="page"]) > .nav-ico {
 [role="dialog"][aria-label="Mark the exact spot"] .leaflet-top {
     top: 52px;
 }
+
+/* a section's heading Clue scrolls to (he pressed it, or opened its section) stays clear of the bar along the top */
+main :is(h1, h2, h3) {
+  scroll-margin-top: 96px;
+}

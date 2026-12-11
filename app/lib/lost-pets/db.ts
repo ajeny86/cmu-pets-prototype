@@ -91,12 +91,13 @@ const DEMO_NOW: Record<string, string> = {
   "lx-17": "Taken home by the finder",
 }
 
-/** Demo only: the dachshunds, so a dachshund marked lost today has something to compare — one found and one spotted
-    this morning (they match a pet lost today), three spotted a day or two ago (they match only an earlier date, and the
+/** Demo only: the dachshunds, so a dachshund marked lost today has something to compare — one found this morning
+    and one spotted within the last hour (they match a pet lost today, the spotted one whatever time today), three spotted a day or two ago (they match only an earlier date, and the
     black one never matches a reddish one). Kept here because the imported set is generated. */
 const DEMO_FIX: Record<string, Partial<PetReport>> = {
   "lx-01": { status: "sighted" },
-  "lx-02": { daysAgo: 0, hour: 8 },
+  // spotted within this hour: a report made "today" (any time before now) always has a dachshund seen after it
+  "lx-02": { daysAgo: 0, hour: new Date().getHours() },
   "lx-03": { daysAgo: 0, hour: 9 },
   "lx-06": { status: "sighted" },
 }

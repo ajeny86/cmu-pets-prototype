@@ -8,6 +8,7 @@ import { PhoneClue } from "@/components/buddy/phone-mode"
 import { IconDefs } from "@/components/buddy/icons"
 import { Toaster } from "@/components/buddy/kit"
 import { ReportEditorHost } from "@/components/buddy/report-editor"
+import { PhotoClashDialog } from "@/components/buddy/photo-clash-dialog"
 import { DevFreshCss } from "@/components/dev-fresh-css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { publicOrigin } from "@/lib/lost-pets/origin"
@@ -79,6 +80,8 @@ export default async function RootLayout({
         <ClueWorkspace initial={clue} />
         {/* phone: AI Mode — the conversation with Clue across the screen, one from page to page */}
         <PhoneClue />
+        {/* the report's photo shows another animal or breed than the report: asks which is right, on any page */}
+        <PhotoClashDialog />
         <Toaster />
         <ReportEditorHost />
         {/* local development only: Safari kept an old copy of the stylesheet; this loads the current one */}

@@ -45,6 +45,7 @@ import { openDraft } from "@/lib/drafts"
 import { lostPathFor } from "@/lib/pet-status"
 import { applyEdit, askNewName, askRename, fillEdit } from "@/lib/edit-intent"
 import { getState, type ChatMsg } from "@/lib/store"
+import { activeMatches, SEARCH } from "@/lib/lost-search"
 import { clueStatus, pickAction, streamClue } from "@/lib/ai/clue-chat"
 import { pageActions, press } from "@/lib/page-actions"
 import { reportChoiceOn, setNotMine, setSaved } from "@/lib/report-choices"
@@ -372,7 +373,9 @@ export function ClueDock({
       !docked ||
       !model.current ||
       (p.kind !== "offer" && p.kind !== "link") ||
-      (p.kind === "offer" && p.exact)
+      (p.kind === "offer" && p.exact) ||
+      // a pet's profile or My pets: the button opens it — the rules' words, never a model's guess about the page
+      (p.kind === "link" && !!p.path && /^\/pets(\/[^/]+)?$/.test(p.path))
     )
       return
     const ctl = new AbortController()
@@ -409,8 +412,14 @@ export function ClueDock({
   }
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (log.length)
-      end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+    if (!log.length || !end.current) return
+    // his own list scrolls to the latest answer — never the page beside it, which he may just have moved to a section
+    const box = end.current.closest<HTMLElement>(".clue-scroll")
+    if (box && /auto|scroll/.test(getComputedStyle(box).overflowY)) {
+      // (short enough to show whole: nothing to scroll)
+      if (box.scrollHeight > box.clientHeight)
+        box.scrollTo({ top: box.scrollHeight, behavior: "smooth" })
+    } else end.current.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [log, ask])
   // what Clue last wrote into a page's form, so "that's not right" can put it back
   const filled = useRef<{
@@ -582,6 +591,17 @@ export function ClueDock({
       }, 80)
       return
     }
+    // "I want to make a poster" / "show me the poster" on the search page (before the form below, which would
+    // otherwise take the words for a name): the post and poster section is right here — he opens it, brings
+    // it into view, lights it up and says what it needs (never a guess by the model at which button that is)
+    const poster = pathNow === "/lost-found/lost/workspace" ? posterHere(text) : null
+    if (poster) {
+      turn.current++
+      stream.current?.abort()
+      setAsk({ kind: "did", ...poster })
+      setOpen(true)
+      return
+    }
     // any other page with a form (Sign in, Create account, a profile): a name or an email told to Clue goes into that
     // form's own fields, and he asks for what it still needs — never a password, which the person types themselves
     const form = docked ? pageForm() : null
@@ -609,10 +629,12 @@ export function ClueDock({
     if (form) {
       const said = formDetailsIn(text)
       // a name counts when the message says it is one, when he asked for it, or just after he wrote into this form
+      // ("show me the poster" is a request, never a name)
+      const request = /\b(show|make|open|create|print|poster|post|see|give|want|need|how|what|why|where|can|could|please|help)\b/i.test(text)
       const nameTalk =
         /\bname\b/i.test(text) ||
-        !!waiting?.includes("name") ||
-        (ask?.kind === "did" && ask.at === pathNow) ||
+        (!request && !!waiting?.includes("name")) ||
+        (!request && ask?.kind === "did" && ask.at === pathNow) ||
         // "Alex Demo, 1@1.com, 912…": said together with the other details
         !!(said.email || said.phone || said.city)
       const fill = {
@@ -650,11 +672,14 @@ export function ClueDock({
               fields: changes.map(({ input, before }) => ({ input, before })),
             }
           : null
+        // (an email he couldn't make out is asked for again on its own, not as "still needed" too)
+        const unheard = aboutMail && !fill.email
         const need = (["name", "email"] as const).filter(
           (k) =>
             form[k] &&
             !form[k]!.value.trim() &&
-            !changes.some((c) => c.input === form[k])
+            !changes.some((c) => c.input === form[k]) &&
+            !(k === "email" && unheard)
         )
         const put = changes.map((c) =>
           c.before
@@ -668,8 +693,10 @@ export function ClueDock({
           !put.length && Object.keys(fill).length
             ? "That’s already in the form."
             : "",
-          aboutMail && !fill.email
-            ? "I couldn’t make out your email address — could you write it like name@example.com?"
+          unheard
+            ? put.length
+              ? "But I couldn’t make out your email address — could you say it again, or write it like name@example.com?"
+              : "I couldn’t make out your email address — could you say it again, or write it like name@example.com?"
             : "",
           need.length
             ? `I still need ${needWords([...need])} — tell me here, or type ${need.length > 1 ? "them" : "it"} in the form.`
@@ -677,7 +704,11 @@ export function ClueDock({
           form.password
             ? "Your password you type in the form yourself — I never ask for it."
             : "",
-          !need.length ? `Check it and press “${form.submit}”.` : "",
+          !need.length && !unheard
+            ? form.submit
+              ? `Check it and press “${form.submit}”.`
+              : "Check it there."
+            : "",
         ]
           .filter(Boolean)
           .join(" ")
@@ -724,7 +755,7 @@ export function ClueDock({
                 ? "unsaved"
                 : "removed"
           )
-      : (planFollowUp(ask, text) ?? planMessage(text, petId))
+      : (matchesAsk(text) ?? planFollowUp(ask, text) ?? planMessage(text, petId))
     const mine2 = ++turn.current
     // the rules couldn't tell what to do with it: the local model looks at what the page lets him press (any button or
     // link on it) and presses the one asked for — or, if none, the rules' answer stands
@@ -1339,6 +1370,99 @@ function chooseWhere(
       }
 }
 
+const POSTER_TALK =
+  /\b(posters?|flyers?|leaflets?|print(able|ed)?|posts?|social media|share (it|my report|the report)|announcement)\b/i
+
+/** "Show me potential matches", "similar dogs": the matches page, with a button — never a filter on the map, which the
+    local model would otherwise pick ("Highlight AI matches"). Only while there's a search to have matches. */
+function matchesAsk(text: string): Plan | null {
+  const t = text.toLowerCase()
+  if (!/\bmatch(es)?\b|\bsimilar (dogs?|cats?|animals?|pets?)\b|\b(dogs?|cats?|animals?|pets?) (that )?looks? like\b/.test(t)) return null
+  if (/\b(highlight|on the map|filter|email|notif)/.test(t)) return null
+  const d = getState().draft
+  if (!d.search) return null
+  const n = activeMatches(d.search).length
+  const pet = d.pet?.trim() || "your pet"
+  return {
+    kind: "offer",
+    exact: true,
+    say: n
+      ? `You have ${n} potential match${n > 1 ? "es" : ""} for ${pet}. Open them to compare the photos and details.`
+      : `There are no potential matches for ${pet} yet. The page shows when it last checked, and you can check again there.`,
+    button: n ? "Open potential matches" : "Open matches",
+    to: () => SEARCH.matches,
+  }
+}
+
+/** On the search page: "make a poster" / "a post for social media" opens the section that makes them (a computer: the
+    "Create a post or printable poster" section; a phone: "Make a post or poster"), shows it, and his words say where
+    it is and what it needs. Null when the message isn't about a post or poster, or the page has no such section. */
+function posterHere(text: string): { say: string; mark?: string[] } | null {
+  if (!POSTER_TALK.test(text) || /\b(publish|matches?|found|seen|spotted)\b/i.test(text)) return null
+  const shown = (el: Element | null): el is HTMLElement => !!el && el.getClientRects().length > 0
+  const head = document.querySelector("#ws-share button[aria-expanded]")
+  const what = /\b(posters?|flyers?|leaflets?|print)/i.test(text) ? "poster" : /\bposts?\b|social/i.test(text) ? "post" : "both"
+  // what the form still needs (the search page tells; null when it isn't on the page)
+  const missing = shareNeeds() ?? []
+  const NEED: Record<string, string> = { name: "your name", contact: "a phone number or an email", photo: "a photo of your pet" }
+  const words = missing.map((n) => NEED[n])
+  const list = words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
+  /** Something's empty: he says what, lights up the first empty field and offers to fill it in from what they tell him. */
+  const askFor = (where: string) => {
+    const first = missing[0]
+    const field = document.querySelector<HTMLInputElement>(
+      first === "name"
+        ? '#ws-share ~ * input[autocomplete="given-name"], main input[autocomplete="given-name"]'
+        : first === "contact"
+          ? 'main input[type="tel"], main input[type="email"]'
+          : ""
+    )
+    if (shown(field)) {
+      field.setAttribute("data-clue-spot", "")
+      setTimeout(() => field.removeAttribute("data-clue-spot"), 4000)
+    }
+    const offer =
+      first === "name"
+        ? "Tell me your first name — for example “My name is Anna” — and I’ll put it in."
+        : first === "contact"
+          ? "Tell me a phone number or an email and I’ll put it in."
+          : "Press “Add a photo” under “Photo · required” and choose a clear photo of your pet."
+    return { say: `${where} Before I can make the ${what === "poster" ? "poster" : what === "post" ? "post" : "post or poster"}, it still needs ${list}. ${offer}`, mark: words }
+  }
+  if (shown(head)) {
+    if (head.getAttribute("aria-expanded") === "false") head.click()
+    // after the next frames: opening it keeps the heading where it was, in a frame of its own, which would stop a
+    // scroll started before it. Its heading: it keeps clear of the bar along the top
+    const go = () => (document.getElementById("ws-share") ?? head).scrollIntoView({ behavior: "smooth", block: "start" })
+    requestAnimationFrame(() => requestAnimationFrame(go))
+    head.setAttribute("data-clue-spot", "")
+    setTimeout(() => head.removeAttribute("data-clue-spot"), 4000)
+    if (missing.length) return askFor("I’ve opened “Create a post or printable poster” on this page.")
+    // everything's there: "show me the post" makes it at once
+    if (what !== "both") {
+      const label = what === "post" ? "Post for social media" : "Poster for printing"
+      setTimeout(() => {
+        const b = [...document.querySelectorAll<HTMLElement>("main button")].find((x) => shown(x) && x.textContent?.trim() === label)
+        b?.click()
+      }, 400)
+      return { say: `Everything it needs is filled in, so I’ve made your ${what === "post" ? "social media post" : "printable poster"}. Check the name, contact and photo on it before you share it.` }
+    }
+    return { say: "Everything it needs is filled in. Press “Post for social media” or “Poster for printing” — whichever you need." }
+  }
+  const button = [...document.querySelectorAll<HTMLElement>("main button")].find(
+    (b) => shown(b) && /^make a post or poster$/i.test(b.textContent?.trim() ?? "")
+  )
+  if (!button) return null
+  button.scrollIntoView({ behavior: "smooth", block: "center" })
+  button.click()
+  if (missing.length) return askFor("I’ve opened “Post & poster” on this page.")
+  return {
+    say: `I’ve opened “Post & poster” on this page. Everything it needs is filled in — choose ${
+      what === "post" ? "“Social media post”" : what === "poster" ? "“Printable poster”" : "the post or the poster"
+    }.`,
+  }
+}
+
 /** A typed answer to Clue's question about a change: "yes" makes it, "no" leaves it, a name or a town fills it in
     (then he asks "yes?" once more). Null when the message isn't an answer — then it's read as a new message. */
 function answerAsk(ask: Ask | null, text: string): { next: Ask | null } | null {
@@ -1406,9 +1530,26 @@ const FORM_TALK =
 /** The page's own form Clue can write into (not his column, not the contact form, which has its own way): its name
     and email fields, whether it has a password, and its button */
 function pageForm() {
-  const forms = [
+  const forms: HTMLElement[] = [
     ...document.querySelectorAll<HTMLFormElement>("main form"),
   ].filter((f) => f.id !== "contact" && f.getClientRects().length > 0)
+  // fields with no form round them (the post or poster's "Contact name", phone and email): their section is the form
+  const loose = [
+    ...document.querySelectorAll<HTMLInputElement>(
+      'main input[type="email"], main input[autocomplete="given-name"], main input[autocomplete="name"]'
+    ),
+  ].filter(
+    (i) =>
+      !i.form &&
+      i.getClientRects().length > 0 &&
+      !i.closest("aside, [role=dialog][aria-label=Clue]")
+  )
+  for (const i of loose) {
+    const box =
+      i.closest<HTMLElement>("section, dialog, [role=dialog], [role=region]") ??
+      i.closest<HTMLElement>("main")
+    if (box && !forms.includes(box)) forms.push(box)
+  }
   for (const f of forms) {
     const inputs = [...f.querySelectorAll<HTMLInputElement>("input")].filter(
       (i) => i.getClientRects().length > 0 && !i.disabled && !i.readOnly
@@ -1432,7 +1573,9 @@ function pageForm() {
     const name = inputs.find(
       (i) =>
         i.type === "text" &&
-        (i.autocomplete === "name" || /^(your |full )?name\b/i.test(label(i)))
+        (i.autocomplete === "name" ||
+          i.autocomplete === "given-name" ||
+          /^(your |full |contact )?name\b/i.test(label(i)))
     )
     const phone = inputs.find(
       (i) =>
@@ -1447,9 +1590,12 @@ function pageForm() {
           /^(city|town)\b/i.test(label(i)))
     )
     if (!email && !name && !phone && !city) continue
-    const button = f.querySelector<HTMLButtonElement>(
-      'button[type="submit"], button:not([type])'
-    )
+    const button =
+      f instanceof HTMLFormElement
+        ? f.querySelector<HTMLButtonElement>(
+            'button[type="submit"], button:not([type])'
+          )
+        : null
     return {
       email,
       name,
@@ -1458,7 +1604,8 @@ function pageForm() {
       password: inputs.some(
         (i) => i.type === "password" || i.autocomplete.includes("password")
       ),
-      submit: button?.textContent?.trim() || "the button",
+      // (fields with no form: nothing to press — what they hold is used as it is)
+      submit: f instanceof HTMLFormElement ? button?.textContent?.trim() || "the button" : "",
       label,
     }
   }
@@ -1550,6 +1697,9 @@ function notMine(
     the full chat: there everything on the page is the conversation. */
 function onPage(path: string): HTMLElement | null {
   if (location.pathname.startsWith("/chat")) return null
+  // a pet's profile asked for ("my dog's profile"): the button opens it, even when the pet's card is on this page
+  // (and My pets: "show me my pets" opens the section)
+  if (/^\/pets(\/[^/]+)?$/.test(path)) return null
   // phone, AI Mode: the page is out of sight under the conversation — Clue gives the link and the person decides
   if (document.documentElement.dataset.phoneMode === "ai") return null
   const link = [
@@ -1663,7 +1813,9 @@ function ClueAsks({
             : plan.kind === "offer"
               ? plan.say
               : plan.kind === "link"
-                ? plan.path
+                ? plan.path === "/pets"
+                  ? "Here are all your pets and their profiles."
+                  : plan.path
                   ? `Here’s ${plan.label}.`
                   : `${plan.label === "That page" ? "That page" : `The ${plan.label} page`} is still in development — it’s coming soon. Meanwhile I can take you to Lost & Found, Adoption, Services & Care or the Shop.`
                 : plan.kind === "edit" ||

@@ -603,7 +603,7 @@ export function planFollowUp(prev: Plan | null, typed: string): Plan | null {
 // (\b doesn't see Cyrillic letters as word characters, so Russian words are matched as stems)
 /** "take me to", "where is", "отправь меня", "открой", "дай ссылку": asking to be shown a part of the site. */
 const NAV =
-  /\b(open|show|go( to)?|take me|send me|bring me|get me|link|navigate|switch to|where('s| is| are| can i find| do i find| to find)|how (do|can) i (get|go|find))\b|отправ|перейд|перейти|открой|открыть|покажи|показать|где\s|ссылк|веди|направь|хочу в\s|хочу на\s|зайти|зайди|попасть|раздел/i
+  /\b(open|show|see|view|look at|visit|go( to)?|take me|send me|bring me|get me|link|navigate|switch to|where('s| is| are| can i find| do i find| to find)|how (do|can) i (get|go|find))\b|отправ|перейд|перейти|открой|открыть|покажи|показать|где\s|ссылк|веди|направь|хочу в\s|хочу на\s|зайти|зайди|попасть|раздел/i
 const PAGE_WORD =
   /\b(profile|page|card|details|info)\b|профил|профайл|анкет|страниц|карточк/i
 const LOST_WORD =
@@ -644,15 +644,16 @@ const SECTIONS: {
     label: "Add a pet",
   },
   {
-    re: /\b(my )?(profile|account)\b|профил|профайл|аккаунт|личн\S* кабинет/i,
-    path: "/profile",
-    label: "My profile",
+    // "my pets", "both my pets", "the profiles of my pets", "all my animals": the My pets section
+    re: /\b(my|our|both|all) (\w+ )?(pets|animals|dogs|cats)\b|\bpets[’']? profiles\b|\bprofiles of (my|our) |мо(и|их) (питомц|животн)/i,
+    path: "/pets",
+    label: "My pets",
     member: true,
   },
   {
-    re: /\bmy pets\b|мо(и|их) (питомц|животн)/i,
+    re: /\b(my )?(profile|account)\b|профил|профайл|аккаунт|личн\S* кабинет/i,
     path: "/profile",
-    label: "your pets",
+    label: "My profile",
     member: true,
   },
   { re: /\b(sign|log) ?in\b|войти|вход/i, path: "/signin", label: "Sign in" },
@@ -706,6 +707,28 @@ const COMING: { re: RegExp; label: string }[] = [
   },
 ]
 
+/** Words for the same kind of animal ("my puppy" is the dog) */
+const SAME_KIND: Record<string, string> = { puppy: "dog", doggy: "dog", kitten: "cat", kitty: "cat", bunny: "rabbit", parrot: "bird" }
+
+/** "my dog's profile", "my lizard", "my gecko": the owner's only pet of that kind or breed (several of them, or none:
+    undefined — they say which by name) */
+export function petOfKind<P extends { species?: string; breed?: string }>(pets: P[], text: string): P | undefined {
+  const said = [...text.toLowerCase().matchAll(/\b(?:my|our)\s+([a-z]+)(?:[’']s)?(?:\s+([a-z]+))?/g)]
+  for (const m of said)
+    for (const raw of [m[1], m[2] && `${m[1]} ${m[2]}`].filter(Boolean) as string[]) {
+      const w = raw.replace(/(?<=[a-z]{3})s$/, "")
+      if (/^(pet|animal|profile|page|account|report|search|own|new|other)$/.test(w)) continue
+      const kind = SAME_KIND[w] ?? w
+      const of = pets.filter((p) => {
+        const about = `${p.species ?? ""} ${p.breed ?? ""}`.toLowerCase()
+        return new RegExp(`\\b${kind}\\b`).test(about)
+      })
+      if (of.length === 1) return of[0]
+      if (of.length > 1) return undefined
+    }
+  return undefined
+}
+
 /** A part of the site asked for by name — "take me to the shop", "где ветеринары?", "open Max's profile", or just
     "настройки": Clue answers with a link to it. Null for anything else; a lost pet ("Max is lost") goes to his
     report instead. */
@@ -713,7 +736,8 @@ function pageFor(text: string): { path: string | null; label: string } | null {
   const s = getState()
   const words = text.trim().split(/\s+/).length
   const asking = NAV.test(text)
-  const pet = s.pets.find((p) => p.name && mentionsName(text, p.name))
+  const pet =
+    s.pets.find((p) => p.name && mentionsName(text, p.name)) ?? petOfKind(s.pets, text)
   if (
     pet &&
     !LOST_WORD.test(text) &&

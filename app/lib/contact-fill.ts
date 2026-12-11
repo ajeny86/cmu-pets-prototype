@@ -47,7 +47,7 @@ const FILLER =
   /\b(my|name|names|email|e-mail|mail|address|is|it's|its|i'm|im|i am|call me|this is|and|here|you can|reach me at|at|sure|ok|okay|yes|it|change|set|make|to|instead|please)\b|[:,.;!—–-]/gi
 
 const NOT_A_NAME =
-  /\b(not|no|nope|don[’']?t|isn[’']?t|pet|cat|kitten|dog|puppy|animal|report|finder|save|remove|delete|archive|hide|cancel|stop|thanks|thank|hello|hi|help|what|why|how|where|when|who|please|dot|com|add|put|write|fill|type|enter|update)\b/i
+  /\b(not|no|nope|don[’']?t|isn[’']?t|pet|cat|kitten|dog|puppy|animal|report|finder|save|remove|delete|archive|hide|cancel|stop|thanks|thank|hello|hi|help|what|why|how|where|when|who|please|dot|com|add|put|write|fill|type|enter|update|show|poster|posters|post|make|open|see|look|looking|find|search|give|want|need|print)\b/i
 
 /** An email said aloud or typed the way it is spoken: "van at van dot com", "john dot smith at gmail dot co dot uk" */
 const SPOKEN_EMAIL =
@@ -58,6 +58,17 @@ const spokenEmail = (text: string) =>
   )
 /** Says it is about the email ("my e-mail …"): then what is left is never a name */
 const ABOUT_EMAIL = /\b(e-?mail|mail|address)\b/i
+
+/** A name said as one: "my name is Marina, …", "call me Alex and …", "I'm Sasha." — found on its own, so a name and an
+    email in one message keep the name even when the email can't be made out ("my email is @van.com") */
+const NAME_SAID =
+  /\b(?:(?:my )?name(?:'s| is|:)|call me)\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2}?)(?=\s*(?:[,.;!?]|$|\band\b|\bmy\b))|\b(?:i'?m|i am)\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*)?)(?=\s*(?:[,.;!?]|$|\band\b))/iu
+const nameSaid = (text: string) => {
+  const m = text.match(NAME_SAID)
+  const n = (m?.[1] ?? m?.[2])?.trim()
+  return n && !NOT_A_NAME.test(n) && !FILLER_WORD.test(n) ? n.replace(/\b\p{Ll}/gu, (c) => c.toUpperCase()) : undefined
+}
+const FILLER_WORD = /^(is|it|the|a|an|here|sure|ok|okay|yes|not|looking|lost|from)\b/i
 
 /** A name and/or an email in what the person wrote back ("Alex Demo, alex@example.com", "my email is a@b.co", and
     spoken: "my e-mail is van at van dot com") */
@@ -72,11 +83,12 @@ export function detailsIn(said: string): Partial<ContactDetails> {
   // a name: one to four words of letters ("Alex", "Mary-Jane O'Neil") — not a request or an answer ("not my pet",
   // "no", "save it", "the cat")
   const name =
-    /^[\p{L}][\p{L}'’-]*( [\p{L}][\p{L}'’-]*){0,3}$/u.test(rest) &&
+    nameSaid(text) ??
+    (/^[\p{L}][\p{L}'’-]*( [\p{L}][\p{L}'’-]*){0,3}$/u.test(rest) &&
     !NOT_A_NAME.test(rest) &&
     !(ABOUT_EMAIL.test(said) && !/\bname\b/i.test(said))
       ? rest.replace(/\b\p{Ll}/gu, (c) => c.toUpperCase())
-      : undefined
+      : undefined)
   return { ...(name ? { name } : {}), ...(email ? { email } : {}) }
 }
 
