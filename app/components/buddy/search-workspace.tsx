@@ -35,6 +35,7 @@ import {
 } from "@/lib/ai/story"
 import { fmtKm, kmBetween } from "@/lib/demo-data"
 import { useNearbyHelp } from "@/lib/use-nearby-help"
+import { PhoneClueFloat } from "@/components/buddy/phone-mode"
 import { REPORT_PATH } from "@/lib/guide"
 import { toSpecies } from "@/lib/lost-pets/query"
 import {
@@ -244,18 +245,18 @@ export function SearchWorkspace() {
           On a computer the status moves under the report, in one line, and the title gets a line of its own under it. */}
       <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6 xl:max-w-[1180px]">
         <header className="flex min-w-0 flex-col gap-2 xl:gap-2 xl:pt-0">
-          <h1 className="text-h1 lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px] xl:text-[#10288b]">
+          <h1 className="text-h1 max-md:text-[26px] max-md:leading-[32px] max-md:font-bold max-md:tracking-[-0.5px] max-md:text-[#10288b] lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px] xl:text-[#10288b]">
             Search for {nameOrKind(d)}
           </h1>
-          <p className="hidden text-[17px] leading-[24px] text-muted-foreground lg:block xl:text-[16px] xl:leading-[24px] xl:font-normal xl:text-d-secondary">
-            <span className="xl:hidden">
+          <p className="hidden text-[17px] leading-[24px] text-muted-foreground max-md:block max-md:text-[15px] max-md:leading-[22px] max-md:text-d-secondary lg:block xl:text-[16px] xl:leading-[24px] xl:font-normal xl:text-d-secondary">
+            <span className="max-md:hidden xl:hidden">
               Manage your search and find help nearby.
             </span>
-            <span className="hidden xl:inline">
+            <span className="hidden max-md:inline xl:inline">
               Review matches, explore nearby reports and find help.
             </span>
           </p>
-          <div className="flex flex-col gap-2 lg:hidden">
+          <div className="flex flex-col gap-2 max-md:hidden lg:hidden">
             <Publication d={d} />
             <SearchStatus
               d={d}
@@ -270,8 +271,9 @@ export function SearchWorkspace() {
           size="sm"
           className={cn(
             "h-10 shrink-0 px-5 md:mt-2 lg:h-11 lg:px-6 lg:text-[15px] xl:mt-0 xl:h-12 xl:w-[240px] xl:rounded-[14px] xl:text-[16px]",
-            // green glass, like the navy glass of the main buttons (components/ui/glass.ts)
-            GLASS_GREEN
+            // green glass, like the navy glass of the main buttons (components/ui/glass.ts); the phone too
+            GLASS_GREEN,
+            PHONE_GLASS_GREEN
           )}
           onClick={() => setDialog("found")}
         >
@@ -310,11 +312,12 @@ export function SearchWorkspace() {
           className={cn(
             // glass-card itself, not xl:glass-card: the class Home's cards already use, so every browser has it;
             // below a computer the plate is switched off again (the row there has no plate)
-            "glass-card hidden flex-col gap-1.5 lg:flex xl:col-start-2 xl:row-start-1 xl:min-h-[230px] xl:gap-4 xl:rounded-[24px] xl:p-[23px]",
-            "max-xl:overflow-visible max-xl:border-0 max-xl:bg-none max-xl:shadow-none max-xl:hover:border-0 max-xl:hover:bg-none max-xl:hover:shadow-none"
+            "glass-card hidden flex-col gap-1.5 max-md:flex max-md:rounded-[24px] max-md:p-5 lg:flex xl:col-start-2 xl:row-start-1 xl:min-h-[230px] xl:gap-4 xl:rounded-[24px] xl:p-[23px]",
+            // the tablet has no plate (the phone has it, as the computer)
+            "md:max-xl:overflow-visible md:max-xl:border-0 md:max-xl:bg-none md:max-xl:shadow-none md:max-xl:hover:border-0 md:max-xl:hover:bg-none md:max-xl:hover:shadow-none"
           )}
         >
-          <span className="contents xl:hidden">
+          <span className="contents max-md:hidden xl:hidden">
             <SearchStatus
               d={d}
               groups={groups}
@@ -343,23 +346,23 @@ export function SearchWorkspace() {
       {/* computer (Figma 1897:13762, approved order): report and matches, then the filters and the map, then the post
           and poster, then "Haven't found your pet yet?" with the further steps */}
       <div className="flex flex-col gap-10 lg:gap-8 xl:mt-5 xl:gap-12">
-        <div className="flex flex-col gap-10 lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:contents">
-          <div className="flex flex-col xl:order-3 xl:gap-7">
-            <div className="hidden xl:flex xl:flex-col xl:gap-2">
-              <h2 className="text-[24px] leading-[32px] font-bold text-d-title">
+        <div className="flex flex-col gap-10 max-md:contents lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:contents">
+          <div className="flex flex-col max-md:order-3 max-md:gap-4 xl:order-3 xl:gap-7">
+            <div className="hidden max-md:flex max-md:flex-col max-md:gap-1 xl:flex xl:flex-col xl:gap-2">
+              <h2 className="text-[24px] leading-[32px] font-bold text-d-title max-md:text-[22px] max-md:leading-[28px]">
                 Haven’t found your pet yet?
               </h2>
-              <p className="text-[16px] leading-[24px] text-d-secondary">
+              <p className="text-[16px] leading-[24px] text-d-secondary max-md:text-[15px] max-md:leading-[22px]">
                 Here are more ways to help {nameOrKind(d)} get home.
               </p>
             </div>
             <NextSteps {...tools} title="Your steps" />
           </div>
-          <div className="xl:order-2">
+          <div className="max-md:order-2 xl:order-2">
             <SharingSection onTool={open} />
           </div>
         </div>
-        <div className="lg:border-t lg:border-line lg:pt-8 xl:order-1 xl:border-t-0 xl:pt-0">
+        <div className="max-md:order-1 lg:border-t lg:border-line lg:pt-8 xl:order-1 xl:border-t-0 xl:pt-0">
           <Nearby {...tools} />
         </div>
         <AskClue {...tools} />
@@ -584,7 +587,7 @@ function DeskStatus({
   const any = fresh.length || saved.length || unreviewed.length
   const quietCheck = !checking && !!x?.ranAt && !x.error
   return (
-    <div className="hidden flex-1 flex-col xl:flex" role="status">
+    <div className="hidden flex-1 flex-col max-md:flex xl:flex" role="status">
       {/* the same scale as the "Your report" card beside it: title Section 20/28 Bold in the card's colour,
           the line under it Body compact 16/24, the time Small 14/20 in the metadata grey (inline: Safari can keep
           an old stylesheet) */}
@@ -635,7 +638,7 @@ function DeskStatus({
         </p>
       )}
       {!checking && (any || !quietCheck) ? (
-        <div className="mt-auto flex items-center gap-4 pt-6">
+        <div className="mt-auto flex items-center gap-4 pt-6 max-md:flex-wrap max-md:pt-4">
           {any ? (
             // green, as the card: the DS green glass (no lilac on the green plate)
             <button
@@ -734,6 +737,13 @@ function useFullReportOpen(id: string) {
 /** The quiet links on the report card (Figma 1352:1559 Desktop / Interactive / Edit report): 15 px bold, a 20 px
     pencil 8 px from the word, a thin line under it. */
 const CARD_LINK = cn(DESK_LINK, "gap-2 text-[15px] leading-[22px]")
+
+/** The phone (< 768 px): the computer's glass buttons (components/ui/glass.ts and DESK_GLASS_SECONDARY are for
+    ≥ 1280 px only), a size smaller — so the search workspace looks as on the computer */
+const PHONE_GLASS_GREEN =
+  "max-md:h-11 max-md:w-full max-md:rounded-[14px] max-md:border max-md:border-[rgb(255_255_255/0.3)] max-md:bg-[linear-gradient(180deg,rgb(56_168_104/0.9),rgb(23_130_68/0.96))] max-md:text-[15px] max-md:font-bold max-md:text-white max-md:shadow-[0_4px_12px_rgb(23_130_68/0.22),inset_0_1px_0_rgb(255_255_255/0.32)] max-md:active:bg-[linear-gradient(180deg,rgb(24_116_62/0.95),rgb(14_96_50/0.98))]"
+const PHONE_GLASS_SECONDARY =
+  "max-md:rounded-[12px] max-md:border max-md:border-[rgb(148_140_170/0.35)] max-md:bg-transparent max-md:bg-[linear-gradient(180deg,rgb(255_255_255/0.78),rgb(234_232_241/0.7))] max-md:text-[14px] max-md:font-bold max-md:text-[#10288b] max-md:shadow-[0_2px_8px_rgb(81_75_122/0.1),inset_0_1px_0_rgb(255_255_255/0.7)] max-md:backdrop-blur-[12px] max-md:active:bg-[linear-gradient(180deg,rgb(140_110_216/0.9),rgb(117_86_200/0.94))] max-md:active:text-white"
 
 function ReportSummary({
   d,
@@ -840,7 +850,7 @@ function ReportSummary({
   return (
     <section
       ref={box}
-      className="flex scroll-mt-24 flex-col gap-3 rounded-[22px] bg-lost-soft p-3.5 lg:rounded-[26px] lg:p-5 xl:contents"
+      className="flex scroll-mt-24 flex-col gap-3 rounded-[22px] bg-lost-soft p-3.5 max-md:rounded-none max-md:bg-transparent max-md:p-0 lg:rounded-[26px] lg:p-5 xl:contents"
       aria-label="Your lost pet report"
     >
       {/* computer: Desktop / Lost flow / Report summary · status — lilac while unpublished, green once it's out */}
@@ -855,7 +865,7 @@ function ReportSummary({
                 "--glass-hover": "#b8a0f3",
               }) as React.CSSProperties
         }
-        className="glass-card hidden min-h-[230px] scroll-mt-24 flex-col rounded-[24px] p-[23px] xl:col-start-1 xl:row-start-1 xl:flex"
+        className="glass-card hidden min-h-[230px] scroll-mt-24 flex-col rounded-[24px] p-[23px] max-md:flex max-md:min-h-0 max-md:p-5 xl:col-start-1 xl:row-start-1 xl:flex"
       >
         {/* Desktop / Lost flow / Report summary · from pet profile (Figma 1601:560): "Your report" with Edit on one
             line, then the pet — its photo beside its name and looks — then where and when, the full report last */}
@@ -925,7 +935,7 @@ function ReportSummary({
           </button>
         )}
       </div>
-      <div className="flex items-start gap-3 lg:gap-5 xl:hidden">
+      <div className="flex items-start gap-3 max-md:hidden lg:gap-5 xl:hidden">
         <PetPhoto
           src={d.lostPhoto}
           emoji={speciesEmoji(sp)}
@@ -1285,24 +1295,65 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
   }, [])
   if (desk) return <DeskSharing />
   return (
-    <section className="flex flex-col gap-3 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8">
+    // the phone: the computer's blue glass plate (DeskSharing), its two formats as its buttons
+    <section
+      style={BLUE_GLASS}
+      className="flex flex-col gap-3 max-md:glass-card max-md:gap-4 max-md:rounded-[24px] max-md:p-5 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8"
+    >
       <SectionHead
         id="ws-share"
-        title="Help more people find your pet"
-        titleClass="lg:text-[24px] lg:leading-[28px] xl:leading-[32px] xl:font-bold xl:text-d-title"
-        textClass="lg:text-[15px] lg:leading-[21px] lg:text-sub xl:mt-3 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary"
+        title={
+          <>
+            <span className="max-md:hidden">
+              Help more people find your pet
+            </span>
+            <span className="hidden max-md:inline">
+              Create a post or printable poster
+            </span>
+          </>
+        }
+        titleClass="max-md:text-[18px] max-md:leading-[26px] max-md:font-bold max-md:text-d-title lg:text-[24px] lg:leading-[28px] xl:leading-[32px] xl:font-bold xl:text-d-title"
+        textClass="max-md:mt-1 max-md:text-[15px] max-md:leading-[22px] max-md:text-d-secondary lg:text-[15px] lg:leading-[21px] lg:text-sub xl:mt-3 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary"
       >
-        <span className="lg:hidden">
+        <span className="max-md:hidden lg:hidden">
           A square post for social media and an A4 poster to print — both made
           from your report.
+        </span>
+        <span className="hidden max-md:inline">
+          Create a ready-to-share post or a printable poster from your report.
         </span>
         <span className="hidden lg:inline">
           Create sharing materials from your report.
         </span>
       </SectionHead>
-      <Button className="self-start lg:hidden" onClick={() => onTool("share")}>
+      <Button
+        className="self-start max-md:hidden lg:hidden"
+        onClick={() => onTool("share")}
+      >
         Make a post or poster
       </Button>
+      <div className="hidden flex-col gap-3 max-md:flex">
+        <button
+          type="button"
+          onClick={() => onTool("share")}
+          className={cn(
+            "inline-flex h-11 cursor-pointer items-center justify-center",
+            PHONE_GLASS_SECONDARY
+          )}
+        >
+          Post for social media
+        </button>
+        <button
+          type="button"
+          onClick={() => onTool("poster")}
+          className={cn(
+            "inline-flex h-11 cursor-pointer items-center justify-center",
+            PHONE_GLASS_SECONDARY
+          )}
+        >
+          Poster for printing
+        </button>
+      </div>
 
       {/* a tablet: one row each — picture, what it is, its button; the one chosen opens under its row */}
       <ul className="mt-2 hidden flex-col lg:flex">
@@ -2716,17 +2767,19 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             ? TONE[tone].on
             : "bg-white/85 text-navy shadow-soft hover:bg-white",
           desk && (place ? DESK_OPTION_CHIP : DESK_KIND_CHIP),
-          "xl:border xl:chip-glass xl:shadow-none"
+          "xl:border xl:chip-glass xl:shadow-none",
+          // the phone: the computer's glass chips too, a little smaller
+          "max-md:h-8 max-md:border max-md:chip-glass max-md:px-3 max-md:py-0 max-md:text-[13px] max-md:font-semibold max-md:shadow-none"
         )}
         style={{ "--tone": DESK_TONE_HEX[tone] } as React.CSSProperties}
         onClick={flip}
       >
         {on ? (
           <>
-            <span aria-hidden className="xl:hidden">
+            <span aria-hidden className="max-md:hidden xl:hidden">
               ✓
             </span>
-            <DeskCheck className="hidden xl:block" />
+            <DeskCheck className="hidden max-md:block xl:block" />
           </>
         ) : (
           <i
@@ -2734,13 +2787,13 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             className={cn(
               "size-2.5 shrink-0 rounded-full",
               TONE[tone].dot,
-              "xl:hidden"
+              "max-md:hidden xl:hidden"
             )}
           />
         )}
         {ai ? (
           <span>
-            <span className="xl:hidden">✧ </span>
+            <span className="max-md:hidden xl:hidden">✧ </span>
             {label.slice(2)}
           </span>
         ) : (
@@ -3784,12 +3837,14 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         id="ws-help"
         title={
           <>
-            <span className="xl:hidden">Nearby</span>
-            <span className="hidden xl:inline">Search nearby</span>
+            <span className="max-md:hidden xl:hidden">Nearby</span>
+            <span className="hidden max-md:inline xl:inline">
+              Search nearby
+            </span>
           </>
         }
-        titleClass="lg:text-[24px] lg:leading-[28px] xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title"
-        textClass="lg:text-[15px] lg:leading-[21px] xl:hidden"
+        titleClass="max-md:text-[22px] max-md:leading-[28px] max-md:font-bold max-md:text-d-title lg:text-[24px] lg:leading-[28px] xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title"
+        textClass="max-md:mt-1 max-md:text-[15px] max-md:leading-[22px] max-md:text-d-secondary lg:text-[15px] lg:leading-[21px] xl:hidden"
       >
         <span className="lg:hidden">
           Two things to do here: look through reports of found and spotted{" "}
@@ -4040,18 +4095,18 @@ function NextSteps({
     <section
       style={BLUE_GLASS}
       className={cn(
-        "glass-card flex flex-col gap-3 xl:gap-4 xl:rounded-[24px] xl:p-6",
-        // below a computer the plate is switched off again (as the matches card)
-        "max-xl:overflow-visible max-xl:border-0 max-xl:bg-none max-xl:shadow-none max-xl:hover:border-0 max-xl:hover:bg-none max-xl:hover:shadow-none"
+        "glass-card flex flex-col gap-3 max-md:rounded-[24px] max-md:p-5 xl:gap-4 xl:rounded-[24px] xl:p-6",
+        // on a tablet the plate is switched off again (as the matches card); the phone has it, as the computer
+        "md:max-xl:overflow-visible md:max-xl:border-0 md:max-xl:bg-none md:max-xl:shadow-none md:max-xl:hover:border-0 md:max-xl:hover:bg-none md:max-xl:hover:shadow-none"
       )}
     >
       <div
         id="ws-steps"
-        className="flex scroll-mt-24 items-end justify-between gap-3 xl:items-center xl:gap-0"
+        className="flex scroll-mt-24 items-end justify-between gap-3 max-md:items-center max-md:gap-2 xl:items-center xl:gap-0"
       >
-        <div className="flex flex-col gap-0.5 xl:contents">
-          <h2 className="text-section lg:text-[24px] lg:leading-[28px] xl:mr-auto xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">
-            <span className="lg:hidden">{title}</span>
+        <div className="flex flex-col gap-0.5 max-md:contents xl:contents">
+          <h2 className="text-section max-md:mr-auto max-md:text-[18px] max-md:leading-[26px] max-md:font-bold max-md:text-d-title lg:text-[24px] lg:leading-[28px] xl:mr-auto xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">
+            <span className="max-md:hidden lg:hidden">{title}</span>
             <span className="hidden lg:inline xl:hidden">Your next steps</span>
             {/* a computer: the heading itself folds the section, its chevron beside the words */}
             <button
@@ -4060,15 +4115,22 @@ function NextSteps({
               onClick={(e) =>
                 keepInPlace(e.currentTarget, () => setOpen(!open))
               }
-              className={cn(SECTION_HEAD_BTN, "hidden xl:inline-flex")}
+              className={cn(
+                SECTION_HEAD_BTN,
+                "hidden max-md:inline-flex xl:inline-flex"
+              )}
             >
               Your next steps
               <DisclosureChevron open={open} className={SECTION_CHEVRON} />
             </button>
           </h2>
-          <p className="text-[13.5px] leading-[19px] text-muted-foreground lg:text-[15px] lg:leading-[21px] xl:text-[16px] xl:leading-6 xl:text-d-secondary">
+          <p className="text-[13.5px] leading-[19px] text-muted-foreground max-md:text-[14px] max-md:leading-5 max-md:text-d-secondary lg:text-[15px] lg:leading-[21px] xl:text-[16px] xl:leading-6 xl:text-d-secondary">
             {done} of {steps.length} done
-            {open ? " · tick what you’ve done — nothing here is required." : ""}
+            <span className="max-md:hidden">
+              {open
+                ? " · tick what you’ve done — nothing here is required."
+                : ""}
+            </span>
           </p>
         </div>
         <button
@@ -4077,7 +4139,7 @@ function NextSteps({
           onClick={() => setOpen(!open)}
           className={cn(
             textBtn,
-            "shrink-0 text-[13px] lg:text-[15px] xl:hidden"
+            "shrink-0 text-[13px] max-md:hidden lg:text-[15px] xl:hidden"
           )}
         >
           {open ? "Hide ▴" : `All steps ▾`}
@@ -4086,7 +4148,7 @@ function NextSteps({
       <ul className="flex flex-col gap-1">
         {shown.map((st) => (
           <Fragment key={st.id}>
-            <li className="flex items-start gap-3 py-1.5 lg:items-center lg:gap-5 lg:py-3">
+            <li className="flex items-start gap-3 py-1.5 max-md:flex-wrap max-md:gap-x-3 max-md:gap-y-2 max-md:py-2.5 lg:items-center lg:gap-5 lg:py-3">
               <input
                 type="checkbox"
                 checked={st.done}
@@ -4095,9 +4157,9 @@ function NextSteps({
                 className="mt-0.5 size-[18px] shrink-0 cursor-pointer accent-teal disabled:cursor-default lg:mt-0 lg:size-5"
                 aria-label={st.text}
               />
-              <span className="flex min-w-0 flex-col gap-0.5 lg:flex-1">
+              <span className="flex min-w-0 flex-col gap-0.5 max-md:basis-[calc(100%-30px)] lg:flex-1">
                 {st.id === first && (
-                  <span className="text-[11px] font-extrabold tracking-wide text-teal uppercase lg:text-[12px] xl:hidden">
+                  <span className="text-[11px] font-extrabold tracking-wide text-teal uppercase max-md:hidden lg:text-[12px] xl:hidden">
                     Do this first
                   </span>
                 )}
@@ -4106,19 +4168,20 @@ function NextSteps({
                     "text-[14px] leading-[19px] lg:text-[17px] lg:leading-[23px]",
                     st.done
                       ? "text-muted-foreground line-through decoration-1"
-                      : "text-navy xl:text-d-title",
+                      : "text-navy max-md:text-d-title xl:text-d-title",
+                    "max-md:text-[16px] max-md:leading-6",
                     st.id === first &&
-                      "font-bold lg:font-extrabold xl:text-[19px] xl:leading-[26px] xl:font-bold"
+                      "font-bold max-md:text-[17px] max-md:leading-6 lg:font-extrabold xl:text-[19px] xl:leading-[26px] xl:font-bold"
                   )}
                 >
                   {st.text}
                 </span>
                 {why[st.id] && !st.done && (
-                  <span className="hidden text-[15px] leading-[21px] text-muted-foreground lg:block xl:text-[#77738d]">
+                  <span className="hidden text-[15px] leading-[21px] text-muted-foreground max-md:block max-md:text-[14px] max-md:leading-5 max-md:text-[#77738d] lg:block xl:text-[#77738d]">
                     {why[st.id]}
                   </span>
                 )}
-                <span className="flex gap-3 text-xs lg:hidden">
+                <span className="flex gap-3 text-xs max-md:hidden lg:hidden">
                   {st.auto && st.done && (
                     <span className="font-semibold text-teal">Done</span>
                   )}
@@ -4134,7 +4197,7 @@ function NextSteps({
                 </span>
               </span>
               {st.auto && st.done ? (
-                <span className="hidden shrink-0 text-[14px] font-bold text-teal lg:block">
+                <span className="hidden shrink-0 text-[14px] font-bold text-teal max-md:ml-[30px] max-md:block lg:block">
                   Done
                 </span>
               ) : (
@@ -4147,13 +4210,20 @@ function NextSteps({
                     className={cn(
                       "hidden h-11 shrink-0 px-6 text-[15px] lg:inline-flex",
                       deskBtn.secondary,
-                      "xl:w-[188px]"
+                      "xl:w-[188px]",
+                      // phone: under its step, the computer's white glass
+                      cn(
+                        "max-md:ml-[30px] max-md:inline-flex max-md:h-10 max-md:px-5",
+                        PHONE_GLASS_SECONDARY
+                      )
                     )}
                     aria-expanded={
                       st.tool === "publish" ? publishing : undefined
                     }
                     onClick={() =>
-                      st.tool === "publish"
+                      // the phone: publishing has its own page (onTool), as before
+                      st.tool === "publish" &&
+                      window.matchMedia("(min-width: 1024px)").matches
                         ? setPublishing(!publishing)
                         : onTool(st.tool!)
                     }
@@ -4856,40 +4926,51 @@ function AskClue(p: ToolProps) {
   // folded, Clue waits in the corner and says what to do with him; tapping him opens the line and his answers
   if (!open)
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Ask Clue a question"
-        className={cn(
-          "group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))]",
-          DESK_HELP_BUTTON
-        )}
-      >
-        {/* always in the bottom right corner, small, over the page: a click opens the chat (on a computer too) */}
-        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px] xl:hidden">
-          {/* tap on a phone or tablet, click on a computer */}
-          <span className="lg:hidden">Questions? Tap me</span>
-          <span className="hidden lg:inline">Questions? Click me</span>
-        </span>
-        <Clue
-          state="hello"
-          width={72}
-          alt=""
-          className="drop-shadow-[0_8px_14px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:hidden"
-        />
-        <Clue
-          state="hello"
-          width={92}
-          alt=""
-          className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block xl:hidden"
-        />
-      </button>
+      <>
+        {/* phone: the small Clue that can be dragged aside or hidden (the phone's own everywhere) */}
+        <PhoneClueFloat data-clue-own="" onOpen={() => setOpen(true)} />
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Ask Clue a question"
+          // the page's own Clue (he knows the search): the phone's small Clue (PhoneClue) steps aside for him
+          data-clue-own
+          className={cn(
+            "group fixed right-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] flex cursor-pointer items-end max-md:hidden md:right-8 md:bottom-5 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))]",
+            DESK_HELP_BUTTON
+          )}
+        >
+          {/* always in the bottom right corner, small, over the page: a click opens the chat (on a computer too) */}
+          <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint max-md:bg-[#dfe8fd] md:mb-11 md:px-4 md:py-2.5 md:text-[15px] xl:hidden">
+            {/* tap on a phone or tablet, click on a computer; a phone just "Tap me", in a pale blue cloud (as the
+              phone's small Clue everywhere) */}
+            <span className="md:hidden">Tap me</span>
+            <span className="hidden md:inline lg:hidden">
+              Questions? Tap me
+            </span>
+            <span className="hidden lg:inline">Questions? Click me</span>
+          </span>
+          <Clue
+            state="hello"
+            width={72}
+            alt=""
+            className="drop-shadow-[0_8px_14px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:hidden"
+          />
+          <Clue
+            state="hello"
+            width={92}
+            alt=""
+            className="hidden drop-shadow-[0_10px_16px_rgb(91_75_196/0.22)] transition-transform group-hover:-translate-y-0.5 md:block xl:hidden"
+          />
+        </button>
+      </>
     )
 
   return (
     // open: Clue's answers above the line; on a computer on the right, level with the page's right edge
     // (computer: one card — Desktop / Chat / Floating Clue assistant, D · S06)
     <div
+      data-clue-own
       className={cn(
         "fixed inset-x-3 bottom-[calc(98px+env(safe-area-inset-bottom))] z-[800] mx-auto flex max-w-[560px] flex-col gap-2 md:bottom-6 lg:right-[max(2rem,calc((100vw-1100px)/2+2rem))] lg:left-auto lg:mx-0 lg:w-[460px] xl:max-w-none",
         DESK_CLUE_DOCK_AT,

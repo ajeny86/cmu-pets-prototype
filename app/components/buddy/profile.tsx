@@ -106,7 +106,7 @@ function AccountNav({ s }: { s: BuddyState }) {
           return (
             <li key={p.id}>
               <Link href={href} className={cn(item(href, path === href), "xl:h-14 xl:rounded-[28px] xl:py-0 xl:pr-4 xl:pl-0")} aria-current={path === href ? "page" : undefined}>
-                <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={28} className="rounded-full md:hidden" />
+                {/* phone: the pet's name only — its photo is already on the page under it (one photo, not two) */}
                 <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={44} className="hidden rounded-full md:grid xl:hidden" />
                 <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={40} className="hidden rounded-full xl:grid" />
                 <span className="flex flex-col leading-tight xl:gap-0.5 xl:leading-6">
@@ -250,7 +250,7 @@ function Rows({ rows, empty, show = 3, peach }: { rows: Row[]; empty: React.Reac
 }
 
 /** What needs the owner's attention, from what is really on this device. */
-function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRouter>): Row[] {
+export function attention(s: BuddyState, pets: MyPet[], router: ReturnType<typeof useRouter>): Row[] {
   const rows: Row[] = []
   for (const p of pets) {
     const st = petStatus(s, p)

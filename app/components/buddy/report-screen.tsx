@@ -4,14 +4,19 @@
    Both read and write the same draft, so switching keeps everything. Clue's side runs on the app's own rules
    (lib/report/clue.ts) — no AI service needed, and the form always works without it. */
 
+import { setPhoneMode } from "@/lib/phone-mode"
 import { useCityFromMap } from "@/lib/report/city-lookup"
 import { ChevronDown } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { createPortal } from "react-dom"
 
 import { cn } from "@/lib/utils"
-import { openReportEditor, REPORT_EDITED } from "@/components/buddy/report-editor"
+import {
+  openReportEditor,
+  REPORT_EDITED,
+} from "@/components/buddy/report-editor"
 import { DAY_PARTS, TIME_CHIPS, isoDay, type LatLng } from "@/lib/ai/engine"
 import {
   applyProfile,
@@ -80,7 +85,21 @@ import {
 } from "@/lib/store"
 import { toast } from "@/lib/toast"
 import { Clue } from "@/components/buddy/clue"
-import { ClueCalm, DeskChatHead, DESK_GLASS_SECONDARY, DESK_ICON_HOVER, DESK_INPUT_STATES, DESK_LINK, DESK_LINK_XL, deskBtn, DeskPencil, DESK_SEND, ReportThumb, SectionStatus, SendGlyph } from "@/components/buddy/desktop"
+import {
+  ClueCalm,
+  DeskChatHead,
+  DESK_GLASS_SECONDARY,
+  DESK_ICON_HOVER,
+  DESK_INPUT_STATES,
+  DESK_LINK,
+  DESK_LINK_XL,
+  deskBtn,
+  DeskPencil,
+  DESK_SEND,
+  ReportThumb,
+  SectionStatus,
+  SendGlyph,
+} from "@/components/buddy/desktop"
 import { ArrowRightIcon } from "@/components/buddy/icons"
 import {
   MicButton,
@@ -315,7 +334,9 @@ function DraftChooser({
     // each draft as a line with its buttons
     <div className="flex w-full flex-col gap-3 pt-2 pb-4 xl:gap-0 xl:pt-0">
       <BackLink href="/lost-found">Lost & Found</BackLink>
-      <h1 className="text-h1 xl:mt-[30px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">Report a lost pet</h1>
+      <h1 className="text-h1 xl:mt-[30px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">
+        Report a lost pet
+      </h1>
       {/* with Clue's column open the big Clue steps aside (globals.css): then no room is kept for him, and his words
           are plain text under the title — no bubble pointing at nobody — with the drafts right under them */}
       <div className="mt-[109px] hidden items-start gap-[42px] pl-[30px] xl:flex xl:[body:has([data-clue-column=split])_&]:mt-6 xl:[body:has([data-clue-column=split])_&]:gap-0 xl:[body:has([data-clue-column=split])_&]:pl-0">
@@ -323,32 +344,56 @@ function DraftChooser({
         <div className="mt-[101px] flex min-w-0 flex-col xl:[body:has([data-clue-column=split])_&]:mt-0">
           <div className="relative w-[780px] max-w-full rounded-[20px] border border-[#d8c8ee] bg-white px-7 py-6 text-[18px] leading-[28px] text-d-secondary xl:[body:has([data-clue-column=split])_&]:border-0 xl:[body:has([data-clue-column=split])_&]:bg-transparent xl:[body:has([data-clue-column=split])_&]:p-0">
             {/* eslint-disable-next-line @next/next/no-img-element -- small static shape */}
-            <img src="/assets/desktop/clue-tail-left.svg" alt="" aria-hidden width={21} height={28} className="absolute top-[71px] -left-[14px] xl:[body:has([data-clue-column=split])_&]:hidden" />
+            <img
+              src="/assets/desktop/clue-tail-left.svg"
+              alt=""
+              aria-hidden
+              width={21}
+              height={28}
+              className="absolute top-[71px] -left-[14px] xl:[body:has([data-clue-column=split])_&]:hidden"
+            />
             {/* Figma D · S01: a heading, then what there is and what to do */}
-            <b className="block text-[24px] leading-[33px] font-bold text-d-title">Let’s pick up where you left off.</b>
+            <b className="block text-[24px] leading-[33px] font-bold text-d-title">
+              Let’s pick up where you left off.
+            </b>
             <span className="mt-3 block text-[16px] leading-6">
-              {drafts.length === 1 ? `You already have a draft report for ${drafts[0].pet?.trim() || draftTitle(drafts[0])}.` : `You already have ${drafts.length} draft reports.`}
+              {drafts.length === 1
+                ? `You already have a draft report for ${drafts[0].pet?.trim() || draftTitle(drafts[0])}.`
+                : `You already have ${drafts.length} draft reports.`}
               <br />
-              {drafts.length === 1 ? "Continue editing it, or start a new report." : "Continue one of them, or start a new report."}
+              {drafts.length === 1
+                ? "Continue editing it, or start a new report."
+                : "Continue one of them, or start a new report."}
             </span>
           </div>
           <ul className="mt-[15px] ml-[52px] flex flex-col gap-4 xl:[body:has([data-clue-column=split])_&]:mt-8 xl:[body:has([data-clue-column=split])_&]:ml-0">
             {drafts.map((x, i) => (
               <li key={x.id} className="flex items-center gap-6">
                 <span className="flex w-[200px] min-w-0 flex-col gap-2">
-                  <b className="truncate text-[24px] leading-[33px] font-bold text-d-title">{draftTitle(x)}</b>
-                  <span className="text-[15px] text-d-secondary">Draft · {draftUpdated(x.updatedAt)}</span>
+                  <b className="truncate text-[24px] leading-[33px] font-bold text-d-title">
+                    {draftTitle(x)}
+                  </b>
+                  <span className="text-[15px] text-d-secondary">
+                    Draft · {draftUpdated(x.updatedAt)}
+                  </span>
                 </span>
                 {/* Desktop / Buttons / Button: Primary (underlined) and Secondary */}
                 <button
                   type="button"
-                  className={cn(i === 0 ? deskBtn.primary : deskBtn.secondary, "xl:h-11 xl:w-[200px] xl:underline xl:decoration-1 xl:underline-offset-4")}
+                  className={cn(
+                    i === 0 ? deskBtn.primary : deskBtn.secondary,
+                    "xl:h-11 xl:w-[200px] xl:underline xl:decoration-1 xl:underline-offset-4"
+                  )}
                   onClick={() => onPick(x.id!)}
                 >
                   Continue editing
                 </button>
                 {i === 0 && (
-                  <button type="button" className={cn(deskBtn.secondary, "xl:h-11 xl:w-[200px]")} onClick={() => onPick(null)}>
+                  <button
+                    type="button"
+                    className={cn(deskBtn.secondary, "xl:h-11 xl:w-[200px]")}
+                    onClick={() => onPick(null)}
+                  >
                     Start a new report
                   </button>
                 )}
@@ -442,7 +487,9 @@ function ReportFlow({
     const el = cardRef.current
     if (!el) return
     const measure = () =>
-      setCardBottom((parseFloat(getComputedStyle(el).top) || 0) + el.offsetHeight)
+      setCardBottom(
+        (parseFloat(getComputedStyle(el).top) || 0) + el.offsetHeight
+      )
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     window.addEventListener("resize", measure)
@@ -521,150 +568,217 @@ function ReportFlow({
       </div>
       {/* computer: the form itself is the report (Clue fills it from his column), so no "Your report" card beside it */}
       <div className="contents xl:mt-[34px] xl:block">
-      <div className="contents xl:hidden">
-      <div ref={cardRef} className="sticky top-2 z-30 md:top-20 xl:static xl:w-full">
-        <ReportCard
-          d={d}
-          open={cardOpen}
-          setOpen={(v) => {
-            // while Clue is asking, what's added in the card (a photo…) must reach Clue: it then skips that question
-            act(v ? markCardEdit : (x) => afterCardEdit(x, ctxNow()))
-            setCardOpen(v)
-          }}
-        />
-      </div>
-      {/* Clue, big, under the report card — the one speaking in the dialog beside */}
-      {/* (a computer: Clue talks in his column beside the page — the page shows the form) */}
-      </div>
-      <div className="contents xl:flex xl:max-w-[880px] xl:min-w-0 xl:flex-col xl:gap-6">
-      <div className="contents xl:hidden">
-        <ModeSwitch
-          mode={down ? "manual" : mode}
-          onClue={toClue}
-          onManual={toManual}
-        />
-      </div>
-      {down && (
-        <div className="flex items-center gap-3 rounded-card bg-white p-4 shadow-soft">
-          <Clue state="no-results" width={56} alt="" className="xl:hidden" />
-          <ClueCalm width={64} className="hidden xl:block" />
-          <div className="flex flex-col gap-2 text-[13px]">
-            <b className="text-[15px]">Clue is temporarily unavailable</b>
-            Your report is saved — carry on in the form, or try again.
-            <div className="flex gap-2">
-              <Button size="sm" onClick={() => (setDown(false), toManual())}>
-                Continue manually
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setDown(false)}
-              >
-                Try again
-              </Button>
+        {/* phone, as on the computer: the form itself is the report — no "Your report" card over it */}
+        <div className="contents max-md:hidden xl:hidden">
+          <div
+            ref={cardRef}
+            className="sticky top-2 z-30 md:top-20 xl:static xl:w-full"
+          >
+            <ReportCard
+              d={d}
+              open={cardOpen}
+              setOpen={(v) => {
+                // while Clue is asking, what's added in the card (a photo…) must reach Clue: it then skips that question
+                act(v ? markCardEdit : (x) => afterCardEdit(x, ctxNow()))
+                setCardOpen(v)
+              }}
+            />
+          </div>
+          {/* Clue, big, under the report card — the one speaking in the dialog beside */}
+          {/* (a computer: Clue talks in his column beside the page — the page shows the form) */}
+        </div>
+        <div className="contents xl:flex xl:max-w-[880px] xl:min-w-0 xl:flex-col xl:gap-6">
+          {/* phone: no Clue / form switch — the page is the form, and AI Mode (the toggle under the header) is the report's
+          conversation with Clue, who fills the form in as they talk (the computer's Clue column) */}
+          <PhoneClueHint />
+          <div className="contents max-md:hidden xl:hidden">
+            <ModeSwitch
+              mode={down ? "manual" : mode}
+              onClue={toClue}
+              onManual={toManual}
+            />
+          </div>
+          {down && (
+            <div className="flex items-center gap-3 rounded-card bg-white p-4 shadow-soft">
+              <Clue
+                state="no-results"
+                width={56}
+                alt=""
+                className="xl:hidden"
+              />
+              <ClueCalm width={64} className="hidden xl:block" />
+              <div className="flex flex-col gap-2 text-[13px]">
+                <b className="text-[15px]">Clue is temporarily unavailable</b>
+                Your report is saved — carry on in the form, or try again.
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => (setDown(false), toManual())}
+                  >
+                    Continue manually
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setDown(false)}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+          {mode === "clue" && !down && (
+            // phone and tablet: the conversation here; a computer has it in Clue's column (ReportCluePanel) and shows the
+            // form, which fills in as they talk
+            <div className="contents max-md:hidden xl:hidden">
+              <DeskReportHelps />
+              <div className="hidden justify-end xl:-mt-2 xl:flex">
+                <button
+                  type="button"
+                  aria-expanded={fullConvo}
+                  onClick={() => setFullConvo(!fullConvo)}
+                  className={cn(DESK_LINK, "text-[16px] leading-6 xl:mr-4")}
+                >
+                  {fullConvo
+                    ? "Show the latest messages"
+                    : "View full conversation"}
+                </button>
+              </div>
+              <Conversation
+                full={fullConvo}
+                d={d}
+                onEdit={() => {
+                  if (openReportEditor()) return
+                  act(markCardEdit)
+                  setCardOpen(true)
+                }}
+                onSpot={() => setSpot(true)}
+              />
+              {/* asked where the conversation is, right above where you type */}
+              <SameReport d={d} />
+              <InputBar
+                onSend={(text) => act((x) => userSays(x, ctxNow(), text))}
+              />
+              {/* a computer: the privacy line sits under the message box (on a phone it follows Clue's first messages) */}
+              {(d.convo ?? []).some((m) => m.data?.benefits) && (
+                <p className="mt-1 hidden items-center justify-center gap-2 text-[15px] text-sub lg:flex xl:mt-0.5 xl:justify-start xl:gap-3 xl:text-[13px] xl:text-d-secondary">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+                  <img
+                    src="/assets/icons/lock.svg"
+                    alt=""
+                    width={20}
+                    height={20}
+                    className="shrink-0 xl:hidden"
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+                  <img
+                    src="/assets/desktop/lock.svg"
+                    alt=""
+                    width={19}
+                    height={25}
+                    className="hidden shrink-0 xl:block"
+                  />
+                  Your information and photos stay private and are only used for
+                  the search.
+                </p>
+              )}
+            </div>
+          )}
+          <div
+            className={cn(
+              "contents",
+              mode === "clue" && !down && "hidden max-md:contents xl:contents"
+            )}
+          >
+            {/* a computer asks it only in Clue's column (ReportCluePanel), not over the form */}
+            <div className="contents max-md:hidden xl:hidden">
+              <SameReport d={d} beside={false} />
+            </div>
+            <div id="report-form" className="contents xl:block xl:scroll-mt-24">
+              <ManualForm d={d} onClue={toClue} />
             </div>
           </div>
+          {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
         </div>
-      )}
-      {mode === "clue" && !down && (
-        // phone and tablet: the conversation here; a computer has it in Clue's column (ReportCluePanel) and shows the
-        // form, which fills in as they talk
-        <div className="contents xl:hidden">
-          <DeskReportHelps />
-          <div className="hidden justify-end xl:-mt-2 xl:flex">
-            <button type="button" aria-expanded={fullConvo} onClick={() => setFullConvo(!fullConvo)} className={cn(DESK_LINK, "text-[16px] leading-6 xl:mr-4")}>
-              {fullConvo ? "Show the latest messages" : "View full conversation"}
-            </button>
-          </div>
-          <Conversation
-            full={fullConvo}
-            d={d}
-            onEdit={() => {
-              if (openReportEditor()) return
-              act(markCardEdit)
-              setCardOpen(true)
-            }}
-            onSpot={() => setSpot(true)}
-          />
-          {/* asked where the conversation is, right above where you type */}
-          <SameReport d={d} />
-          <InputBar
-            onSend={(text) => act((x) => userSays(x, ctxNow(), text))}
-          />
-          {/* a computer: the privacy line sits under the message box (on a phone it follows Clue's first messages) */}
-          {(d.convo ?? []).some((m) => m.data?.benefits) && (
-            <p className="mt-1 hidden items-center justify-center gap-2 text-[15px] text-sub lg:flex xl:mt-0.5 xl:justify-start xl:gap-3 xl:text-[13px] xl:text-d-secondary">
-              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-              <img
-                src="/assets/icons/lock.svg"
-                alt=""
-                width={20}
-                height={20}
-                className="shrink-0 xl:hidden"
-              />
-              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-              <img
-                src="/assets/desktop/lock.svg"
-                alt=""
-                width={19}
-                height={25}
-                className="hidden shrink-0 xl:block"
-              />
-              Your information and photos stay private and are only used for the
-              search.
-            </p>
-          )}
-        </div>
-      )}
-      <div className={cn("contents", mode === "clue" && !down && "hidden xl:contents")}>
-        {/* a computer asks it only in Clue's column (ReportCluePanel), not over the form */}
-        <div className="contents xl:hidden">
-          <SameReport d={d} beside={false} />
-        </div>
-        <div id="report-form" className="contents xl:block xl:scroll-mt-24">
-          <ManualForm d={d} onClue={toClue} />
-        </div>
-      </div>
-      {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
-      </div>
       </div>
     </div>
   )
 }
 
+/** Phone: one line over the form — Clue fills it in from a conversation, in AI Mode (as the computer's Clue column
+    beside the form). */
+function PhoneClueHint() {
+  return (
+    <p className="mb-2 text-[14px] leading-5 text-d-secondary md:hidden">
+      Or tell AI-Clue what happened — he fills in this form as you answer.{" "}
+      <button
+        type="button"
+        onClick={() => setPhoneMode("ai")}
+        className="cursor-pointer font-semibold text-navy underline underline-offset-4"
+      >
+        Switch to AI Mode
+      </button>
+    </p>
+  )
+}
+
 /** Computer: Clue's column on the lost report page. The report's own conversation is here — photo, questions, his
     choices — and every answer goes straight into the form on the page, which the owner sees fill in beside it. */
-export function ReportCluePanel({ className, wide = false }: { className?: string; wide?: boolean }) {
+export function ReportCluePanel({
+  className,
+  wide = false,
+  compact = false,
+}: {
+  className?: string
+  wide?: boolean
+  /** phone, Classic Mode: the small Clue at the page's foot — no "Working on" line (his bar says it) */
+  compact?: boolean
+}) {
   const s = useBuddy()
   const ready = useHydrated()
   const d = s.draft
   const [spot, setSpot] = useState(false)
   // the conversation carries on here, even when the form was used before
   useEffect(() => {
-    if (ready && (getState().draft.mode ?? "clue") !== "clue") act((x) => resume(x, ctxNow()))
+    if (ready && (getState().draft.mode ?? "clue") !== "clue")
+      act((x) => resume(x, ctxNow()))
   }, [ready])
   const choice = useDraftChoice()
   if (!ready) return null
   if (choice)
-    return <DraftChoiceInColumn choice={choice} wide={wide} className={className} />
+    return (
+      <DraftChoiceInColumn choice={choice} wide={wide} className={className} />
+    )
   return (
     <div
       className={cn(
         "flex min-h-0 flex-col gap-4",
         // expanded: everything in one column up to 1200 px wide; the messages scroll on the whole width
-        wide && "[&>*:not([data-conv])]:mx-auto [&>*:not([data-conv])]:w-full [&>*:not([data-conv])]:max-w-[min(1200px,calc(100%-48px))]",
+        wide &&
+          "[&>*:not([data-conv])]:mx-auto [&>*:not([data-conv])]:w-full [&>*:not([data-conv])]:max-w-[min(1200px,calc(100%-48px))]",
         className
       )}
     >
       <DeskChatHead />
-      <p className="-mt-1 text-[13px] leading-[18px] font-semibold text-d-secondary">
-        Working on · <b className="font-bold text-[#6b3fb0]">Lost pet report</b>
-      </p>
+      {!compact && (
+        <p className="-mt-1 text-[13px] leading-[18px] font-semibold text-d-secondary">
+          Working on · <b className="font-bold text-[#6b3fb0]">Lost pet report</b>
+        </p>
+      )}
       <Conversation
         fill
         wide={wide}
         d={d}
-        onEdit={() => document.getElementById("report-form")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        onEdit={() => {
+          // phone: the form is the page — Classic Mode, with Clue still at hand (small)
+          setPhoneMode("classic")
+          requestAnimationFrame(() =>
+            document
+              .getElementById("report-form")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          )
+        }}
         onSpot={() => setSpot(true)}
       />
       <SameReport d={d} />
@@ -693,7 +807,9 @@ function DraftChoiceInColumn({
     const hit = drafts.filter((x) => {
       const name = (x.pet || field(x, "name").v || "").toLowerCase().trim()
       const sp = (field(x, "species").v || x.species || "").toLowerCase()
-      return (name && t.includes(name)) || (sp && new RegExp(`\\b${sp}\\b`).test(t))
+      return (
+        (name && t.includes(name)) || (sp && new RegExp(`\\b${sp}\\b`).test(t))
+      )
     })
     if (hit.length === 1) return pick(hit[0].id!)
     setUnsure(true)
@@ -702,7 +818,8 @@ function DraftChoiceInColumn({
     <div
       className={cn(
         "flex min-h-0 flex-col gap-4",
-        wide && "[&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[min(1200px,calc(100%-48px))]",
+        wide &&
+          "[&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[min(1200px,calc(100%-48px))]",
         className
       )}
     >
@@ -711,7 +828,12 @@ function DraftChoiceInColumn({
         Working on · <b className="font-bold text-[#6b3fb0]">Lost pet report</b>
       </p>
       <div className="clue-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-        <div className={cn("speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-4 pl-4 text-[15px] leading-[21px] text-navy shadow-soft", DESK_BUBBLE)}>
+        <div
+          className={cn(
+            "speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-4 pl-4 text-[15px] leading-[21px] text-navy shadow-soft",
+            DESK_BUBBLE
+          )}
+        >
           <ClueTail />
           <ClueName />
           <p>
@@ -721,7 +843,10 @@ function DraftChoiceInColumn({
               : `You already have ${drafts.length} draft reports. Which one shall we continue — or start a new report?`}
           </p>
           {unsure && (
-            <p>Which one? Tell me the pet’s name or the animal, or press a button.</p>
+            <p>
+              Which one? Tell me the pet’s name or the animal, or press a
+              button.
+            </p>
           )}
         </div>
         <div className="flex flex-col gap-2">
@@ -729,13 +854,20 @@ function DraftChoiceInColumn({
             <button
               key={x.id}
               type="button"
-              className={cn(i === 0 ? deskBtn.primary : deskBtn.secondary, "w-full")}
+              className={cn(
+                i === 0 ? deskBtn.primary : deskBtn.secondary,
+                "w-full"
+              )}
               onClick={() => pick(x.id!)}
             >
               Continue {draftTitle(x)}
             </button>
           ))}
-          <button type="button" className={cn(deskBtn.secondary, "w-full")} onClick={() => pick(null)}>
+          <button
+            type="button"
+            className={cn(deskBtn.secondary, "w-full")}
+            onClick={() => pick(null)}
+          >
             Start a new report
           </button>
         </div>
@@ -808,8 +940,14 @@ function SameReport({ d, beside = true }: { d: LostDraft; beside?: boolean }) {
       className="flex items-end gap-2 xl:flex-col xl:items-stretch xl:gap-4"
       role="status"
     >
-      <Clue state="thinking" width={56} alt="Clue" className="shrink-0 xl:hidden" />
-      <div className="speech-left relative mb-1 flex max-w-[460px] flex-col gap-2.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[14.5px] leading-[20px] text-navy shadow-soft xl:mb-0 xl:w-fit xl:min-w-[360px] xl:max-w-[640px] xl:self-start xl:gap-[10px] xl:rounded-[24px] xl:border xl:border-[#d8c8ee] xl:pt-[18px] xl:pr-[70px] xl:pb-5 xl:pl-6 xl:text-[17px] xl:leading-[26px] xl:text-d-title xl:[filter:none] xl:after:hidden">
+      {/* (phone: the same — Clue once, by his first message; no tail to a Clue that isn't there) */}
+      <Clue
+        state="thinking"
+        width={56}
+        alt="Clue"
+        className="shrink-0 max-md:hidden xl:hidden"
+      />
+      <div className="speech-left relative mb-1 flex max-w-[460px] flex-col gap-2.5 rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-[14.5px] leading-[20px] text-navy shadow-soft max-md:mb-0 max-md:shadow-soft max-md:[filter:none] max-md:after:hidden xl:mb-0 xl:w-fit xl:max-w-[640px] xl:min-w-[360px] xl:gap-[10px] xl:self-start xl:rounded-[24px] xl:border xl:border-[#d8c8ee] xl:pt-[18px] xl:pr-[70px] xl:pb-5 xl:pl-6 xl:text-[17px] xl:leading-[26px] xl:text-d-title xl:[filter:none] xl:after:hidden">
         {/* the tail points at the big Clue beside — the form has none, so no tail there */}
         {beside && <ClueTail />}
         <span className="hidden text-[16px] leading-[22px] font-semibold text-navy xl:block">
@@ -859,9 +997,16 @@ function ReportCard({
       {open ? "Done" : "Edit"}
     </button>
   )
-  const what = [field(d, "species").v, field(d, "size").v].filter((v) => v && v !== "Not sure").join(" · ")
+  const what = [field(d, "species").v, field(d, "size").v]
+    .filter((v) => v && v !== "Not sure")
+    .join(" · ")
   const colour = field(d, "colour").v
-  const whenWhere = [cap(whenShort(d)), field(d, "lost").v || field(d, "city").v].filter(Boolean).join(" · ")
+  const whenWhere = [
+    cap(whenShort(d)),
+    field(d, "lost").v || field(d, "city").v,
+  ]
+    .filter(Boolean)
+    .join(" · ")
   return (
     // computer: Desktop / Lost flow / Report summary — mint glass, the document icon (or the photo) beside the title,
     // what's known under it and Edit with a pencil
@@ -869,22 +1014,50 @@ function ReportCard({
       {member && (
         <div className="hidden xl:flex xl:flex-col xl:gap-4">
           <div className="flex items-center justify-between gap-3">
-            <b className="text-[20px] leading-[30px] font-bold text-d-title">Your report</b>
+            <b className="text-[20px] leading-[30px] font-bold text-d-title">
+              Your report
+            </b>
             {editBtn("")}
           </div>
           <div className="flex items-center gap-3">
-            <PetPhoto src={d.lostPhoto} emoji={speciesEmoji(d.species)} size={54} className="rounded-[10px]" />
+            <PetPhoto
+              src={d.lostPhoto}
+              emoji={speciesEmoji(d.species)}
+              size={54}
+              className="rounded-[10px]"
+            />
             <span className="flex min-w-0 flex-col">
-              <b className="text-[20px] leading-[28px] font-bold text-d-title">{d.pet}</b>
-              {what && <span className="text-[15px] leading-[21px] text-d-secondary">{what}</span>}
-              {colour && colour !== "Not sure" && <span className="text-[15px] leading-[21px] text-d-secondary">{colour}</span>}
+              <b className="text-[20px] leading-[28px] font-bold text-d-title">
+                {d.pet}
+              </b>
+              {what && (
+                <span className="text-[15px] leading-[21px] text-d-secondary">
+                  {what}
+                </span>
+              )}
+              {colour && colour !== "Not sure" && (
+                <span className="text-[15px] leading-[21px] text-d-secondary">
+                  {colour}
+                </span>
+              )}
             </span>
           </div>
-          {whenWhere && <span className="text-[16px] leading-6 text-d-secondary">{whenWhere}</span>}
-          <span className="text-[15px] leading-5 text-[#20865a]">Saved automatically</span>
+          {whenWhere && (
+            <span className="text-[16px] leading-6 text-d-secondary">
+              {whenWhere}
+            </span>
+          )}
+          <span className="text-[15px] leading-5 text-[#20865a]">
+            Saved automatically
+          </span>
         </div>
       )}
-      <div className={cn("flex items-center gap-3 py-3 lg:gap-5 lg:py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-x-4 xl:gap-y-0 xl:py-0", member && "xl:hidden")}>
+      <div
+        className={cn(
+          "flex items-center gap-3 py-3 lg:gap-5 lg:py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-x-4 xl:gap-y-0 xl:py-0",
+          member && "xl:hidden"
+        )}
+      >
         <span className={d.lostPhoto ? "shrink-0" : "shrink-0 xl:hidden"}>
           <PetPhoto
             src={d.lostPhoto}
@@ -894,9 +1067,16 @@ function ReportCard({
           />
         </span>
         {/* computer: no photo yet → the shared empty-pet placeholder (Desktop / Report thumbnail), never another pet's photo */}
-        {!d.lostPhoto && <ReportThumb photo={null} className="hidden xl:grid" />}
+        {!d.lostPhoto && (
+          <ReportThumb photo={null} className="hidden xl:grid" />
+        )}
         <span className="flex min-w-0 flex-1 flex-col xl:contents">
-          <b className={cn("truncate text-[16px] lg:text-[20px] lg:leading-[26px] xl:leading-[30px] xl:font-bold xl:whitespace-normal xl:text-d-title", d.pet ? "xl:text-[20px]" : "xl:text-[22px]")}>
+          <b
+            className={cn(
+              "truncate text-[16px] lg:text-[20px] lg:leading-[26px] xl:leading-[30px] xl:font-bold xl:whitespace-normal xl:text-d-title",
+              d.pet ? "xl:text-[20px]" : "xl:text-[22px]"
+            )}
+          >
             Your report{d.pet ? `: ${d.pet}` : ""}
           </b>
           {f.length > 0 && (
@@ -904,7 +1084,14 @@ function ReportCard({
               {f.join(" · ")}
             </span>
           )}
-          <span className={cn("text-[11.5px] text-muted-foreground lg:text-[14px] xl:col-span-2 xl:text-[15px] xl:leading-[20px]", f.length ? "xl:leading-[26px] xl:text-d-secondary" : "xl:mt-[29px] xl:text-d-secondary")}>
+          <span
+            className={cn(
+              "text-[11.5px] text-muted-foreground lg:text-[14px] xl:col-span-2 xl:text-[15px] xl:leading-[20px]",
+              f.length
+                ? "xl:leading-[26px] xl:text-d-secondary"
+                : "xl:mt-[29px] xl:text-d-secondary"
+            )}
+          >
             {f.length || d.lostPhoto
               ? "Saved automatically"
               : "Nothing added yet"}
@@ -1078,7 +1265,11 @@ export function ModeSwitch({
     // (Figma D · L02 / L04: Desktop / Controls / Choice — the chosen way a lilac pill, the other just its navy words)
     "xl:h-11 xl:rounded-full xl:border-b-0 xl:bg-white xl:px-[25px] xl:py-0 xl:text-[16px] xl:text-[#10288b] xl:hover:bg-[#f2edfa] xl:hover:text-[#10288b] xl:aria-selected:bg-[#e6daf8] xl:aria-selected:text-[#10288b] xl:aria-selected:hover:bg-[#e6daf8]"
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 lg:gap-8 xl:gap-3">
+    <div
+      role="tablist"
+      aria-label={label}
+      className="flex gap-1 lg:gap-8 xl:gap-3"
+    >
       <button
         role="tab"
         type="button"
@@ -1116,10 +1307,22 @@ export function ModeSwitch({
 const NEEDED: FieldKey[] = ["species", "city", "lost", "time", "size", "colour"]
 
 /** Computer (Figma D · L04 / L05): the optional details folded into three sections; the heading + chevron opens one. */
-const DESK_GROUPS: { title: string; keys: FieldKey[] }[] = [
-  { title: "Identifying details", keys: ["name", "breed", "sex", "age", "chip", "collar"] },
-  { title: "Appearance", keys: ["coat", "traits"] },
-  { title: "Contact details", keys: ["email", "contact", "home"] },
+const DESK_GROUPS: { title: string; hint: string; keys: FieldKey[] }[] = [
+  {
+    title: "Identifying details",
+    hint: "Name, breed, age, microchip",
+    keys: ["name", "breed", "sex", "age", "chip", "collar"],
+  },
+  {
+    title: "Appearance",
+    hint: "Coat and special marks",
+    keys: ["coat", "traits"],
+  },
+  {
+    title: "Contact details",
+    hint: "Email, phone, home area",
+    keys: ["email", "contact", "home"],
+  },
 ]
 
 function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
@@ -1127,43 +1330,63 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
   return (
     <div className="flex flex-col gap-3 xl:gap-4">
       {/* computer: the photo first — Clue asks for it first, since it fills in most of the form (optional) */}
-      <section className="hidden flex-col gap-3 xl:mb-8 xl:flex">
+      {/* (phone: the same — the photo first, then what the search needs, then the folded details) */}
+      <section className="hidden flex-col gap-3 max-md:mb-4 max-md:flex xl:mb-8 xl:flex">
         {/* type scale: Section 20/28 Bold; the note Body compact 16/24 */}
-        <h2 className="text-[20px] leading-[28px] font-bold text-navy">Photo</h2>
+        <h2 className="text-[20px] leading-[28px] font-bold text-navy">
+          Photo
+        </h2>
         <p className="-mt-1.5 text-[16px] leading-[24px] text-d-secondary">
-          Optional — but the quickest start: AI-Clue fills in the animal, its colour and other visible details from it.
+          Optional — but the quickest start: AI-Clue fills in the animal, its
+          colour and other visible details from it.
         </p>
         <DeskPhoto d={d} />
       </section>
-      <h2 className="text-section xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-navy">Needed to start the search</h2>
+      <h2 className="text-section max-md:text-[20px] max-md:leading-[28px] max-md:font-bold max-md:text-navy xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-navy">
+        Needed to start the search
+      </h2>
       <ReportFields d={d} keys={NEEDED} />
       {/* right under the required fields — not after all the optional ones */}
       <NextStep d={d} />
-      <h2 className="mt-4 text-section xl:mt-5 xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-navy">
-        <span className="xl:hidden">Photo and more details</span>
-        <span className="hidden xl:inline">More details</span>
+      <h2 className="mt-4 text-section max-md:mt-5 max-md:text-[20px] max-md:leading-[28px] max-md:font-bold max-md:text-navy xl:mt-5 xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-navy">
+        <span className="max-md:hidden xl:hidden">Photo and more details</span>
+        <span className="hidden max-md:inline xl:inline">More details</span>
       </h2>
-      <p className="-mt-2 text-[13px] text-muted-foreground xl:-mt-1.5 xl:text-[16px] xl:leading-[24px] xl:text-d-secondary">
+      <p className="-mt-2 text-[13px] text-muted-foreground max-md:-mt-1.5 max-md:text-[16px] max-md:leading-[24px] max-md:text-d-secondary xl:-mt-1.5 xl:text-[16px] xl:leading-[24px] xl:text-d-secondary">
         Optional — they help people recognise your pet.
       </p>
-      <div className="xl:hidden">
+      <div className="max-md:hidden xl:hidden">
         <PhotoRow d={d} />
       </div>
-      <div className="xl:hidden">
+      <div className="max-md:hidden xl:hidden">
         <ReportFields d={d} keys={rest} />
       </div>
-      <div className="hidden flex-col xl:mt-2 xl:flex xl:gap-2">
+      <div className="hidden flex-col max-md:mt-1 max-md:flex max-md:gap-3 xl:mt-2 xl:flex xl:gap-2">
         {DESK_GROUPS.map((g, i) => (
           <DeskSection
             key={g.title}
             d={d}
             title={g.title}
+            hint={g.hint}
             // a field that isn't in any group still has a place: the first one
-            keys={i === 0 ? [...g.keys, ...rest.filter((k) => !DESK_GROUPS.some((x) => x.keys.includes(k)))] : g.keys}
+            keys={
+              i === 0
+                ? [
+                    ...g.keys,
+                    ...rest.filter(
+                      (k) => !DESK_GROUPS.some((x) => x.keys.includes(k))
+                    ),
+                  ]
+                : g.keys
+            }
           />
         ))}
       </div>
-      <Button variant="outline" className="self-center xl:hidden" onClick={onClue}>
+      <Button
+        variant="outline"
+        className="self-center max-md:hidden xl:hidden"
+        onClick={onClue}
+      >
         <span aria-hidden>✧ </span>Continue with Clue
       </Button>
       <ReviewAndPublish d={d} />
@@ -1172,30 +1395,56 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
 }
 
 /** One folded group of optional details. It opens by itself when it holds a field the search still needs. */
-function DeskSection({ d, title, keys }: { d: LostDraft; title: string; keys: FieldKey[] }) {
+function DeskSection({
+  d,
+  title,
+  hint,
+  keys,
+}: {
+  d: LostDraft
+  title: string
+  hint: string
+  keys: FieldKey[]
+}) {
   const needs = keys.some((k) => stillNeeded(d, k))
   const [open, setOpen] = useState(needs)
   const shown = open || needs
   return (
     <section className="flex flex-col">
       {/* the heading and the chevron beside it are one toggle (Figma: no Expand / Collapse link at the far right) */}
+      {/* phone: a row like Home's topics (Figma 1984:34040) — white, rounded 18, a soft shadow; the title, what is in
+          it, and the chevron at the right edge. What opens comes under the row, not inside it. */}
       <h3 className="flex min-h-[52px] items-center">
         <button
           type="button"
           aria-expanded={shown}
           onClick={() => setOpen(!shown)}
-          className="group flex cursor-pointer items-center gap-2 text-left text-[18px] leading-[28px] font-semibold text-navy outline-none focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#765f9a]"
+          className="group flex cursor-pointer items-center gap-2 text-left text-[18px] leading-[28px] font-semibold text-navy outline-none focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#765f9a] max-md:min-h-14 max-md:w-full max-md:gap-3 max-md:rounded-[18px] max-md:bg-white max-md:px-4 max-md:py-2.5 max-md:shadow-[0_10px_14px_rgb(16_40_139/0.1)] max-md:transition-shadow max-md:hover:shadow-[0_10px_20px_rgb(16_40_139/0.16)] max-md:focus-visible:rounded-[18px] max-md:focus-visible:outline-offset-2"
         >
-          {title}
+          <span className="flex min-w-0 flex-col max-md:flex-1">
+            <span className="max-md:text-[16px] max-md:leading-6 max-md:font-bold max-md:tracking-[-0.3px] max-md:text-[#101036]">
+              {title}
+            </span>
+            <span className="hidden truncate text-[14px] leading-5 font-normal text-[#514b7a] max-md:block">
+              {hint}
+            </span>
+          </span>
           <ChevronDown
             size={20}
             aria-hidden
-            className={cn("shrink-0 text-d-secondary transition-transform group-hover:text-[#10288b]", !shown && "-rotate-90")}
+            className={cn(
+              "shrink-0 text-d-secondary transition-transform group-hover:text-[#10288b] max-md:text-[#8e89ae]",
+              !shown && "-rotate-90"
+            )}
           />
           <span className="sr-only">{shown ? " (collapse)" : " (expand)"}</span>
         </button>
       </h3>
-      {shown && <ReportFields d={d} keys={keys} />}
+      {shown && (
+        <div className="max-md:mt-3">
+          <ReportFields d={d} keys={keys} />
+        </div>
+      )}
     </section>
   )
 }
@@ -1210,18 +1459,26 @@ function DeskPhoto({ d }: { d: LostDraft }) {
   const file = useRef<HTMLInputElement>(null)
   const pick = () => file.current?.click()
   return (
-    <div className="hidden items-center gap-5 xl:flex">
+    <div className="hidden items-center gap-5 max-md:flex max-md:gap-4 xl:flex">
       {d.lostPhoto ? (
         // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL or the profile photo)
-        <img src={d.lostPhoto} alt="" className="size-28 shrink-0 rounded-[18px] object-cover" />
+        <img
+          src={d.lostPhoto}
+          alt=""
+          className="size-28 shrink-0 rounded-[18px] object-cover"
+        />
       ) : (
-        <ReportThumb photo={null} className="size-28 shrink-0 rounded-[18px] bg-[#f1ebfc] [&_img]:size-16" />
+        <ReportThumb
+          photo={null}
+          size={112}
+          className="size-28 shrink-0 rounded-[18px] bg-[#f1ebfc] [&_img]:size-16"
+        />
       )}
       <div className="flex min-w-0 flex-col items-start gap-3">
         {busy ? (
           <PhotoLoading />
         ) : (
-          <p className="text-[17px] leading-[26px] text-d-secondary">
+          <p className="text-[17px] leading-[26px] text-d-secondary max-md:text-[16px] max-md:leading-6">
             {d.photoNote ??
               (d.lostPhoto
                 ? d.submitted
@@ -1236,7 +1493,15 @@ function DeskPhoto({ d }: { d: LostDraft }) {
           // the same small buttons as "Add photo": Change (the edit pencil) and Remove (the destructive colour). What
           // was filled in from the photo stays — the owner can change those fields.
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" disabled={busy} onClick={pick} className={cn(PHOTO_BTN, "border-[#ddcfef] bg-[#f2edfa] text-d-title hover:bg-[#e9e0f8]")}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={pick}
+              className={cn(
+                PHOTO_BTN,
+                "border-[#ddcfef] bg-[#f2edfa] text-d-title hover:bg-[#e9e0f8]"
+              )}
+            >
               <DeskPencil className="size-4 text-navy" />
               Change
             </button>
@@ -1245,14 +1510,27 @@ function DeskPhoto({ d }: { d: LostDraft }) {
               disabled={busy}
               onClick={() => {
                 const was = getState().draft
-                setDraft((x) => ({ ...x, lostPhoto: null, photoNote: null, photoChoice: undefined }))
+                setDraft((x) => ({
+                  ...x,
+                  lostPhoto: null,
+                  photoNote: null,
+                  photoChoice: undefined,
+                }))
                 toast("Photo removed", {
                   label: "Undo",
                   run: () =>
-                    setDraft((x) => ({ ...x, lostPhoto: was.lostPhoto, photoNote: was.photoNote, photoChoice: was.photoChoice })),
+                    setDraft((x) => ({
+                      ...x,
+                      lostPhoto: was.lostPhoto,
+                      photoNote: was.photoNote,
+                      photoChoice: was.photoChoice,
+                    })),
                 })
               }}
-              className={cn(PHOTO_BTN, "border-[#e3c3cc] bg-white text-[#9b2e49] hover:bg-[#fceef2]")}
+              className={cn(
+                PHOTO_BTN,
+                "border-[#e3c3cc] bg-white text-[#9b2e49] hover:bg-[#fceef2]"
+              )}
             >
               Remove
             </button>
@@ -1263,10 +1541,18 @@ function DeskPhoto({ d }: { d: LostDraft }) {
             type="button"
             disabled={busy}
             onClick={pick}
-            className={cn(PHOTO_BTN, "border-[#ddcfef] bg-[#f2edfa] text-d-title hover:bg-[#e9e0f8]")}
+            className={cn(
+              PHOTO_BTN,
+              "border-[#ddcfef] bg-[#f2edfa] text-d-title hover:bg-[#e9e0f8]"
+            )}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
-            <img src="/assets/desktop/add-photo-camera.svg" alt="" width={20} height={20} />
+            <img
+              src="/assets/desktop/add-photo-camera.svg"
+              alt=""
+              width={20}
+              height={20}
+            />
             Add photo
           </button>
         )}
@@ -1303,7 +1589,10 @@ function ReviewAndPublish({ d }: { d: LostDraft }) {
         line?.scrollIntoView({ behavior: "smooth", block: "center" })
         toast("Fill in what’s needed to start the search first")
       }}
-      className={cn(deskBtn.secondary, "mt-8 hidden self-start xl:inline-flex xl:w-64")}
+      className={cn(
+        deskBtn.secondary,
+        "mt-8 hidden self-start xl:inline-flex xl:w-64"
+      )}
     >
       Review & publish my report
     </button>
@@ -1326,7 +1615,10 @@ const DESK_MISSING: Record<ReqKey, string> = {
   colour: "main colour",
   coat: "the coat",
 }
-const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`)
+const andList = (xs: string[]) =>
+  xs.length < 2
+    ? xs.join("")
+    : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`
 
 /** What happens next: "all set — search", or what's still needed. Once ready it sticks under the report card,
     so the one "Search for my pet" stays in reach while the optional fields scroll up beneath it. */
@@ -1338,7 +1630,10 @@ function NextStep({ d }: { d: LostDraft }) {
     return (
       <div className="flex flex-col gap-2 pt-2 pb-3 md:pl-[148px] xl:gap-[19px] xl:pl-0">
         {/* the fields by the names they have in the form, so they're easy to find above */}
-        <p id="still-needed" className="text-[14px] text-foreground xl:text-[14px] xl:text-[#38816b]">
+        <p
+          id="still-needed"
+          className="text-[14px] text-foreground xl:text-[14px] xl:text-[#38816b]"
+        >
           <span className="xl:hidden">
             To start the search, fill in:{" "}
             <b className="text-magenta">
@@ -1351,7 +1646,10 @@ function NextStep({ d }: { d: LostDraft }) {
             </b>
           </span>
           {/* computer (Figma D · L04 / M02b): one plain sentence — "To start the search, add size and main colour." */}
-          <span className="hidden xl:inline">To start the search, add {andList(p.missing.map((k) => DESK_MISSING[k]))}.</span>
+          <span className="hidden xl:inline">
+            To start the search, add{" "}
+            {andList(p.missing.map((k) => DESK_MISSING[k]))}.
+          </span>
         </p>
         <Button
           variant="green"
@@ -1360,7 +1658,9 @@ function NextStep({ d }: { d: LostDraft }) {
           // computer (Figma: Desktop / Buttons / Button · Disabled): grey, 256 × 48
           className={WIDE_ONLY_ON_PHONE}
         >
-          {publishesNow(d) ? "Publish on the map & search" : "Search for my pet"}
+          {publishesNow(d)
+            ? "Publish on the map & search"
+            : "Search for my pet"}
         </Button>
       </div>
     )
@@ -1378,35 +1678,41 @@ function NextStep({ d }: { d: LostDraft }) {
         </span>
         {/* computer: the design system's thin green check (Desktop / Status / Section completion) */}
         <SectionStatus done size={20} className="hidden xl:block" />
-        {outdated ? "Your report has been updated." : "All required fields are filled."}
+        {outdated
+          ? "Your report has been updated."
+          : "All required fields are filled."}
         <span className="hidden xl:inline">Your details are saved.</span>
       </p>
       <div className="contents xl:flex xl:flex-wrap xl:items-center xl:gap-3">
-      {d.search?.ranAt && !outdated ? (
-        <Button
-          className={WIDE_ONLY_ON_PHONE}
-          onClick={() => router.push(searchHome(d)!)}
-        >
-          Back to my search
-        </Button>
-      ) : (
-        <Button
-          variant="green"
-          className={WIDE_ONLY_ON_PHONE}
-          onClick={() => startSearch(router)}
-        >
-          {outdated
-            ? "Check for matches again"
-            : publishesNow(d)
-              ? "Publish on the map & search"
-              : "Search for my pet"}
-        </Button>
-      )}
-      {!d.submitted && (
-        <button type="button" onClick={() => router.push(SEARCH.publish)} className={cn(deskBtn.secondary, "hidden xl:inline-flex xl:w-64")}>
-          Review & publish my report
-        </button>
-      )}
+        {d.search?.ranAt && !outdated ? (
+          <Button
+            className={WIDE_ONLY_ON_PHONE}
+            onClick={() => router.push(searchHome(d)!)}
+          >
+            Back to my search
+          </Button>
+        ) : (
+          <Button
+            variant="green"
+            className={WIDE_ONLY_ON_PHONE}
+            onClick={() => startSearch(router)}
+          >
+            {outdated
+              ? "Check for matches again"
+              : publishesNow(d)
+                ? "Publish on the map & search"
+                : "Search for my pet"}
+          </Button>
+        )}
+        {!d.submitted && (
+          <button
+            type="button"
+            onClick={() => router.push(SEARCH.publish)}
+            className={cn(deskBtn.secondary, "hidden xl:inline-flex xl:w-64")}
+          >
+            Review & publish my report
+          </button>
+        )}
       </div>
     </div>
   )
@@ -1440,10 +1746,16 @@ function Conversation({
   const follow = (smooth: boolean) => {
     const el = box.current
     if (el && el.scrollHeight > el.clientHeight + 1) {
-      el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" })
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      })
       return
     }
-    end.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" })
+    end.current?.scrollIntoView({
+      behavior: smooth ? "smooth" : "auto",
+      block: "end",
+    })
   }
   const { speaking, toggle } = useReadAloud()
   const msgs = d.convo ?? []
@@ -1462,7 +1774,8 @@ function Conversation({
     if (before === null) {
       // a computer: the window opens at the latest message; the page itself stays at the top
       const el = box.current
-      if (el && el.scrollHeight > el.clientHeight + 1) el.scrollTop = el.scrollHeight
+      if (el && el.scrollHeight > el.clientHeight + 1)
+        el.scrollTop = el.scrollHeight
       else if (answered) end.current?.scrollIntoView({ block: "end" })
       return
     }
@@ -1483,10 +1796,14 @@ function Conversation({
           ? cn(
               // the left padding keeps the bubbles' tails and shadows from being cut off
               "clue-scroll min-h-0 flex-1 overflow-x-clip overflow-y-auto overscroll-contain xl:mx-0 xl:pr-2 xl:pl-3",
+              // phone: the list runs to the screen's edges, so the bubbles' shadows aren't cut off at the sides
+              "max-md:-mx-5 max-md:px-5",
               // right: less by the scrollbar and the answer's tail, so the owner's answers end where the input ends
-              wide && "xl:pr-[max(3px,calc((100%-1200px)/2-21px))] xl:pl-[max(24px,calc((100%-1200px)/2))]"
+              wide &&
+                "xl:pr-[max(3px,calc((100%-1200px)/2-21px))] xl:pl-[max(24px,calc((100%-1200px)/2))]"
             )
-          : !full && "xl:max-h-[max(224px,calc(100svh-726px))] xl:overflow-x-clip xl:overflow-y-auto xl:overscroll-contain"
+          : !full &&
+              "xl:max-h-[max(224px,calc(100svh-726px))] xl:overflow-x-clip xl:overflow-y-auto xl:overscroll-contain"
       )}
       aria-live="polite"
     >
@@ -1580,16 +1897,67 @@ const REPORT_HELPS = [
 ]
 function DeskReportHelps() {
   return (
-    <section aria-labelledby="report-helps" className="hidden flex-col gap-3 rounded-[24px] bg-[#f5f0fc] px-6 py-5 xl:flex">
-      <h2 id="report-helps" className="text-[20px] leading-7 font-bold text-[#10288b]">
+    <section
+      aria-labelledby="report-helps"
+      className="hidden flex-col gap-3 rounded-[24px] bg-[#f5f0fc] px-6 py-5 xl:flex"
+    >
+      <h2
+        id="report-helps"
+        className="text-[20px] leading-7 font-bold text-[#10288b]"
+      >
         Here’s how your report helps
       </h2>
       <ul className="flex flex-col gap-2">
         {REPORT_HELPS.map((b) => (
-          <li key={b.icon} className="flex items-center gap-3 text-[17px] leading-[26px] text-d-secondary">
+          <li
+            key={b.icon}
+            className="flex items-center gap-3 text-[17px] leading-[26px] text-d-secondary"
+          >
             <span className="grid size-6 shrink-0 place-items-center">
               {/* eslint-disable-next-line @next/next/no-img-element -- small static icon from the design system */}
-              <img src={`/assets/desktop/${b.icon}.svg`} alt="" className="max-h-6 max-w-6" />
+              <img
+                src={`/assets/desktop/${b.icon}.svg`}
+                alt=""
+                className="max-h-6 max-w-6"
+              />
+            </span>
+            {b.text}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Phone: the computer's report benefits (DeskReportHelps), as what AI-Clue and the owner can do together */
+function PhoneTogether({ pet }: { pet: string }) {
+  const items = [
+    { icon: "report-help-search", text: "Search found pets nearby" },
+    { icon: "report-help-database", text: `Add ${pet} to our database` },
+    { icon: "report-help-poster", text: "Create a printable poster" },
+    { icon: "report-help-share", text: "Make a post for social media" },
+  ]
+  return (
+    <section
+      aria-label="What we can do together"
+      className="hidden flex-col gap-2.5 rounded-[22px] bg-[#f5f0fc] px-5 py-4 max-md:flex"
+    >
+      <b className="text-[17px] leading-6 font-bold text-[#10288b]">
+        Here’s what we can do together
+      </b>
+      <ul className="flex flex-col gap-1.5">
+        {items.map((b) => (
+          <li
+            key={b.icon}
+            className="flex items-center gap-3 text-[15px] leading-[22px] text-d-secondary"
+          >
+            <span className="grid size-6 shrink-0 place-items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon from the design system */}
+              <img
+                src={`/assets/desktop/${b.icon}.svg`}
+                alt=""
+                className="max-h-6 max-w-6"
+              />
             </span>
             {b.text}
           </li>
@@ -1637,12 +2005,15 @@ function ClueMessage({
     <div
       className={cn(
         "speech-left relative flex flex-col gap-1.5 rounded-[22px] rounded-bl-md bg-white py-3 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft",
+        // phone: narrower than the screen, a gap on the right (the hello keeps its place beside the big Clue)
+        !m.data?.hero && "max-md:max-w-[85%]",
         DESK_BUBBLE,
         // a computer: the hello's tail points at Clue beside it; the others keep the tail at the bottom corner
         m.data?.hero ? "speech-desk-hello" : "lg:rounded-bl-md",
         // ≥ 1280 px: the hello is the lilac panel (Clue introduction and capabilities), the rest white bubbles with
         // a lavender outline tail pointing left, at Clue in the column beside
-        !!m.data?.hero && "xl:border-[#e5daf4] xl:bg-[#f5f0fc] xl:text-d-secondary"
+        !!m.data?.hero &&
+          "xl:border-[#e5daf4] xl:bg-[#f5f0fc] xl:text-d-secondary"
       )}
     >
       {!m.data?.hero && <ClueTail />}
@@ -1677,7 +2048,10 @@ function ClueMessage({
           </b>
           <ul className="flex flex-col gap-2 xl:grid xl:grid-cols-2 xl:gap-x-6 xl:gap-y-6">
             {help.map((b) => (
-              <li key={b.icon} className="flex items-center gap-4 xl:gap-[16px]">
+              <li
+                key={b.icon}
+                className="flex items-center gap-4 xl:gap-[16px]"
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
                 <img
                   src={`/assets/icons/${b.icon}.svg`}
@@ -1694,7 +2068,9 @@ function ClueMessage({
                   height={52}
                   className="hidden shrink-0 xl:block"
                 />
-                <span className="text-[17px] leading-[25px] xl:text-[15px] xl:leading-[20px] xl:text-d-title">{b.wide}</span>
+                <span className="text-[17px] leading-[25px] xl:text-[15px] xl:leading-[20px] xl:text-d-title">
+                  {b.wide}
+                </span>
               </li>
             ))}
           </ul>
@@ -1730,10 +2106,20 @@ function ClueMessage({
   if (m.data?.benefits)
     return (
       // a computer: with no question and no photo choice everything in it is hidden — so is the gap it would leave
-      <div className={cn("flex flex-col gap-2 lg:gap-4 xl:gap-6", !m.text && !(!m.done && m.kind === "photo") && "xl:hidden")}>
+      <div
+        className={cn(
+          "flex flex-col gap-2 lg:gap-4 xl:gap-6",
+          !m.text && !(!m.done && m.kind === "photo") && "xl:hidden"
+        )}
+      >
+        {/* phone, AI Mode: the computer's "Here's how your report helps" (lilac plate, small icons, one line each),
+            said as Clue's offer — what we can do together; his question follows in its own bubble */}
+        <PhoneTogether pet={d.pet || "your pet"} />
         <div
           className={cn(
-            "speech-left relative flex max-w-[min(90%,520px)] flex-col gap-3 rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft lg:max-w-none",
+            "speech-left relative flex max-w-[min(90%,520px)] flex-col gap-3 max-md:max-w-[85%]",
+            !m.text && "max-md:hidden",
+            "rounded-[22px] rounded-bl-md bg-white py-3.5 pr-14 pl-4 text-[15px] leading-[21px] text-navy shadow-soft lg:max-w-none",
             DESK_BUBBLE,
             DESK_INDENT,
             DESK_FIT,
@@ -1744,10 +2130,10 @@ function ClueMessage({
         >
           <ClueTail />
           <ClueName />
-          <b className="text-[16.5px] leading-[22px] lg:hidden">
+          <b className="text-[16.5px] leading-[22px] max-md:hidden lg:hidden">
             Here’s what we can do together:
           </b>
-          <ul className="flex flex-col gap-2.5 lg:hidden">
+          <ul className="flex flex-col gap-2.5 max-md:hidden lg:hidden">
             {points.map((b) => (
               <li key={b.icon} className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- decorative static illustration */}
@@ -1768,7 +2154,12 @@ function ClueMessage({
             ))}
           </ul>
           {m.text && (
-            <p className={cn("font-bold lg:-mt-1.5 xl:mt-0 xl:font-normal", asking && "lg:hidden xl:block")}>
+            <p
+              className={cn(
+                "font-bold max-md:font-normal lg:-mt-1.5 xl:mt-0 xl:font-normal",
+                asking && "lg:hidden xl:block"
+              )}
+            >
               {m.text}
             </p>
           )}
@@ -1797,7 +2188,9 @@ function ClueMessage({
   // later messages: just the bubble — Clue is already shown once at the top of the dialog
   return (
     <div className={cn("flex flex-col gap-2 xl:gap-6", DESK_INDENT)}>
-      <div className={cn("max-w-[min(90%,520px)] lg:max-w-none", DESK_FIT)}>{bubble}</div>
+      <div className={cn("max-w-[min(90%,520px)] lg:max-w-none", DESK_FIT)}>
+        {bubble}
+      </div>
       {!m.done && <Replies m={m} d={d} onSpot={onSpot} onEdit={onEdit} />}
     </div>
   )
@@ -1836,7 +2229,14 @@ const HELP_ICON: Record<string, string> = {
 function YouTail() {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- small static shape
-    <img src="/assets/desktop/you-tail.svg" alt="" aria-hidden width={20} height={28} className="absolute top-[18px] -right-[19px] hidden xl:block" />
+    <img
+      src="/assets/desktop/you-tail.svg"
+      alt=""
+      aria-hidden
+      width={20}
+      height={28}
+      className="absolute top-[18px] -right-[19px] hidden xl:block"
+    />
   )
 }
 
@@ -1844,7 +2244,14 @@ function YouTail() {
 function ClueTail() {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- small static shape
-    <img src="/assets/desktop/clue-tail.svg" alt="" aria-hidden width={21} height={28} className="absolute bottom-[25px] -left-[19px] hidden xl:block" />
+    <img
+      src="/assets/desktop/clue-tail.svg"
+      alt=""
+      aria-hidden
+      width={21}
+      height={28}
+      className="absolute bottom-[25px] -left-[19px] hidden xl:block"
+    />
   )
 }
 
@@ -1866,8 +2273,14 @@ function AskingText({ text }: { text: string }) {
   }
   return (
     <div className="hidden flex-col gap-1 lg:flex xl:hidden">
-      <p className="text-[19px] leading-[26px] font-extrabold xl:text-[17px] xl:font-normal xl:text-d-title">{head}</p>
-      {rest && <p className="text-[16px] leading-[23px] text-sub xl:text-[17px] xl:leading-[26px] xl:text-d-title">{rest}</p>}
+      <p className="text-[19px] leading-[26px] font-extrabold xl:text-[17px] xl:font-normal xl:text-d-title">
+        {head}
+      </p>
+      {rest && (
+        <p className="text-[16px] leading-[23px] text-sub xl:text-[17px] xl:leading-[26px] xl:text-d-title">
+          {rest}
+        </p>
+      )}
     </div>
   )
 }
@@ -2132,7 +2545,12 @@ function Replies({
           )}
           {/* phone and tablet: white pills under the main one; a computer: two white-glass Secondary buttons side by
               side under it, so the green search stays the one main action */}
-          <Button variant="outline" size="sm" className="w-full xl:hidden" onClick={onEdit}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full xl:hidden"
+            onClick={onEdit}
+          >
             Review & edit report
           </Button>
           <Button
@@ -2144,12 +2562,22 @@ function Replies({
             Add more details
           </Button>
           <div className="hidden xl:flex xl:flex-wrap xl:gap-3">
-            <button type="button" className={cn(deskBtn.secondary, "xl:flex-[1_1_auto] xl:whitespace-nowrap")} onClick={onEdit}>
+            <button
+              type="button"
+              className={cn(
+                deskBtn.secondary,
+                "xl:flex-[1_1_auto] xl:whitespace-nowrap"
+              )}
+              onClick={onEdit}
+            >
               Review & edit report
             </button>
             <button
               type="button"
-              className={cn(deskBtn.secondary, "xl:flex-[1_1_auto] xl:whitespace-nowrap")}
+              className={cn(
+                deskBtn.secondary,
+                "xl:flex-[1_1_auto] xl:whitespace-nowrap"
+              )}
               onClick={() => act((x) => askMore(x, "Add more details"))}
             >
               Add more details
@@ -2235,13 +2663,23 @@ function LocationReplies({
     return (
       <div className={cn("flex flex-wrap gap-1.5 pl-1", REPLIES_DESK)}>
         <Pill className={chip} primary onClick={onSpot}>
-          <span className="xl:hidden">🗺 Show the map of {place || "the area"}</span>
-          <span className="hidden xl:inline">{place ? `Show ${place} map` : "Show the map"}</span>
+          <span className="xl:hidden">
+            <span className="max-md:hidden" aria-hidden>
+              🗺{" "}
+            </span>
+            Show the map of {place || "the area"}
+          </span>
+          <span className="hidden xl:inline">
+            {place ? `Show ${place} map` : "Show the map"}
+          </span>
         </Pill>
         <Pill
           className={chip}
           onClick={() =>
-            say({ type: "location", to: "approx" }, "Keep it roughly in this area")
+            say(
+              { type: "location", to: "approx" },
+              "Keep it roughly in this area"
+            )
           }
         >
           Keep it roughly here
@@ -2249,56 +2687,74 @@ function LocationReplies({
       </div>
     )
   // a computer: Desktop / Action / Underlined link — plain links under Clue's question, no plates
-  const link = "cursor-pointer text-[17px] leading-[26px] font-bold text-navy underline decoration-1 underline-offset-4 hover:text-[#8052c1]"
+  const link =
+    "cursor-pointer text-[17px] leading-[26px] font-bold text-navy underline decoration-1 underline-offset-4 hover:text-[#8052c1]"
   return (
     <>
-    <div className="hidden gap-6 xl:flex">
-      {mode === "precision" ? (
-        <>
-          <button type="button" className={link} onClick={onSpot}>
-            Mark the exact spot
-          </button>
-          <button type="button" className={link} onClick={() => say({ type: "location", to: "approx" }, "Approximate is fine")}>
-            Approximate is fine
-          </button>
-        </>
-      ) : (
-        <>
-          <button type="button" className={link} onClick={onSpot}>
-            Mark on the map
-          </button>
-          <button type="button" className={link} onClick={here}>
-            Use my current location
-          </button>
-        </>
-      )}
-    </div>
-    <div className={cn("flex flex-wrap gap-1.5 pl-1 xl:hidden", REPLIES_DESK)}>
-      {mode === "precision" ? (
-        <>
-          <Pill className={chip} onClick={onSpot}>
-            📍 Mark the exact spot
-          </Pill>
-          <Pill
-            className={chip}
-            onClick={() =>
-              say({ type: "location", to: "approx" }, "Approximate is fine")
-            }
-          >
-            Approximate is fine
-          </Pill>
-        </>
-      ) : (
-        <>
-          <Pill className={chip} onClick={onSpot}>
-            🗺 Mark on the map
-          </Pill>
-          <Pill className={chip} onClick={here}>
-            📍 Use my current location
-          </Pill>
-        </>
-      )}
-    </div>
+      <div className="hidden gap-6 xl:flex">
+        {mode === "precision" ? (
+          <>
+            <button type="button" className={link} onClick={onSpot}>
+              Mark the exact spot
+            </button>
+            <button
+              type="button"
+              className={link}
+              onClick={() =>
+                say({ type: "location", to: "approx" }, "Approximate is fine")
+              }
+            >
+              Approximate is fine
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className={link} onClick={onSpot}>
+              Mark on the map
+            </button>
+            <button type="button" className={link} onClick={here}>
+              Use my current location
+            </button>
+          </>
+        )}
+      </div>
+      <div
+        className={cn("flex flex-wrap gap-1.5 pl-1 xl:hidden", REPLIES_DESK)}
+      >
+        {mode === "precision" ? (
+          <>
+            <Pill className={chip} onClick={onSpot}>
+              <span className="max-md:hidden" aria-hidden>
+                📍{" "}
+              </span>
+              Mark the exact spot
+            </Pill>
+            <Pill
+              className={chip}
+              onClick={() =>
+                say({ type: "location", to: "approx" }, "Approximate is fine")
+              }
+            >
+              Approximate is fine
+            </Pill>
+          </>
+        ) : (
+          <>
+            <Pill className={chip} onClick={onSpot}>
+              <span className="max-md:hidden" aria-hidden>
+                🗺{" "}
+              </span>
+              Mark on the map
+            </Pill>
+            <Pill className={chip} onClick={here}>
+              <span className="max-md:hidden" aria-hidden>
+                📍{" "}
+              </span>
+              Use my current location
+            </Pill>
+          </>
+        )}
+      </div>
     </>
   )
 }
@@ -2327,7 +2783,9 @@ function DatePick() {
           </Pill>
         ))}
         <label className="flex cursor-pointer items-center gap-1 rounded-full bg-white px-3.5 py-2 text-[13px] font-semibold shadow-[0_2px_6px_rgb(16_40_139/0.07)]">
-          <span className="xl:hidden" aria-hidden>📅</span>
+          <span className="hidden md:inline xl:hidden" aria-hidden>
+            📅
+          </span>
           <input
             type="date"
             max={today}
@@ -2375,7 +2833,8 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // the place the owner named ("Jamor"): a spot inside it with no street is shown as that place
   const said = field(d, "lost").v
-  const label = async (c: LatLng) => setName({ at: c, text: await spotLabel(c, said) })
+  const label = async (c: LatLng) =>
+    setName({ at: c, text: await spotLabel(c, said) })
   useEffect(() => {
     void centerFor(getState().draft).then((c) => {
       setCenter(c)
@@ -2404,7 +2863,8 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
     say({ type: "location", to: "pinned" }, `📍 ${place}`)
     onClose()
   }
-  return (
+  // on the body, over everything: inside the phone's AI Mode screen the tab bar would cover "Confirm this spot"
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-[#e9ecf5]"
       role="dialog"
@@ -2416,6 +2876,8 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
           center={center}
           zoom={16}
           onMoveEnd={moved}
+          // a tap puts the pin there too (the map glides to it), not only dragging the map under the pin
+          onPick={(ll) => setCenter(ll)}
         />
       )}
       <span
@@ -2445,14 +2907,18 @@ function SpotPicker({ d, onClose }: { d: LostDraft; onClose: () => void }) {
           {petLabel(d).replace(/^your /, "your ")}?
         </b>
         <span className="text-[13px] text-muted-foreground">
-          Move the map so the pin is on the spot.
+          Tap the spot, or move the map so the pin is on it.
         </span>
         <span className="text-[14px] font-bold">
-          <span className="xl:hidden" aria-hidden>📍 </span>{name?.text ?? "Finding the address…"}
+          <span className="hidden md:inline xl:hidden" aria-hidden>
+            📍{" "}
+          </span>
+          {name?.text ?? "Finding the address…"}
         </span>
         <Button onClick={confirmSpot}>Confirm this spot</Button>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
@@ -2511,7 +2977,10 @@ export function InputBar({
               alt=""
               width={22}
               height={22}
-              className={cn(busy && "opacity-40", "hidden xl:block xl:group-hover/cam:hidden")}
+              className={cn(
+                busy && "opacity-40",
+                "hidden xl:block xl:group-hover/cam:hidden"
+              )}
             />
             {/* hover: the filled camera (Figma 1625:552) */}
             {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
@@ -2520,7 +2989,10 @@ export function InputBar({
               alt=""
               width={22}
               height={22}
-              className={cn(busy && "opacity-40", "hidden xl:group-hover/cam:block")}
+              className={cn(
+                busy && "opacity-40",
+                "hidden xl:group-hover/cam:block"
+              )}
             />
           </Button>
           <input

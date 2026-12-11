@@ -8,7 +8,8 @@ export const metadata: Metadata = { title: "Report a lost pet" }
 /* Lost Pet Report — AI-assisted report creation (spec: one report, two interaction modes: Clue or the form). */
 export default function ReportPage() {
   return (
-    <Screen tabBar={false} className="lg:max-w-[960px] xl:max-w-[1240px]">
+    // phone: the tab bar stays under the form, so Home is always one tap away (the computer keeps its top navigation)
+    <Screen className="lg:max-w-[960px] xl:max-w-[1240px]">
       <ReportScreen />
     </Screen>
   )

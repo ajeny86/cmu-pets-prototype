@@ -3,6 +3,7 @@
 /* Lost & Found's "Something else": opens Clue to ask anything — on a computer his column expanded, with the whole
    conversation; on phones and tablets the page's assistant. (There is no separate chat page.) */
 
+import { MActionCard } from "@/components/buddy/mobile"
 import { ChoiceCard } from "@/components/buddy/cards"
 import { DesktopActionCard, openClueFull } from "@/components/buddy/desktop"
 import { Badge } from "@/components/ui/badge"
@@ -23,6 +24,11 @@ export function AskClueChoiceCard() {
       description={ASK}
     />
   )
+}
+
+/** Phone: Clue's lilac glass card with the sparkles and a violet arrow (Figma 1981:28843). */
+export function AskClueMobileCard() {
+  return <MActionCard ai onClick={openClueFull} title={TITLE} description={ASK} />
 }
 
 export function AskClueActionCard() {

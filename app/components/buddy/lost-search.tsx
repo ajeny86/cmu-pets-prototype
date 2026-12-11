@@ -72,6 +72,14 @@ export const whiteBtn = cn(
 export const textBtn = "cursor-pointer text-[13.5px] font-bold text-navy underline-offset-2 hover:underline xl:text-[15px]"
 export const inputCls =
   "w-full rounded-[14px] bg-white px-3 py-2.5 text-[14.5px] text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]"
+/** Phone, the search screens: the computer's looks (Desktop / Buttons, the Clue bubble with a lilac outline) */
+const PHONE_DESK_BUBBLE =
+  "max-md:rounded-[20px] max-md:border max-md:border-[#d8c8ee] max-md:px-5 max-md:py-4 max-md:text-[16px] max-md:leading-6 max-md:text-d-secondary max-md:shadow-none max-md:[filter:none] max-md:after:hidden"
+const PHONE_DESK_NAVY =
+  "max-md:h-12 max-md:rounded-[14px] max-md:bg-[#10288b] max-md:text-[16px] max-md:font-bold max-md:shadow-none max-md:active:bg-[#0b1d66]"
+// the computer's glass secondary button (DESK_GLASS_SECONDARY), pressed in its violet
+const PHONE_DESK_GLASS =
+  "max-md:h-12 max-md:rounded-[14px] max-md:border max-md:border-[rgb(148_140_170/0.35)] max-md:bg-transparent max-md:bg-[linear-gradient(180deg,rgb(255_255_255/0.78),rgb(234_232_241/0.7))] max-md:text-[16px] max-md:font-bold max-md:text-[#10288b] max-md:shadow-[0_2px_8px_rgb(81_75_122/0.1),inset_0_1px_0_rgb(255_255_255/0.7)] max-md:backdrop-blur-[12px] max-md:active:bg-[linear-gradient(180deg,rgb(140_110_216/0.9),rgb(117_86_200/0.94))] max-md:active:text-white"
 export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 /** Clue says something: the small Clue and a speech bubble (the same look as on the report screen). */
@@ -81,6 +89,7 @@ export function ClueSays({
   className,
   bare,
   bubbleClassName,
+  phoneDesk,
 }: {
   children: React.ReactNode
   state?: ClueState
@@ -88,15 +97,18 @@ export function ClueSays({
   /** computer: no Clue beside the bubble (the screen shows a big one of its own) */
   bare?: boolean
   bubbleClassName?: string
+  /** phone too: the computer's bubble (white, lilac outline, no tail); with `bare`, no small Clue (a big one above) */
+  phoneDesk?: boolean
 }) {
   return (
     // computer: the glass Clue (132) and a white bubble with a lilac outline, its tail pointing back at him
     <div className={cn("flex items-end gap-2 xl:items-start xl:gap-6", className)}>
-      <Clue state={state} width={64} alt="Clue" className="shrink-0 xl:hidden" />
+      <Clue state={state} width={64} alt="Clue" className={cn("shrink-0 xl:hidden", phoneDesk && bare && "max-md:hidden")} />
       {!bare && <ClueGlass width={132} className="hidden -scale-x-100 xl:block" />}
       <div
         className={cn(
           "relative max-w-[min(100%,560px)] rounded-[22px] rounded-bl-md bg-white speech-left px-4 py-3 text-[15px] leading-[21px] whitespace-pre-line text-navy shadow-soft xl:mt-1.5 xl:max-w-[600px] xl:rounded-[20px] xl:border xl:border-[#d8c8ee] xl:px-6 xl:py-5 xl:text-[18px] xl:leading-[26px] xl:text-d-secondary xl:shadow-none xl:[filter:none] xl:after:hidden",
+          phoneDesk && PHONE_DESK_BUBBLE,
           bubbleClassName
         )}
       >
@@ -622,13 +634,14 @@ function PublishPrompt({
 }) {
   return (
     <section className={cn("flex flex-col gap-2 pt-2 xl:gap-3 xl:pt-3", bare && "xl:pt-0")}>
-      <b className={cn("text-[17px] font-extrabold xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title", bare && "xl:hidden")}>{title}</b>
-      <p className={cn("text-[13.5px] leading-[19px] text-muted-foreground xl:text-[17px] xl:leading-[25px] xl:text-d-secondary", bare && "xl:hidden")}>Publish your report so more people can help you find your pet.</p>
-      <div className="contents xl:flex xl:gap-4">
-        <Link href={SEARCH.publish} className={cn(navyBtn, "mt-1 xl:mt-0")}>
+      <b className={cn("text-[17px] font-extrabold max-md:text-[20px] max-md:leading-7 max-md:font-bold max-md:text-d-title xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title", bare && "max-md:hidden xl:hidden")}>{title}</b>
+      <p className={cn("text-[13.5px] leading-[19px] text-muted-foreground max-md:text-[16px] max-md:leading-6 max-md:text-d-secondary xl:text-[17px] xl:leading-[25px] xl:text-d-secondary", bare && "max-md:hidden xl:hidden")}>Publish your report so more people can help you find your pet.</p>
+      {/* phone and computer: Publish and the second button together (the phone stacks them) */}
+      <div className="contents max-md:flex max-md:flex-col max-md:gap-3 xl:flex xl:gap-4">
+        <Link href={SEARCH.publish} className={cn(navyBtn, "mt-1 xl:mt-0", PHONE_DESK_NAVY)}>
           Publish my report
         </Link>
-        {after && <span className="hidden xl:contents">{after}</span>}
+        {after && <span className="hidden max-md:contents xl:contents">{after}</span>}
       </div>
     </section>
   )
@@ -665,16 +678,19 @@ export function PotentialMatches() {
       {/* computer, no matches (L08): a big Clue on the left, everything else in a column beside him */}
       <div className={cn("contents", none && "xl:grid xl:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:items-start")}>
         {none && <ClueCalm width={280} className="hidden xl:mt-[-8px] xl:ml-[70px] xl:block" />}
+        {/* phone, no matches: the computer's big Clue, above what he says */}
+        {none && <Clue state="no-results" width={150} alt="Clue" className="self-center md:hidden" />}
         <div className={cn("contents", none && "xl:flex xl:flex-col xl:gap-6 xl:pt-[115px]")}>
           <ClueSays
             state={n ? "search" : "no-results"}
             bare={none}
+            phoneDesk
             bubbleClassName={none ? "xl:mt-0 xl:max-w-[780px] xl:py-[22px] xl:text-[16px] xl:leading-[24px]" : "xl:max-w-[340px] xl:text-[16px] xl:leading-[24px]"}
           >
             {none ? (
               <>
-                <span className="xl:mb-2 xl:block xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">{head}</span>
-                <span className="xl:hidden">{"\n\n"}</span>
+                <span className="max-md:mb-2 max-md:block max-md:text-[20px] max-md:leading-7 max-md:font-bold max-md:text-d-title xl:mb-2 xl:block xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">{head}</span>
+                <span className="max-md:hidden xl:hidden">{"\n\n"}</span>
                 {rest}
               </>
             ) : (
@@ -695,22 +711,28 @@ export function PotentialMatches() {
               bare={none}
               title={n ? "Still haven’t found your pet?" : "Publish your report"}
               after={
-                <Link href={SEARCH.workspace} className={cn(whiteBtn, "xl:w-[300px]")}>
+                <Link href={SEARCH.workspace} className={cn(whiteBtn, "xl:w-[300px]", PHONE_DESK_GLASS)}>
                   {ws ? "Back to search workspace" : "Continue to search workspace"}
                 </Link>
               }
             />
           )}
-          <Link href={SEARCH.workspace} className={cn(published ? navyBtn : whiteBtn, published ? "xl:w-[300px] xl:self-start" : "xl:hidden")}>
+          <Link
+            href={SEARCH.workspace}
+            className={cn(
+              published ? navyBtn : whiteBtn,
+              published ? cn("xl:w-[300px] xl:self-start", PHONE_DESK_NAVY) : "max-md:hidden xl:hidden"
+            )}
+          >
             {ws ? "Back to search workspace" : "Continue to search workspace"}
           </Link>
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-1 xl:-mt-1 xl:justify-start xl:gap-x-6 xl:pt-0">
-            <Link href={REPORT_PATH} className={cn(textBtn, "xl:w-[200px]")}>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-1 max-md:justify-start max-md:gap-x-6 xl:-mt-1 xl:justify-start xl:gap-x-6 xl:pt-0">
+            <Link href={REPORT_PATH} className={cn(textBtn, "max-md:text-[15px] xl:w-[200px]")}>
               View & edit report
             </Link>
-            <PetIsFoundButton className="h-10 xl:h-10 xl:w-[200px] xl:justify-start xl:bg-transparent xl:px-0 xl:text-[15px] xl:shadow-none xl:hover:bg-transparent xl:hover:underline xl:hover:shadow-none" />
+            <PetIsFoundButton className="h-10 max-md:h-10 max-md:border-0 max-md:bg-transparent max-md:px-0 max-md:text-[15px] max-md:shadow-none max-md:hover:bg-transparent max-md:hover:underline xl:h-10 xl:w-[200px] xl:justify-start xl:bg-transparent xl:px-0 xl:text-[15px] xl:shadow-none xl:hover:bg-transparent xl:hover:underline xl:hover:shadow-none" />
           </div>
-          <p className="text-center text-xs text-muted-foreground xl:-mt-1 xl:text-left xl:text-[14px] xl:leading-[22px] xl:text-[#77738d]">Clue only suggests animals that could be your pet — you decide whether it’s yours.</p>
+          <p className="text-center text-xs text-muted-foreground max-md:text-left max-md:text-[13px] max-md:leading-5 max-md:text-[#77738d] xl:-mt-1 xl:text-left xl:text-[14px] xl:leading-[22px] xl:text-[#77738d]">Clue only suggests animals that could be your pet — you decide whether it’s yours.</p>
         </div>
       </div>
     </div>

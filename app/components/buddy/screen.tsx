@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils"
 import { AppHeader } from "@/components/buddy/app-header"
 import { DeskClueHelp } from "@/components/buddy/ai"
+import { ModeToggle } from "@/components/buddy/phone-mode"
 import { TabBar } from "@/components/buddy/tab-bar"
 import { TopNav } from "@/components/buddy/top-nav"
 
@@ -37,6 +38,8 @@ export function Screen({
       )}
     >
       <AppHeader className="md:hidden" />
+      {/* phone: AI Mode or Classic Mode, on every page (Figma 1964:13924) */}
+      <ModeToggle className="mx-5 mt-2 mb-1 md:hidden" />
       <div
         className={cn(
           "mx-auto flex w-full flex-1 flex-col px-5 md:px-0",
@@ -64,7 +67,8 @@ export function Screen({
     </main>
   )
   return (
-    <div className="min-h-svh bg-(image:--page-grad) md:bg-[#eef1f9] xl:bg-white xl:bg-none">
+    // phone: a white page (Figma phone screens 1984:34004, 1981:28700); tablet: the soft gradient; computer: white
+    <div className="min-h-svh max-md:bg-white md:bg-[#eef1f9] md:bg-(image:--page-grad) xl:bg-white xl:bg-none">
       <TopNav />
       {main}
     </div>

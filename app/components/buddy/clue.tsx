@@ -28,6 +28,18 @@ export const cluePoses = {
 
 export type ClueState = keyof typeof cluePoses
 
+/** The glass AI-Clue for each moment (public/assets/desktop), shown instead on a phone set to the glass look */
+const GLASS: Record<ClueState, string> = {
+  hello: "clue-welcome",
+  search: "clue-calm",
+  thinking: "clue-calm",
+  success: "clue-hearts",
+  "no-results": "clue-calm",
+  "not-found": "clue-calm",
+  loading: "clue-calm",
+  empty: "clue-calm",
+}
+
 export function Clue({
   state = "hello",
   width = 128,
@@ -43,15 +55,26 @@ export function Clue({
   className?: string
 }) {
   const pose = cluePoses[state]
+  // both are there; html[data-look] (Settings, on a phone) shows one of them (globals.css: .look-fluffy / .look-glass)
   return (
-    <Image
-      src={`/assets/clue/${pose.file.includes(".") ? pose.file : `${pose.file}.png`}`}
-      alt={alt}
-      width={width}
-      height={Math.round((width * pose.h) / pose.w)}
-      priority={priority}
-      className={cn("h-auto shrink-0", className)}
-      style={{ width }}
-    />
+    <>
+      <Image
+        src={`/assets/clue/${pose.file.includes(".") ? pose.file : `${pose.file}.png`}`}
+        alt={alt}
+        width={width}
+        height={Math.round((width * pose.h) / pose.w)}
+        priority={priority}
+        className={cn("look-fluffy h-auto shrink-0", className)}
+        style={{ width }}
+      />
+      <Image
+        src={`/assets/desktop/${GLASS[state]}.png`}
+        alt={alt}
+        width={width}
+        height={width}
+        className={cn("look-glass clue-glass h-auto shrink-0", className)}
+        style={{ width }}
+      />
+    </>
   )
 }

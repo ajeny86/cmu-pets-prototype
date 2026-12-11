@@ -558,7 +558,7 @@ function TimeField({ f, d }: { f: Field; d: LostDraft }) {
             on={custom || (!!f.date && !f.chip)}
             onClick={() => setCustom(!custom)}
           >
-            <span className="xl:hidden" aria-hidden>
+            <span className="hidden md:inline xl:hidden" aria-hidden>
               📅{" "}
             </span>
             Pick a date
@@ -686,7 +686,7 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
       <TextField f={f} d={d} list="buddy-places" />
       <div className="flex flex-wrap gap-1.5 xl:gap-2">
         <Pill action onClick={here}>
-          <span className="xl:hidden" aria-hidden>
+          <span className="hidden md:inline xl:hidden" aria-hidden>
             📍{" "}
           </span>
           Current location
@@ -699,7 +699,7 @@ function PlaceField({ f, d }: { f: Field; d: LostDraft }) {
             setMap(!map)
           }}
         >
-          <span className="xl:hidden" aria-hidden>
+          <span className="hidden md:inline xl:hidden" aria-hidden>
             🗺{" "}
           </span>
           Mark on map

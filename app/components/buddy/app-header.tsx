@@ -3,6 +3,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
+import { Settings } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -11,6 +12,7 @@ import { signOutDemo } from "@/lib/guide"
 import { SEARCH, openSearch } from "@/lib/lost-search"
 import { lostPathFor, petStatus, syncTestAccount } from "@/lib/pet-status"
 import { toast } from "@/lib/toast"
+import { setPhoneLook, usePhoneLook, type PhoneLook } from "@/lib/phone-mode"
 import { BellIcon } from "@/components/buddy/icons"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
 import { useBuddy, useHydrated, type BuddyState } from "@/lib/store"
@@ -35,17 +37,25 @@ export function AccountButton({ className, href = "/profile", ...props }: React.
   )
 }
 
-/** Top bar on every screen: green buddy wordmark, notifications bell, account avatar. */
-export function AppHeader({ className, ...props }: React.ComponentProps<"header">) {
+/** Top bar on phones and tablets: the violet buddy wordmark (Figma 1984:34009), then Sign in and Create account for a
+    guest, or the bell and the account avatar (profile, pets and settings live in its menu). */
+export function AppHeader({ className, lead, ...props }: React.ComponentProps<"header"> & { lead?: React.ReactNode }) {
   return (
     <header
       className={cn("flex h-[62px] items-center justify-between px-[18px] pt-[18px] pb-1.5", className)}
       {...props}
     >
-      <Link href="/" aria-label="buddy home">
-        <Image src="/assets/buddy-wordmark-green.svg" alt="buddy" width={101} height={32} priority />
+      {/* (phone, AI Mode: the round button that opens Clue's navigation, before the wordmark) */}
+      {lead}
+      <Link href="/" aria-label="buddy home" className={cn(lead && "mr-auto ml-3")}>
+        <Image src="/assets/mobile/buddy-wordmark.svg" alt="buddy" width={101} height={32} priority className="look-fluffy" />
+        {/* the glass look: the computer's glass wordmark */}
+        <Image src="/assets/buddy-logo-glass.png" alt="buddy" width={92} height={30} unoptimized className="look-glass h-[30px] w-auto" />
       </Link>
-      <HeaderActions />
+      <div className="flex items-center gap-2">
+        <SettingsMenu />
+        <HeaderActions />
+      </div>
     </header>
   )
 }
@@ -72,12 +82,12 @@ export function HeaderActions({ className }: { className?: string }) {
   return (
     <div className={cn("flex items-center gap-2", className)}>
       {path !== "/signin" && (
-        <Link href="/signin" className="rounded-full px-2.5 py-2 text-[14px] font-bold text-navy hover:bg-tint xl:flex xl:h-[37px] xl:items-center xl:rounded-[12px] xl:px-[10px] xl:py-0 xl:hover:bg-d-glass">
+        <Link href="/signin" className="flex h-[37px] items-center rounded-full px-2.5 text-[14px] font-bold tracking-[-0.46px] text-[#050133] hover:bg-tint xl:tracking-normal xl:text-navy xl:flex xl:h-[37px] xl:items-center xl:rounded-[12px] xl:px-[10px] xl:py-0 xl:hover:bg-d-glass">
           Sign in
         </Link>
       )}
       {path !== "/signup" && (
-        <Link href="/signup" className="rounded-full bg-white px-3.5 py-2 text-[14px] font-bold text-navy shadow-[0_4px_12px_rgb(16_40_139/0.12)] hover:bg-tint xl:flex xl:h-[37px] xl:items-center xl:rounded-[12px] xl:px-[15px] xl:py-0 xl:shadow-none xl:hover:bg-[#ddd0f8]">
+        <Link href="/signup" className="flex h-[37px] items-center rounded-[14px] bg-[#e7dffa] px-4 text-[14px] font-semibold tracking-[-0.55px] text-[#08082d] hover:bg-[#ddd0f8] xl:bg-white xl:font-bold xl:tracking-normal xl:text-navy xl:flex xl:h-[37px] xl:items-center xl:rounded-[12px] xl:px-[15px] xl:py-0 xl:shadow-none xl:hover:bg-[#ddd0f8]">
           Create account
         </Link>
       )}
@@ -113,6 +123,72 @@ function useMenu() {
 const panel =
   "fixed top-[68px] right-3 left-3 z-50 flex flex-col rounded-[20px] bg-white p-2 shadow-[0_14px_36px_rgb(16_40_139/0.18)] sm:absolute sm:top-[calc(100%+10px)] sm:right-0 sm:left-auto sm:w-[320px]"
 const item = "flex w-full cursor-pointer items-start gap-3 rounded-[14px] px-3 py-2.5 text-left text-[14px] text-navy hover:bg-tint"
+
+const LOOKS: { id: PhoneLook; name: string; note: string; src: string; w: number; h: number }[] = [
+  { id: "fluffy", name: "Friendly", note: "Soft, with the furry Clue", src: "/assets/mobile/clue-hello.png", w: 44, h: 40 },
+  { id: "glass", name: "Digital", note: "Glass, with the electronic Clue", src: "/assets/desktop/clue-welcome.png", w: 42, h: 42 },
+]
+
+/** Settings → Appearance: Friendly (the furry Clue) or Digital (the glass AI-Clue, the computer's style). Both work
+    in AI Mode and Classic Mode; the look changes nothing about what the app does. */
+export function AppearanceChoice() {
+  const look = usePhoneLook()
+  const ready = useHydrated()
+  return (
+    <div role="radiogroup" aria-label="Appearance" className="flex flex-col gap-2">
+      <span className="text-[14px] leading-5 font-semibold text-[#514b7a]">Appearance</span>
+      <div className="grid grid-cols-2 gap-2">
+        {LOOKS.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            role="radio"
+            aria-checked={ready && look === l.id}
+            onClick={() => setPhoneLook(l.id)}
+            className="flex cursor-pointer items-center gap-2.5 rounded-[14px] border border-[#ddcfef] bg-white p-2.5 text-left transition-colors outline-none hover:bg-[#f2edfa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765f9a] aria-checked:bg-[#e6daf8]"
+          >
+            <Image src={l.src} alt="" width={l.w} height={l.h} className="shrink-0" />
+            <span className="flex min-w-0 flex-col">
+              <b className="text-[14px] leading-5 text-d-title">{l.name}</b>
+              <span className="text-[12px] leading-[16px] text-[#514b7a]">{l.note}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Phone: Settings under the gear — Clue's look for the whole app (the furry Clue, or the glass AI-Clue with the
+    computer's style). Two choices in the computer's style (lilac rim, the chosen one filled lilac). */
+function SettingsMenu() {
+  const { open, setOpen, ref } = useMenu()
+  const look = usePhoneLook()
+  const ready = useHydrated()
+  // the page wears the chosen look (globals.css reads html[data-look])
+  useEffect(() => {
+    if (ready) document.documentElement.dataset.look = look
+  }, [ready, look])
+  return (
+    <div ref={ref} className="relative md:hidden">
+      <button
+        type="button"
+        aria-label="Settings"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="grid size-10 cursor-pointer place-items-center rounded-full text-[#8176b8] transition-colors hover:bg-[#f2edfa] aria-expanded:bg-[#ece4fb]"
+      >
+        <Settings size={24} strokeWidth={1.6} aria-hidden />
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Settings" className={cn(panel, "gap-3 p-4")}>
+          <b className="text-[16px] leading-6 text-[#050133]">Settings</b>
+          <AppearanceChoice />
+        </div>
+      )}
+    </div>
+  )
+}
 
 /** Account: who is signed in, the profile, and Sign out. */
 function AccountMenu() {
@@ -268,9 +344,11 @@ function NotificationsMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="relative grid cursor-pointer place-items-center rounded-full transition-opacity hover:opacity-80"
+        className="relative grid cursor-pointer place-items-center rounded-full transition-opacity hover:opacity-80 max-md:size-10"
       >
-        <BellIcon />
+        {/* phone: the thin lilac bell of the Figma phone screens (1984:34017) */}
+        <Image src="/assets/mobile/bell.svg" alt="" width={26} height={26} className="md:hidden" />
+        <BellIcon className="max-md:hidden" />
         <CountBadge n={count} className="absolute -top-1.5 -right-2 shadow-[0_0_0_2px_#fff]" />
       </button>
       {open && (

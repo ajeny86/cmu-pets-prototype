@@ -47,8 +47,8 @@ const MIN = CLUE_MIN
 const GRIP = CLUE_GRIP
 type Mode = ClueMode
 
-/** What Clue is working on, from the page on the left */
-function contextOf(path: string) {
+/** What Clue is working on, from the page on the left (phone: the page under AI Mode) */
+export function contextOf(path: string) {
   if (path === "/") return "Home"
   if (path.startsWith("/lost-found/reports")) return "Lost & found reports"
   if (path.startsWith("/lost-found/lost")) return "Lost pet report"

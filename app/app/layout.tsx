@@ -4,6 +4,7 @@ import { Geist_Mono, Google_Sans_Flex, Manrope } from "next/font/google"
 
 import "./globals.css"
 import { ClueWorkspace } from "@/components/buddy/clue-workspace"
+import { PhoneClue } from "@/components/buddy/phone-mode"
 import { IconDefs } from "@/components/buddy/icons"
 import { Toaster } from "@/components/buddy/kit"
 import { ReportEditorHost } from "@/components/buddy/report-editor"
@@ -76,6 +77,8 @@ export default async function RootLayout({
         <ThemeProvider forcedTheme="light">{children}</ThemeProvider>
         {/* computer: AI-Clue's column, open from page to page (the split workspace) */}
         <ClueWorkspace initial={clue} />
+        {/* phone: AI Mode — the conversation with Clue across the screen, one from page to page */}
+        <PhoneClue />
         <Toaster />
         <ReportEditorHost />
         {/* local development only: Safari kept an old copy of the stylesheet; this loads the current one */}

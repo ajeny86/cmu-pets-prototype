@@ -198,12 +198,15 @@ export function MicButton({
   onDone,
   value,
   className,
+  phoneLine = false,
 }: {
   onText?: (t: string) => void
   onDone?: (t: string) => void
   /** Dictate into a text box: the words are added after what's already there, live; nothing is sent. */
   value?: string
   className?: string
+  /** Phone (< 768 px): the thin dark microphone of the Figma phone screens (Home's message box, 1984:34023). */
+  phoneLine?: boolean
 }) {
   const base = useRef("")
   const join = (t: string) => [base.current.trim(), t.trim()].filter(Boolean).join(" ")
@@ -229,7 +232,8 @@ export function MicButton({
         className
       )}
     >
-      <Image src="/assets/mic.svg" alt="" width={22} height={22} className="xl:hidden" />
+      {phoneLine && <Image src="/assets/mobile/mic.svg" alt="" width={14.39} height={19.89} className="md:hidden" style={{ width: 14.39, height: 19.89 }} />}
+      <Image src="/assets/mic.svg" alt="" width={22} height={22} className={cn("xl:hidden", phoneLine && "max-md:hidden")} />
       {/* computer: Desktop / Interactive / Dictate */}
       <Image src="/assets/desktop/mic.svg" alt="" width={14.39} height={19.89} className="hidden xl:block xl:group-hover/mic:hidden" style={{ width: 14.39, height: 19.89 }} />
       {/* hover: the filled microphone, like the camera (Figma 1625:552) */}
