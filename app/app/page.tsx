@@ -1,15 +1,19 @@
+import Image from "next/image"
+
 import { cn } from "@/lib/utils"
-import { AskPill, ClueGreeting } from "@/components/buddy/ai"
+import { AskPill } from "@/components/buddy/ai"
 import { Clue } from "@/components/buddy/clue"
 import { ClueGlass, DesktopTopicCard } from "@/components/buddy/desktop"
-import { BagTopicIcon, CareTopicIcon, HeartTopicIcon, PawIcon, SearchTopicIcon } from "@/components/buddy/icons"
+import { BagTopicIcon, CareTopicIcon, HeartTopicIcon, PawIcon } from "@/components/buddy/icons"
 import { ReadAloud } from "@/components/buddy/read-aloud"
 import { RecentActivity } from "@/components/buddy/recent-activity"
 import { Screen } from "@/components/buddy/screen"
-import { TopicCard, TopicTile } from "@/components/buddy/topic-tile"
+import { TopicCard } from "@/components/buddy/topic-tile"
+import { M_CLUE_GLASS, MBagTopicIcon, MCareTopicIcon, MHeartTopicIcon, MSearchTopicIcon, MTopicRow } from "@/components/buddy/mobile"
 
 /* 01 · Home (Figma 461:461). Three layouts:
-   - phone (< 768 px): the Figma screen — title, Clue's greeting, the message box, "Try asking me", four small tiles;
+   - phone (< 768 px): M · 01 · Home (Figma 1984:34004) — Clue's glass card, the message box, "Try asking me", the
+     topics as four white rows;
    - tablet (768–1279 px): a lilac banner with the title, the message box, "Try asking me" and Clue saying hello, then
      four big topic cards — two by two on an upright tablet, in one row from 1024 px;
    - computer (≥ 1280 px): the split workspace, D01 (Figma 1968:14120) — the page (title, "Explore on your own", glass
@@ -17,27 +21,19 @@ import { TopicCard, TopicTile } from "@/components/buddy/topic-tile"
 export default function HomePage() {
   return (
     <Screen width="wide" className="xl:max-w-[1040px] xl:[body:has([data-clue-column=hidden])_&]:max-w-[1240px]">
-      <div className="md:hidden">
-        <div className="pt-[22px]">
-          <h1 className="text-display">
-            How can we
-            <br />
-            help you today?
-          </h1>
-          <p className="mt-2 max-w-[220px] text-sm leading-[19px] text-muted-foreground">Everything for you and your pet, in one place.</p>
-        </div>
-
-        <div className="mt-[26px] flex flex-col gap-3.5">
-          <ClueGreeting />
+      {/* phone: M · 01 · Home (Figma 1984:34004) — Clue's glass card, the message box with "Try asking me", then the
+          topics as white rows */}
+      <div className="flex flex-col pt-6 md:hidden">
+        <MClueHello />
+        <div className="mt-5">
           <AskPill />
         </div>
-
-        <h2 className="mt-[30px] text-lg font-extrabold tracking-[-0.4px]">Or explore by topic</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
-          <TopicTile href="/lost-found" tone="navy" icon={<SearchTopicIcon />} title="Lost & Found" subtitle="Report or find" />
-          <TopicTile href="/adoption" tone="pink" icon={<HeartTopicIcon />} title="Adoption" subtitle="Find a friend" />
-          <TopicTile href="/services" tone="green" icon={<CareTopicIcon />} title="Services & Care" subtitle="Vets & grooming" />
-          <TopicTile href="/shop" tone="lilac" icon={<BagTopicIcon />} title="Shop" subtitle="Pet essentials" />
+        <h2 className="mt-6 text-[18px] leading-7 font-semibold tracking-[-0.44px] text-[#050133]">Or explore by topic</h2>
+        <div className="mt-3.5 flex flex-col gap-3.5">
+          <MTopicRow href="/lost-found" icon={<MSearchTopicIcon />} title="Lost & Found" hint="Report or find" />
+          <MTopicRow href="/adoption" icon={<MHeartTopicIcon />} title="Adoption" hint="Find a friend" />
+          <MTopicRow href="/services" icon={<MCareTopicIcon />} title="Services & Care" hint="Vets & Grooming" />
+          <MTopicRow href="/shop" icon={<MBagTopicIcon />} title="Shop" hint="Pet essentials" />
         </div>
       </div>
 
@@ -212,3 +208,25 @@ const SPEECH =
 /** Liquid glass (Apple-style plates): a see-through white that blurs and brightens what's behind it */
 const GLASS_FILL =
   "bg-[linear-gradient(135deg,rgb(255_255_255/0.62)_0%,rgb(255_255_255/0.34)_55%,rgb(246_240_255/0.46)_100%)] backdrop-blur-[18px] backdrop-saturate-[1.8]"
+
+/** Phone: Clue says hello on a lilac glass card — the sparkles, "Hi! I’m Clue." and what he does on the left, Clue
+    himself on the right (Figma 1984:34078). */
+function MClueHello() {
+  return (
+    <section className={cn("relative flex min-h-[179px] items-center rounded-[32px] py-5 pr-[124px] pl-[17px]", M_CLUE_GLASS)}>
+      <div className="flex flex-col">
+        <Image src="/assets/mobile/sparkles.svg" alt="" width={33} height={32} className="mb-1 ml-0.5" />
+        <h2 className="text-[18px] leading-9 font-bold tracking-[-0.44px] text-[#101036]">
+          Hi! I’m <span className="look-fluffy">Clue</span>
+          <span className="look-glass">AI-Clue</span>.
+        </h2>
+        <p className="text-[14px] leading-[19px] tracking-[-0.5px] text-[#514b7a]">
+          Tell me what you need. I’ll help you find the right information and guide you step by step.
+        </p>
+      </div>
+      <Image src="/assets/mobile/clue-hello.png" alt="" width={112} height={102} priority className="look-fluffy absolute top-[52px] right-3 h-[102px] w-[112px]" />
+      {/* Settings → the glass look: the glass AI-Clue waves instead */}
+      <Image src="/assets/desktop/clue-welcome.png" alt="" width={108} height={108} className="look-glass absolute top-[46px] right-3 size-[108px]" />
+    </section>
+  )
+}

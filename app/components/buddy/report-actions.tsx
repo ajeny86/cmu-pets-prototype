@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { useBuddy, useHydrated } from "@/lib/store"
 import { messageFinder, setNotMine, setSaved } from "@/lib/report-choices"
 import { toast } from "@/lib/toast"
+import { buttonVariants } from "@/components/ui/button"
 import { ContactForm } from "@/components/buddy/lost-search"
 import {
   BookmarkIcon,
@@ -51,14 +52,14 @@ export function ReportActions({
   const archive = (on: boolean) => setNotMine(id, on)
 
   return (
-    <div className="hidden flex-col xl:mt-14 xl:flex">
-      <h2 className="text-[20px] leading-[28px] font-bold text-d-title">
+    <div className="flex flex-col max-xl:mt-2 xl:mt-14">
+      <h2 className="text-[20px] leading-[28px] font-bold text-d-title max-xl:text-[18px] max-xl:leading-[26px]">
         Is this your pet?
       </h2>
-      <p className="mt-3 text-[17px] leading-[26px] text-d-secondary">
+      <p className="mt-3 text-[17px] leading-[26px] text-d-secondary max-xl:mt-1 max-xl:text-[15px] max-xl:leading-[22px]">
         Get in touch with the {who} this {species}.
       </p>
-      <p className="mt-2 text-[13px] leading-5 text-d-secondary">
+      <p className="mt-2 text-[13px] leading-5 text-d-secondary max-xl:mt-1">
         Message securely through Buddy. Your personal details stay private.
       </p>
 
@@ -75,7 +76,7 @@ export function ReportActions({
           </button>
         </p>
       ) : (
-        <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div className="mt-8 flex flex-wrap items-center gap-3 max-xl:mt-4 max-xl:flex-col max-xl:items-stretch max-xl:gap-1">
           {/* opens the message form right here; data-clue-action: Clue opens it too ("contact the finder") and asks for
               the name and email it still needs */}
           {!sent && (
@@ -88,7 +89,7 @@ export function ReportActions({
                 setContact(true)
                 setScroll((n) => n + 1)
               }}
-              className={cn(deskBtn.primary, "xl:px-7")}
+              className={cn(buttonVariants(), deskBtn.primary, "xl:px-7")}
             >
               Contact the{" "}
               {status === "sighted" ? "person who saw it" : "finder"}
@@ -100,7 +101,11 @@ export function ReportActions({
               ask.current?.showModal()
               askTitle.current?.focus()
             }}
-            className={deskBtn.tertiary}
+            className={cn(
+              deskBtn.tertiary,
+              // phone and tablet: the secondary button — the computer's white glass, as the search workspace's
+              "max-xl:mt-2 max-xl:inline-flex max-xl:h-12 max-xl:cursor-pointer max-xl:items-center max-xl:justify-center max-xl:rounded-full max-xl:border max-xl:border-[rgb(148_140_170/0.35)] max-xl:bg-[linear-gradient(180deg,rgb(255_255_255/0.78),rgb(234_232_241/0.7))] max-xl:text-[15px] max-xl:font-bold max-xl:text-[#10288b] max-xl:shadow-[0_2px_8px_rgb(81_75_122/0.1),inset_0_1px_0_rgb(255_255_255/0.7)] max-xl:backdrop-blur-[12px] max-xl:active:bg-[linear-gradient(180deg,rgb(140_110_216/0.9),rgb(117_86_200/0.94))] max-xl:active:text-white"
+            )}
           >
             Not my pet
           </button>
@@ -109,14 +114,14 @@ export function ReportActions({
 
       {!archived && sent && (
         // written already: said once, under the actions (the message stays on this device — no server yet)
-        <p className="mt-6 text-[15px] leading-6 text-d-secondary">
+        <p className="mt-6 text-[15px] leading-6 text-d-secondary max-xl:mt-4">
           You’ve written to the{" "}
           {status === "sighted" ? "person who saw it" : "finder"} — we’ll let
           you know when they reply.
         </p>
       )}
       {!archived && !sent && contact && (
-        <div className="mt-8">
+        <div className="mt-8 max-xl:mt-5">
           <ContactForm
             bare
             kind={status === "sighted" ? "spotted" : "found"}
@@ -138,7 +143,7 @@ export function ReportActions({
         aria-describedby={`not-mine-text-${id}`}
         className="m-auto w-[560px] max-w-[calc(100vw-48px)] rounded-[24px] border border-white/80 bg-[linear-gradient(135deg,#ffffff_30%,#f4eefc)] p-0 text-d-ink shadow-[0_24px_60px_rgb(40_40_120/0.22)] backdrop:bg-[rgb(77_92_170/0.4)] backdrop:backdrop-blur-[2px]"
       >
-        <div className="px-10 py-8">
+        <div className="px-10 py-8 max-xl:px-6 max-xl:py-6">
           <div className="flex items-center gap-4">
             <span
               className="grid size-14 shrink-0 place-items-center rounded-full bg-[#f8e6fb] text-[#b02fc0]"
@@ -151,7 +156,7 @@ export function ReportActions({
               id={`not-mine-${id}`}
               ref={askTitle}
               tabIndex={-1}
-              className="text-[26px] leading-[34px] font-bold text-d-title outline-none"
+              className="text-[26px] leading-[34px] font-bold text-d-title outline-none max-xl:text-[22px] max-xl:leading-[28px]"
             >
               Not your pet?
             </h2>
@@ -168,18 +173,30 @@ export function ReportActions({
           </div>
           <p
             id={`not-mine-text-${id}`}
-            className="mt-5 text-[17px] leading-[26px] text-d-secondary"
+            className="mt-5 text-[17px] leading-[26px] text-d-secondary max-xl:text-[15px] max-xl:leading-[22px]"
           >
             This {species} will move to your archive and leave the reports list.
             You can move it back later.
           </p>
           <form method="dialog" className="mt-6 grid grid-cols-2 gap-4">
-            <button type="submit" className={cn(deskBtn.secondary, "w-full")}>
+            <button
+              type="submit"
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                deskBtn.secondary,
+                "w-full"
+              )}
+            >
               Cancel
             </button>
             <button
               type="button"
-              className={cn(deskBtn.destructive, "w-full")}
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "max-xl:text-[#b02fc0]",
+                deskBtn.destructive,
+                "w-full"
+              )}
               onClick={() => {
                 archive(true)
                 ask.current?.close()
@@ -251,7 +268,7 @@ export function ReportsCount({ ids }: { ids: string[] }) {
   )
 }
 
-/** Computer, beside a found or spotted report's title: Save · Bookmark (Figma 1880:12220), the same as on a match —
+/** Beside a found or spotted report's title (computer, and the phone at the row's end): Save · Bookmark (Figma 1880:12220), the same as on a match —
     a 24 px bookmark in a 40 px round target, filled in navy once saved. Not while the report is in the archive. */
 export function ReportSave({ id }: { id: string }) {
   const s = useBuddy()
@@ -272,7 +289,8 @@ export function ReportSave({ id }: { id: string }) {
             : "Saved — you’ll find it in your saved reports"
         )
       }}
-      className={cn(DESK_BOOKMARK, "hidden shrink-0 xl:grid")}
+      // the phone too: at the end of the title's row, level with its first line
+      className={cn(DESK_BOOKMARK, "shrink-0 max-xl:ml-auto max-xl:self-start")}
     >
       <BookmarkIcon filled={saved} />
     </button>

@@ -9,7 +9,7 @@ import {
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -49,6 +49,7 @@ import { clueStatus, pickAction, streamClue } from "@/lib/ai/clue-chat"
 import { pageActions, press } from "@/lib/page-actions"
 import { reportChoiceOn, setNotMine, setSaved } from "@/lib/report-choices"
 import { toast } from "@/lib/toast"
+import { setPhoneMode } from "@/lib/phone-mode"
 import { ENGLISH_ONLY, notEnglish, toEnglish } from "@/lib/english"
 import {
   CONTACT_MESSAGE,
@@ -134,7 +135,7 @@ export function AskPill({
     else setAsk(p)
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 max-md:gap-[22px]">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -142,12 +143,35 @@ export function AskPill({
         }}
         className={cn(
           "flex min-h-14 cursor-text items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]",
+          // phone: Figma 1984:34021 — a soft navy shadow under the white pill
+          "max-md:shadow-[0_10px_14px_rgb(16_40_139/0.1)]",
           // computer: the glass message box (Figma 1243:1141)
           "xl:min-h-[68px] xl:rounded-[20px] xl:border-[1.5px] xl:border-[#9482b0] xl:bg-white/65 xl:py-[12px] xl:pr-[8px] xl:pl-7 xl:shadow-[0_14px_30px_rgb(101_80_128/0.11)] xl:backdrop-blur-md xl:focus-within:shadow-[0_14px_30px_rgb(101_80_128/0.11)]",
           DESK_INPUT_STATES,
           className
         )}
       >
+        {/* phone: a photo can go to Clue from here too — the camera on the left, as in Clue's own line on the
+            computer; the photo opens the conversation (AI Mode) with his reply */}
+        {!onSend && (
+          <label
+            title="Add a photo"
+            className="-ml-3 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-[#8052c1] hover:bg-[#f2edfa] md:hidden"
+          >
+            <Image src="/assets/desktop/camera.svg" alt="" width={22} height={22} />
+            <input
+              type="file"
+              accept="image/*"
+              aria-label="Add a photo"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ""
+                if (f) photoToClue(URL.createObjectURL(f))
+              }}
+            />
+          </label>
+        )}
         <textarea
           ref={box}
           rows={1}
@@ -163,12 +187,13 @@ export function AskPill({
           placeholder={placeholder}
           className="field-sizing-content h-auto max-h-[88px] min-h-[22px] flex-1 resize-none bg-transparent p-0 text-base leading-[21px] text-navy outline-none placeholder:text-[#767fa3] xl:placeholder:text-d-secondary"
         />
-        <MicButton value={v} onText={setV} />
+        <MicButton value={v} onText={setV} phoneLine className="max-md:size-10" />
         <Button
           type="submit"
           size="icon-sm"
           aria-label="Send to Clue"
-          className={cn("size-[42px]", DESK_SEND)}
+          // phone: the dark ink round button with a thin white arrow (Figma 1984:34029)
+          className={cn("size-[42px] max-md:bg-[#101036] max-md:shadow-[0_6px_7px_rgb(16_40_139/0.3)] max-md:hover:bg-[#23235a]", DESK_SEND)}
         >
           <SendGlyph phone={<ArrowRightIcon />} />
         </Button>
@@ -181,16 +206,17 @@ export function AskPill({
         // hero keeps its height and nothing runs onto the cards under it
         <div
           className={cn(
-            "flex flex-col gap-2 xl:gap-[11px]",
+            "flex flex-col gap-2 max-md:gap-2.5 xl:gap-[11px]",
             ask && "xl:hidden"
           )}
         >
-          <span className="text-[13px] font-bold text-navy xl:text-[14px] xl:text-d-ink">
+          <span className="text-[13px] font-bold text-navy max-md:text-[16px] max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133] xl:text-[14px] xl:text-d-ink">
             <span className="xl:hidden">Try asking me</span>
             {/* computer (Figma 1780:10463): the chips are topics to start from */}
             <span className="hidden xl:inline">Or choose a topic</span>
           </span>
-          <div className="flex flex-wrap gap-2">
+          {/* phone: one row that runs off the right edge and scrolls (Figma 1984:34035) */}
+          <div className="flex flex-wrap gap-2 max-md:-mr-5 max-md:flex-nowrap max-md:gap-3 max-md:overflow-x-auto max-md:pr-5 max-md:[scrollbar-width:none]">
             {TRY.map((t) => (
               <button
                 key={t}
@@ -200,7 +226,7 @@ export function AskPill({
                   setV(t)
                   box.current?.focus()
                 }}
-                className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint xl:h-[42.5px] xl:rounded-[12px] xl:border xl:border-d-chip-line xl:bg-d-chip xl:px-[17px] xl:py-0 xl:text-[15px] xl:tracking-[-0.3px] xl:text-navy xl:shadow-none xl:hover:border-d-hover-line xl:hover:bg-d-hover xl:hover:shadow-[inset_0_0_0_0.5px_var(--d-hover-line),0_5px_8px_rgb(117_81_189/0.2)]"
+                className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint max-md:h-9 max-md:shrink-0 max-md:rounded-[12px] max-md:border max-md:border-[#dfd9fc] max-md:bg-[#f8f7ff] max-md:py-0 max-md:text-[14px] max-md:tracking-[-0.29px] max-md:whitespace-nowrap max-md:text-[#08082d] max-md:shadow-none max-md:hover:bg-[#efebff] xl:h-[42.5px] xl:rounded-[12px] xl:border xl:border-d-chip-line xl:bg-d-chip xl:px-[17px] xl:py-0 xl:text-[15px] xl:tracking-[-0.3px] xl:text-navy xl:shadow-none xl:hover:border-d-hover-line xl:hover:bg-d-hover xl:hover:shadow-[inset_0_0_0_0.5px_var(--d-hover-line),0_5px_8px_rgb(117_81_189/0.2)]"
               >
                 {t}
               </button>
@@ -210,6 +236,15 @@ export function AskPill({
       )}
     </div>
   )
+}
+
+const PHOTO_EVENT = "buddy:clue-photo"
+let pendingPhoto: string | null = null
+/** Phone: a photo from Home's line goes to Clue's conversation in AI Mode (as the camera in his own line does). */
+export function photoToClue(url: string) {
+  pendingPhoto = url
+  setPhoneMode("ai")
+  window.dispatchEvent(new Event(PHOTO_EVENT))
 }
 
 /** Clue pinned at the bottom of a page (Design System v2: "Clue pinned above the tab bar… its answers open in a panel
@@ -225,6 +260,8 @@ export function ClueDock({
   context,
   say,
   onDiscuss,
+  phone = false,
+  intro,
 }: {
   placeholder?: string
   className?: string
@@ -240,6 +277,11 @@ export function ClueDock({
   say?: { text: string; n: number }
   /** Docked: the page Clue's answer is about (ClueWorkspace opens it when he is folded away) */
   onDiscuss?: (path: string | null) => void
+  /** Phone, AI Mode: the conversation is the whole screen (as in the ChatGPT or Claude apps) — no window around it;
+      it takes a photo added on Home's line */
+  phone?: boolean
+  /** Phone, AI Mode: what opens the conversation (the greeting) — it scrolls away with the messages */
+  intro?: React.ReactNode
 }) {
   const router = useRouter()
   const [v, setV] = useState("")
@@ -261,6 +303,30 @@ export function ClueDock({
     p && reply?.plan === p && !reply.pending
       ? reply.text || undefined
       : undefined
+  // a photo in the conversation, and Clue's reply to it (from the camera in the line, or from Home's line on a phone)
+  const addPhoto = (url: string) => {
+    setLog((l) => [
+      ...l,
+      ...(ask ? [{ k: "clue" as const, plan: ask, words: words(ask) }] : []),
+      { k: "photo", url },
+      { k: "photo-reply" },
+    ])
+    setAsk(null)
+    setOpen(true)
+  }
+  // phone: a photo added on Home's line — the docked conversation (AI Mode) takes it when it opens
+  const takePhoto = useEffectEvent((url: string) => addPhoto(url))
+  useEffect(() => {
+    if (!phone) return
+    const take = () => {
+      const url = pendingPhoto
+      pendingPhoto = null
+      if (url) takePhoto(url)
+    }
+    take()
+    window.addEventListener(PHOTO_EVENT, take)
+    return () => window.removeEventListener(PHOTO_EVENT, take)
+  }, [phone])
   const model = useRef<boolean>(false)
   const stream = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -646,7 +712,9 @@ export function ClueDock({
         "relative flex flex-col rounded-[24px] bg-[#f6f7fc] shadow-lift xl:gap-4",
         docked
           ? "min-h-0 flex-1 xl:rounded-none xl:bg-transparent xl:shadow-none"
-          : cn("max-h-[min(55svh,480px)]", deskChat.panel)
+          : cn("max-h-[min(55svh,480px)]", deskChat.panel),
+        // phone, AI Mode: the screen itself is the conversation — no box
+        phone && "rounded-none bg-transparent shadow-none"
       )}
     >
       <DeskChatHead />
@@ -674,9 +742,11 @@ export function ClueDock({
           "flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pt-5",
           deskChat.list,
           "clue-scroll",
-          docked && "flex-1"
+          docked && "flex-1",
+          phone && "gap-4 px-5 pt-3 pb-4"
         )}
       >
+        {intro}
         {/* Clue's messages keep a gap on the right (90 % wide), the person's on the left: whose is whose at a glance */}
         <div className="flex items-end gap-2 pr-8 xl:pr-[10%]">
           {!inMenu && (
@@ -810,7 +880,9 @@ export function ClueDock({
       className={cn(
         "flex min-h-14 items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]",
         deskChat.line,
-        "xl:focus-within:shadow-[0_8px_12px_rgb(117_97_206/0.12)]"
+        "xl:focus-within:shadow-[0_8px_12px_rgb(117_97_206/0.12)]",
+        // phone, AI Mode: at the bottom of the screen, as in a chat app
+        phone && "mx-4 mb-3"
       )}
     >
       {/* a photo can always go into the conversation: the camera on the left, apart from the microphone and send
@@ -842,17 +914,7 @@ export function ClueDock({
             const f = e.target.files?.[0]
             e.target.value = ""
             if (!f) return
-            const url = URL.createObjectURL(f)
-            setLog((l) => [
-              ...l,
-              ...(ask
-                ? [{ k: "clue" as const, plan: ask, words: words(ask) }]
-                : []),
-              { k: "photo", url },
-              { k: "photo-reply" },
-            ])
-            setAsk(null)
-            setOpen(true)
+            addPhoto(URL.createObjectURL(f))
           }}
         />
       </label>
@@ -865,7 +927,7 @@ export function ClueDock({
         placeholder={placeholder}
         className="h-10 min-w-0 flex-1 bg-transparent text-base text-navy outline-none placeholder:text-[#767fa3] xl:text-[17px] xl:placeholder:text-[#69649a]"
       />
-      <MicButton value={v} onText={setV} />
+            <MicButton value={v} onText={setV} />
       <Button
         type="submit"
         size="icon-sm"
@@ -880,7 +942,7 @@ export function ClueDock({
   // computer, split workspace: the panel and the line fill Clue's column beside the page
   if (docked)
     return (
-      <div className={cn("flex min-h-0 flex-col gap-4", className)}>
+      <div className={cn("flex min-h-0 flex-col gap-4", phone && "gap-2", className)}>
         {panel}
         {line}
       </div>
@@ -956,6 +1018,7 @@ export function ClueDock({
     return (
       <button
         type="button"
+        data-clue-float
         onClick={() => setOpen(true)}
         aria-label="Ask Clue a question"
         className={cn(
@@ -963,9 +1026,11 @@ export function ClueDock({
           DESK_HELP_BUTTON
         )}
       >
-        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint md:mb-11 md:px-4 md:py-2.5 md:text-[15px] xl:hidden">
-          {/* says what to do with him: tap on a phone or tablet, click on a computer */}
-          <span className="lg:hidden">Questions? Tap me</span>
+        <span className="speech-right mb-9 rounded-[18px] rounded-br-md bg-white px-3.5 py-2 text-[14px] leading-[18px] font-bold text-navy transition-colors group-hover:bg-tint max-md:bg-[#dfe8fd] md:mb-11 md:px-4 md:py-2.5 md:text-[15px] xl:hidden">
+          {/* says what to do with him: tap on a phone or tablet, click on a computer; a phone just "Tap me", in a pale
+              blue cloud */}
+          <span className="md:hidden">Tap me</span>
+          <span className="hidden md:inline lg:hidden">Questions? Tap me</span>
           <span className="hidden lg:inline">Questions? Click me</span>
         </span>
         <Clue
@@ -1299,6 +1364,8 @@ function notMine(
     the full chat: there everything on the page is the conversation. */
 function onPage(path: string): HTMLElement | null {
   if (location.pathname.startsWith("/chat")) return null
+  // phone, AI Mode: the page is out of sight under the conversation — Clue gives the link and the person decides
+  if (document.documentElement.dataset.phoneMode === "ai") return null
   return (
     [...document.querySelectorAll<HTMLElement>(`main a[href="${path}"]`)].find(
       (a) =>
@@ -1417,10 +1484,12 @@ function ClueAsks({
     // ≥ 1280 px: one more of Clue's messages — no second, small Clue: the big one (Home) or the chat's own (the
     // assistant window) is already there
     <div
-      className={cn("flex items-start gap-2", inChat && "xl:pr-[10%]")}
+      // phone: an answer is narrower than the screen (a gap on the right, as in other chats) — whose is whose at a glance
+      className={cn("flex items-start gap-2 max-md:pr-[15%]", inChat && "xl:pr-[10%]")}
       role={past ? undefined : "status"}
     >
-      <Clue state="thinking" width={40} alt="Clue" className="xl:hidden" />
+      {/* (phone: the same — Clue is shown once, by his first message or on Home's plate, not by every question) */}
+      <Clue state="thinking" width={40} alt="Clue" className="max-md:hidden xl:hidden" />
       <div
         className={cn(
           "relative flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy shadow-soft xl:w-full xl:gap-3 xl:rounded-[18px] xl:border xl:border-[#d8c8ee] xl:px-5 xl:py-4 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a] xl:shadow-none",

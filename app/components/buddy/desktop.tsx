@@ -935,20 +935,20 @@ export const DESK_BOOKMARK =
 /** Report thumbnail · Photo or placeholder (Figma 1886:12570): 40 × 40 at the card's top left. The report's own
     photo when it has one; otherwise the approved empty-photo icon — never another pet's photo. */
 /* ---------- Desktop / Interactive / Send (Figma 1310:917) ----------
-   Every "send" in a chat with AI-Clue on a computer: a navy circle with an arrow pointing up. Phone and tablet keep
-   their arrow. Put DESK_SEND on the button and <SendGlyph /> inside it. */
+   Every "send" in a chat with AI-Clue on a computer and on a phone: an arrow pointing up (as in other chats). The
+   tablet keeps its arrow. Put DESK_SEND on the button and <SendGlyph /> inside it. */
 export const DESK_SEND =
   "xl:size-10 xl:rounded-full xl:bg-[#0b1e70] xl:shadow-none xl:hover:bg-[#203b9c] xl:hover:shadow-none"
 export function SendGlyph({ phone }: { phone: React.ReactNode }) {
   return (
     <>
-      <span className="contents xl:hidden">{phone}</span>
+      <span className="contents max-md:hidden xl:hidden">{phone}</span>
       <Image
         src="/assets/desktop/send-up.svg"
         alt=""
         width={16}
         height={16}
-        className="hidden xl:block"
+        className="hidden max-md:block xl:block"
       />
     </>
   )
