@@ -52,6 +52,23 @@ export type Request = { id: string; kind: "booking" | "visit"; title: string; at
 /** Anonymous numbers about finished searches: no names, contacts, photos, places, ids or descriptions. */
 export type SearchStat = { animal: string; days: number; outcome: "Reunited" | "Closed — reunion not confirmed"; ai: "Yes" | "No" | "Unknown" }
 
+/** A lost search the owner closed because the pet came home: kept in their archive (an account only, on this device)
+    until they delete it. Only what the owner needs to look back; the matches and messages are deleted. */
+export type ClosedSearch = {
+  id: string
+  /** the saved pet (MyPet id) the report was made from, when it was */
+  petId?: string
+  pet: string
+  species: string
+  photo: string | null
+  city: string
+  /** when the pet went missing, as the report said it ("2 Dec") */
+  lost: string | null
+  startedAt: number
+  closedAt: number
+  published: boolean
+}
+
 export type Settings = { matchAlerts: boolean; sightingAlerts: boolean; newsletter: boolean }
 
 export type BuddyState = {
@@ -83,6 +100,8 @@ export type BuddyState = {
   reportMessages?: { id: string; name: string; email: string; message: string; at: number }[]
   settings: Settings
   stats: SearchStat[]
+  /** The owner's archive: searches closed because the pet came home */
+  closedSearches: ClosedSearch[]
   /** The test account's starting set this device was last reset to (see signInTestAccount). */
   seeded?: string
 }
@@ -132,6 +151,7 @@ export function initialState(): BuddyState {
     archivedReports: [],
     settings: { matchAlerts: true, sightingAlerts: true, newsletter: false },
     stats: [],
+    closedSearches: [],
   }
 }
 
@@ -164,6 +184,7 @@ function save() {
         const lean = structuredClone(state!)
         lean.reports.forEach((r) => (r.draft.lostPhoto = r.draft.lostPhoto?.startsWith("data:") ? null : r.draft.lostPhoto))
         lean.foundReports.forEach((r) => (r.photo = null))
+        lean.closedSearches.forEach((r) => (r.photo = r.photo?.startsWith("data:") ? null : r.photo))
         localStorage.setItem(KEY, JSON.stringify(lean))
       } catch {}
     }

@@ -514,9 +514,10 @@ export function publishSearch(email: string, alerts = true) {
 const WELCOME = "buddy:welcome-home"
 
 /** Ends the search — "My pet is found" (reunited) or "Delete report" (stopped without a confirmed reunion).
-    Keeps only anonymous numbers, then deletes the report, its matches, drafts and messages. No archive. */
+    Keeps anonymous numbers, then takes the report off the map and deletes its matches, drafts and messages.
+    Reunited with an account: the report itself goes to the owner's archive (closedSearches) until they delete it. */
 function endSearch(outcome: SearchStat["outcome"], viaMatch?: string) {
-  let info = { name: "", published: false }
+  let info = { name: "", published: false, archived: false }
   update((s) => {
     const d = s.draft
     const id = d.id
@@ -529,7 +530,23 @@ function endSearch(outcome: SearchStat["outcome"], viaMatch?: string) {
       // a suggestion alone isn't success: "Yes" only when the owner says the match was their pet
       ai: outcome !== "Reunited" ? "Unknown" : viaMatch ? "Yes" : contacted ? "Unknown" : "No",
     })
-    info = { name: d.pet, published: !!d.submitted }
+    const archived = outcome === "Reunited" && !!s.profile
+    if (archived) {
+      s.closedSearches = s.closedSearches ?? []
+      s.closedSearches.unshift({
+        id: id || String(Date.now()),
+        petId: d.fromPet,
+        pet: d.pet?.trim() || cap(petLabel(d)),
+        species: field(d, "species").v || d.species || "",
+        photo: d.lostPhoto ?? null,
+        city: field(d, "city").v,
+        lost: missingDate(d),
+        startedAt: x?.startedAt ?? d.updatedAt ?? Date.now(),
+        closedAt: Date.now(),
+        published: !!d.submitted,
+      })
+    }
+    info = { name: d.pet, published: !!d.submitted, archived }
     s.drafts = s.drafts.filter((y) => y.id !== id)
     s.reports = s.reports.filter((r) => r.id !== id)
     for (const r of s.foundReports) if (r.inbox) r.inbox = r.inbox.filter((b) => b.search !== id)
@@ -551,7 +568,12 @@ export function closeSearch() {
   endSearch("Closed — reunion not confirmed")
 }
 
-export function welcomeInfo(): { name: string; published: boolean } | null {
+/** Deletes a closed search from the owner's archive, for good. */
+export function deleteClosedSearch(id: string) {
+  update((s) => void (s.closedSearches = (s.closedSearches ?? []).filter((r) => r.id !== id)))
+}
+
+export function welcomeInfo(): { name: string; published: boolean; archived?: boolean } | null {
   try {
     return JSON.parse(sessionStorage.getItem(WELCOME) || "null")
   } catch {

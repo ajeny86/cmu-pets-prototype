@@ -338,14 +338,14 @@ export function startConversation(draft: LostDraft, ctx: Ctx): LostDraft {
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const NOT_BACK = /(never|not|n['’]t)\s+(come|came|been|got)?\s*(back|home)|не вернул|не нашл/i
 const REUNITED =
-  /\b(found (him|her|them|it|my (dog|cat|pet|rabbit|bird|puppy|kitten|parrot|turtle))|(he|she|it|they)(['’]s| is| are) (back|home|safe)|is back( home)?|came back( home)?|got (him|her|them|it|my \w+) back|(is|are) safe now|safe and sound)\b|нашёлся|нашелся|нашлась|нашли (его|её|ее)|я (его|её|ее) нашл|вернул(ся|ась) домой|снова дома|уже дома/i
+  /\b(found (him|her|them|it|my (dog|cat|pet|rabbit|bird|puppy|kitten|parrot|turtle))|(my|our) (dog|cat|pet|rabbit|bird|puppy|kitten|parrot|turtle|lizard|gecko) (is|was|has been|got|'s) (found|back|home)|(he|she|it|they) (was|were|has been|have been|got) found|(he|she|it|they)(['’]s| is| are) (back|home|safe)|is back( home)?|came back( home)?|got (him|her|them|it|my \w+) back|(is|are) safe now|safe and sound)\b|нашёлся|нашелся|нашлась|нашли (его|её|ее)|я (его|её|ее) нашл|вернул(ся|ась) домой|снова дома|уже дома/i
 
-/** "I found Max", "Max is back home", "I got my dog back", "My cat is safe now". */
+/** "I found Max", "Max is back home", "Max was found", "my dog is found", "I got my dog back", "My cat is safe now". */
 export function saysReunited(d: LostDraft, text: string) {
   if (NOT_BACK.test(text)) return false
   if (REUNITED.test(text)) return true
   const n = d.pet.trim()
-  return !!n && new RegExp(`\\bfound ${esc(n)}\\b|\\b${esc(n)}(['’]s| is) (back|home|safe)`, "i").test(text)
+  return !!n && new RegExp(`\\bfound ${esc(n)}\\b|\\b${esc(n)}(['’]s| is| was| has been) (back|home|safe|found)`, "i").test(text)
 }
 
 type Go = "matches" | "saved" | "publish" | "again" | "about"

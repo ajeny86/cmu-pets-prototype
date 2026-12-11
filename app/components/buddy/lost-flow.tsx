@@ -70,6 +70,19 @@ function PetChoice({ tint, media, title, text, action, href, onClick }: { tint: 
   )
 }
 
+/** Phone (Figma M · 02): a choice as a long white plate with the soft navy shadow; a thin navy edge on hover / focus */
+const PHONE_CHOICE =
+  "flex w-full min-h-[106px] cursor-pointer items-center gap-4 rounded-[18px] border border-transparent bg-white px-5 py-[15px] text-left shadow-[0_10px_14px_rgb(16_40_139/0.1)] outline-none transition-colors hover:border-[#050133] focus-visible:border-[#050133]"
+
+/** the round navy arrow on the right of a phone plate */
+function PhoneArrow() {
+  return (
+    <span className="ml-auto grid size-10 shrink-0 place-items-center rounded-full bg-[#101036] text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)]" aria-hidden>
+      <ArrowRightIcon size={16} />
+    </span>
+  )
+}
+
 /* ---------- 10 · Already a member? ---------- */
 export function MemberChoice() {
   const s = useBuddy()
@@ -78,11 +91,13 @@ export function MemberChoice() {
   // signed in with saved pets: no member question — pick the pet, its profile fills the report
   if (hydrated && s.profile && s.pets.length)
     return (
-      <div className="flex flex-col gap-4 pt-2 xl:mx-auto xl:w-full xl:max-w-[936px] xl:gap-7 xl:pt-0">
-        <BackLink href="/lost-found" className="xl:text-[17px] xl:leading-[26px] xl:text-navy xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
+      <div className="flex flex-col gap-4 pt-2 max-md:font-(family-name:--font-manrope) xl:mx-auto xl:w-full xl:max-w-[936px] xl:gap-7 xl:pt-0">
+        <BackLink href="/lost-found" className="max-md:-mb-1 max-md:text-[#514b7a] xl:text-[17px] xl:leading-[26px] xl:text-navy xl:underline xl:underline-offset-[3px] xl:hover:text-[#8052c1]">
           Lost & Found
         </BackLink>
-        <PageTitle title="Which pet is missing?" className="xl:[&_h1]:text-[40px] xl:[&_h1]:leading-[52px] xl:[&_h1]:tracking-normal xl:[&_h1]:text-d-title xl:[&>p]:hidden">
+        <PageTitle
+          title="Which pet is missing?"
+          className="max-md:[&_h1]:text-[18px] max-md:[&_h1]:leading-7 max-md:[&_h1]:font-semibold max-md:[&_h1]:tracking-[-0.44px] max-md:[&_h1]:text-[#050133] max-md:[&>p]:text-[14px] max-md:[&>p]:leading-5 max-md:[&>p]:text-[#514b7a] xl:[&_h1]:text-[40px] xl:[&_h1]:leading-[52px] xl:[&_h1]:tracking-normal xl:[&_h1]:text-d-title xl:[&>p]:hidden">
           {PICK_PET}
         </PageTitle>
         {/* computer (Figma D · M01): Clue, calm, says it in his bubble */}
@@ -90,7 +105,36 @@ export function MemberChoice() {
           <ClueCalm width={100} />
           <p className="relative w-[366px] bg-[url(/assets/desktop/choose-pet-speech.svg)] bg-[length:100%_100%] py-5 pr-7 pl-9 text-[17px] leading-[26px] text-[#69649a]">{PICK_PET}</p>
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
+        {/* phone (Figma M · 02): long white plates — the photo, the name and breed, a navy round arrow on the right */}
+        <ul className="flex flex-col gap-6 pt-1 md:hidden">
+          {s.pets.map((p) => {
+            const lost = petStatus(s, p).kind === "lost"
+            return (
+              <li key={p.id}>
+                <button type="button" onClick={() => router.push(lostPathFor(p))} className={PHONE_CHOICE}>
+                  <PetPhoto src={p.photo || null} emoji={speciesEmoji(p.species)} size={76} className="shrink-0 rounded-[14px]" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-2">
+                    <b className="truncate text-[16px] leading-5 font-bold tracking-[-0.48px] text-[#101036]">{p.name}</b>
+                    <span className="truncate text-[14px] leading-5 tracking-[-0.47px] text-[#514b7a]">
+                      {lost ? "Already on the search map" : p.breed || p.species}
+                    </span>
+                  </span>
+                  <PhoneArrow />
+                </button>
+              </li>
+            )
+          })}
+          <li>
+            <Link href="/lost-found/lost/report" className={cn(PHONE_CHOICE, "min-h-[100px]")}>
+              <span className="flex min-w-0 flex-1 flex-col gap-2">
+                <b className="text-[16px] leading-5 font-bold tracking-[-0.48px] text-[#101036]">Another pet</b>
+                <span className="text-[14px] leading-5 tracking-[-0.47px] text-[#514b7a]">Not in your profile.</span>
+              </span>
+              <PhoneArrow />
+            </Link>
+          </li>
+        </ul>
+        <div className="hidden grid-cols-1 gap-3 md:grid md:grid-cols-2 xl:hidden">
           {s.pets.map((p) => {
             const lost = petStatus(s, p).kind === "lost"
             return (

@@ -91,9 +91,21 @@ const DEMO_NOW: Record<string, string> = {
   "lx-17": "Taken home by the finder",
 }
 
+/** Demo only: the dachshunds, so a dachshund marked lost today has something to compare — one found and one spotted
+    this morning (they match a pet lost today), three spotted a day or two ago (they match only an earlier date, and the
+    black one never matches a reddish one). Kept here because the imported set is generated. */
+const DEMO_FIX: Record<string, Partial<PetReport>> = {
+  "lx-01": { status: "sighted" },
+  "lx-02": { daysAgo: 0, hour: 8 },
+  "lx-03": { daysAgo: 0, hour: 9 },
+  "lx-06": { status: "sighted" },
+}
+
 /** The reports: the imported Lisbon test set (lib/lost-pets/demo-lisbon.ts). Real reports go here too.
     The older demo set is in git history (commit 1e03ec0) if it's ever needed again. */
-export const REPORTS: PetReport[] = [...DEMO_LISBON].map((r) => ({ ...r, now: r.now ?? (r.status === "found" ? (DEMO_NOW[r.id] ?? null) : null) }))
+export const REPORTS: PetReport[] = [...DEMO_LISBON]
+  .map((r) => ({ ...r, ...DEMO_FIX[r.id] }))
+  .map((r) => ({ ...r, now: r.now ?? (r.status === "found" ? (DEMO_NOW[r.id] ?? null) : null) }))
 
 /** "Rossio, Baixa" — or just the area when a report only gives the area (no landmark, no exact spot). */
 export const whereText = (r: Pick<PetReport, "place" | "area">) => (r.place ? `${r.place}, ${AREAS[r.area].name}` : `${AREAS[r.area].name} (area only)`)

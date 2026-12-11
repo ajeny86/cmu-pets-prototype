@@ -30,6 +30,7 @@ import {
   type HelpKind,
   type LostDraft,
   type SearchMapSettings,
+  type SearchMatch,
   type WorkspaceMsg,
   type WorkspaceTool,
 } from "@/lib/ai/story"
@@ -44,6 +45,7 @@ import {
   candidates,
   clean,
   closeSearch,
+  completeSearch,
   ensureSearch,
   findPotentialMatches,
   lostOf,
@@ -134,7 +136,8 @@ import {
   useReadAloud,
 } from "@/components/buddy/report-screen"
 import { Badge } from "@/components/ui/badge"
-import { useXl } from "@/lib/use-xl"
+import { usePhone, useXl } from "@/lib/use-xl"
+import { markReportChosen } from "@/lib/drafts"
 import { Button } from "@/components/ui/button"
 
 type Groups = ReturnType<typeof matchGroups>
@@ -147,6 +150,11 @@ const nameOrKind = (d: LostDraft) =>
   d.pet?.trim() || `your ${speciesOf(d) ?? "pet"}`
 
 /* ---------- the page ---------- */
+
+/** "Check again" anywhere on this page: the check runs right here (the plate shows "Checking for matches…"), never
+    on the Searching screen — that one is only for the first, longer search after publishing. */
+const RECHECK_EVENT = "buddy:recheck-here"
+const recheckHere = () => window.dispatchEvent(new Event(RECHECK_EVENT))
 
 export function SearchWorkspace() {
   const { s, d, ready, router } = useOpenSearch(false)
@@ -190,12 +198,18 @@ export function SearchWorkspace() {
     return running.current
   }
   useEffect(() => {
+    const on = () => void check()
+    window.addEventListener(RECHECK_EVENT, on)
+    return () => window.removeEventListener(RECHECK_EVENT, on)
+  })
+  useEffect(() => {
     if (!ready || !center || auto.current || !needsAutoCheck(getState().draft))
       return
     auto.current = true
     check()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map's centre is known
   }, [ready, center])
+  const phone = usePhone()
 
   if (!ready) return null
   const base = d.lostPin ?? center
@@ -223,7 +237,7 @@ export function SearchWorkspace() {
       if (window.matchMedia("(min-width: 1024px)").matches)
         window.dispatchEvent(new Event(PUBLISH_EVENT))
       else router.push(SEARCH.publish)
-    } else if (t === "recheck") router.push(SEARCH.searching)
+    } else if (t === "recheck") check()
     else
       document
         .getElementById(`ws-${t}`)
@@ -237,109 +251,122 @@ export function SearchWorkspace() {
     // computer (≥ 1280 px): Desktop · redis D · L12 / S04b (Figma 1243:4035, 1243:4333) — the report and the matches
     // side by side, the steps and the post/poster on glass panels, Clue's invitation at the foot of the page
     // (Figma 1692:4226: every block 28 px apart, from the back link down)
-    <div className="flex flex-col gap-5 pb-20 md:pb-24 lg:gap-6 lg:pb-40 xl:gap-7 xl:pb-44">
-      <BackLink href="/" className="xl:leading-[23px]">
-        Home
-      </BackLink>
-      {/* "My pet is found" belongs to the search, so it sits with its title: under the status on a phone, beside the title on a wide screen.
-          On a computer the status moves under the report, in one line, and the title gets a line of its own under it. */}
-      <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6 xl:max-w-[1180px]">
-        <header className="flex min-w-0 flex-col gap-2 xl:gap-2 xl:pt-0">
-          <h1 className="text-h1 max-md:text-[26px] max-md:leading-[32px] max-md:font-bold max-md:tracking-[-0.5px] max-md:text-[#10288b] lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px] xl:text-[#10288b]">
-            Search for {nameOrKind(d)}
-          </h1>
-          <p className="hidden text-[17px] leading-[24px] text-muted-foreground max-md:block max-md:text-[15px] max-md:leading-[22px] max-md:text-d-secondary lg:block xl:text-[16px] xl:leading-[24px] xl:font-normal xl:text-d-secondary">
-            <span className="max-md:hidden xl:hidden">
-              Manage your search and find help nearby.
-            </span>
-            <span className="hidden max-md:inline xl:inline">
-              Review matches, explore nearby reports and find help.
-            </span>
-          </p>
-          <div className="flex flex-col gap-2 max-md:hidden lg:hidden">
-            <Publication d={d} />
-            <SearchStatus
-              d={d}
-              groups={groups}
-              checking={checking}
-              onOpen={openMatches}
-            />
-          </div>
-        </header>
-        <Button
-          variant="green"
-          size="sm"
-          className={cn(
-            "h-10 shrink-0 px-5 md:mt-2 lg:h-11 lg:px-6 lg:text-[15px] xl:mt-0 xl:h-12 xl:w-[240px] xl:rounded-[14px] xl:text-[16px]",
-            // green glass, like the navy glass of the main buttons (components/ui/glass.ts); the phone too
-            GLASS_GREEN,
-            PHONE_GLASS_GREEN
-          )}
-          onClick={() => setDialog("found")}
-        >
-          My pet is found
-        </Button>
-      </div>
-
-      <h2 className="hidden text-section lg:mt-2 lg:block lg:text-[24px] lg:leading-[28px] xl:hidden">
-        Your report
-      </h2>
-      {/* computer: the report card (300) and the matches card side by side; what the report opens spans both */}
-      <div className="contents xl:grid xl:max-w-[1180px] xl:grid-cols-[300px_minmax(0,848px)] xl:gap-x-8 xl:gap-y-7">
-        <ReportSummary
+    // the phone: Figma's font for this page (M · 01 · Home is set in Manrope)
+    <div className="flex flex-col gap-5 pb-20 max-md:font-(family-name:--font-manrope) md:pb-24 lg:gap-6 lg:pb-40 xl:gap-7 xl:pb-44">
+      {phone ? (
+        <PhoneTop
           d={d}
-          onShare={() => setDialog("share")}
-          onClose={() => setDialog("close")}
+          groups={groups}
+          checking={checking}
+          onFound={() => setDialog("found")}
+          onOpen={openMatches}
         />
-        {/* computer: green only when there are potential matches; none yet (or not checked) — lilac glass
-            (Figma 1571:5091) */}
-        {/* the same glass plate (globals.css glass-card), without a hover of its own: only its buttons are pressed */}
-        <div
-          style={(() => {
-            const tint =
-              !checking &&
-              groups.fresh.length +
-                groups.saved.length +
-                groups.unreviewed.length >
-                0
-                ? "#cdeadb"
-                : "#dfd9fc"
-            return {
-              "--glass": tint,
-              "--glass-hover": tint,
-            } as React.CSSProperties
-          })()}
-          className={cn(
-            // glass-card itself, not xl:glass-card: the class Home's cards already use, so every browser has it;
-            // below a computer the plate is switched off again (the row there has no plate)
-            "glass-card hidden flex-col gap-1.5 max-md:flex max-md:rounded-[24px] max-md:p-5 lg:flex xl:col-start-2 xl:row-start-1 xl:min-h-[230px] xl:gap-4 xl:rounded-[24px] xl:p-[23px]",
-            // the tablet has no plate (the phone has it, as the computer)
-            "md:max-xl:overflow-visible md:max-xl:border-0 md:max-xl:bg-none md:max-xl:shadow-none md:max-xl:hover:border-0 md:max-xl:hover:bg-none md:max-xl:hover:shadow-none"
-          )}
-        >
-          <span className="contents max-md:hidden xl:hidden">
-            <SearchStatus
-              d={d}
-              groups={groups}
-              checking={checking}
-              onOpen={openMatches}
-              row
-            />
-          </span>
-          <DeskStatus
-            d={d}
-            groups={groups}
-            checking={checking}
-            onOpen={openMatches}
-          />
-          {d.submitted && <Publication d={d} />}
-        </div>
-        {searchOutdated(d) && (
-          <div className="contents xl:col-span-2 xl:block">
-            <Outdated />
+      ) : (
+        <>
+          <BackLink href="/" className="xl:leading-[23px]">
+            Home
+          </BackLink>
+          {/* "My pet is found" belongs to the search, so it sits with its title: under the status on a phone, beside the title on a wide screen.
+          On a computer the status moves under the report, in one line, and the title gets a line of its own under it. */}
+          <div className="flex flex-col items-start gap-4 md:flex-row md:justify-between md:gap-6 xl:max-w-[1180px]">
+            <header className="flex min-w-0 flex-col gap-2 xl:gap-2 xl:pt-0">
+              <h1 className="text-h1 max-md:text-[26px] max-md:leading-[32px] max-md:font-bold max-md:tracking-[-0.5px] max-md:text-[#10288b] lg:text-[40px] lg:leading-[44px] lg:tracking-[-1.2px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px] xl:text-[#10288b]">
+                Search for {nameOrKind(d)}
+              </h1>
+              <p className="hidden text-[17px] leading-[24px] text-muted-foreground max-md:block max-md:text-[15px] max-md:leading-[22px] max-md:text-d-secondary lg:block xl:text-[16px] xl:leading-[24px] xl:font-normal xl:text-d-secondary">
+                <span className="max-md:hidden xl:hidden">
+                  Manage your search and find help nearby.
+                </span>
+                <span className="hidden max-md:inline xl:inline">
+                  Review matches, explore nearby reports and find help.
+                </span>
+              </p>
+              <div className="flex flex-col gap-2 max-md:hidden lg:hidden">
+                <Publication d={d} />
+                <SearchStatus
+                  d={d}
+                  groups={groups}
+                  checking={checking}
+                  onOpen={openMatches}
+                />
+              </div>
+            </header>
+            <Button
+              variant="green"
+              size="sm"
+              className={cn(
+                "h-10 shrink-0 px-5 md:mt-2 lg:h-11 lg:px-6 lg:text-[15px] xl:mt-0 xl:h-12 xl:w-[240px] xl:rounded-[14px] xl:text-[16px]",
+                // green glass, like the navy glass of the main buttons (components/ui/glass.ts); the phone too
+                GLASS_GREEN,
+                PHONE_GLASS_GREEN
+              )}
+              onClick={() => setDialog("found")}
+            >
+              My pet is found
+            </Button>
           </div>
-        )}
-      </div>
+
+          <h2 className="hidden text-section lg:mt-2 lg:block lg:text-[24px] lg:leading-[28px] xl:hidden">
+            Your report
+          </h2>
+          {/* computer: the report card (300) and the matches card side by side; what the report opens spans both */}
+          <div className="contents xl:grid xl:max-w-[1180px] xl:grid-cols-[300px_minmax(0,848px)] xl:gap-x-8 xl:gap-y-7">
+            <ReportSummary
+              d={d}
+              onShare={() => setDialog("share")}
+              onClose={() => setDialog("close")}
+            />
+            {/* computer: green only when there are potential matches; none yet (or not checked) — lilac glass
+            (Figma 1571:5091) */}
+            {/* the same glass plate (globals.css glass-card), without a hover of its own: only its buttons are pressed */}
+            <div
+              style={(() => {
+                const tint =
+                  !checking &&
+                  groups.fresh.length +
+                    groups.saved.length +
+                    groups.unreviewed.length >
+                    0
+                    ? "#cdeadb"
+                    : "#dfd9fc"
+                return {
+                  "--glass": tint,
+                  "--glass-hover": tint,
+                } as React.CSSProperties
+              })()}
+              className={cn(
+                // glass-card itself, not xl:glass-card: the class Home's cards already use, so every browser has it;
+                // below a computer the plate is switched off again (the row there has no plate)
+                "glass-card hidden flex-col gap-1.5 max-md:flex max-md:rounded-[24px] max-md:p-5 lg:flex xl:col-start-2 xl:row-start-1 xl:min-h-[230px] xl:gap-4 xl:rounded-[24px] xl:p-[23px]",
+                // the tablet has no plate (the phone has it, as the computer)
+                "md:max-xl:overflow-visible md:max-xl:border-0 md:max-xl:bg-none md:max-xl:shadow-none md:max-xl:hover:border-0 md:max-xl:hover:bg-none md:max-xl:hover:shadow-none"
+              )}
+            >
+              <span className="contents max-md:hidden xl:hidden">
+                <SearchStatus
+                  d={d}
+                  groups={groups}
+                  checking={checking}
+                  onOpen={openMatches}
+                  row
+                />
+              </span>
+              <DeskStatus
+                d={d}
+                groups={groups}
+                checking={checking}
+                onOpen={openMatches}
+              />
+              {d.submitted && <Publication d={d} />}
+            </div>
+            {searchOutdated(d) && (
+              <div className="contents xl:col-span-2 xl:block">
+                <Outdated />
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {/* one page, in the order to work through it; Clue in the bottom right corner for questions.
           On a computer a thin line parts the steps from what's nearby. */}
@@ -347,12 +374,17 @@ export function SearchWorkspace() {
           and poster, then "Haven't found your pet yet?" with the further steps */}
       <div className="flex flex-col gap-10 lg:gap-8 xl:mt-5 xl:gap-12">
         <div className="flex flex-col gap-10 max-md:contents lg:gap-0 lg:border-t lg:border-line lg:pt-8 xl:contents">
-          <div className="flex flex-col max-md:order-3 max-md:gap-4 xl:order-3 xl:gap-7">
+          <div
+            className={cn(
+              "flex flex-col max-md:order-3 max-md:gap-5 xl:order-3 xl:gap-7",
+              PHONE_CARD
+            )}
+          >
             <div className="hidden max-md:flex max-md:flex-col max-md:gap-1 xl:flex xl:flex-col xl:gap-2">
-              <h2 className="text-[24px] leading-[32px] font-bold text-d-title max-md:text-[22px] max-md:leading-[28px]">
+              <h2 className="text-[24px] leading-[32px] font-bold text-d-title max-md:text-[18px] max-md:leading-7 max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133]">
                 Haven’t found your pet yet?
               </h2>
-              <p className="text-[16px] leading-[24px] text-d-secondary max-md:text-[15px] max-md:leading-[22px]">
+              <p className="text-[16px] leading-[24px] text-d-secondary max-md:mt-1 max-md:text-[13.5px] max-md:leading-[19px] max-md:text-[#514b7a]">
                 Here are more ways to help {nameOrKind(d)} get home.
               </p>
             </div>
@@ -380,6 +412,183 @@ export function SearchWorkspace() {
         open={dialog === "found"}
         onClose={() => setDialog(null)}
       />
+    </div>
+  )
+}
+
+/** The phone (Figma M · 01 · Home, 2079:14826): back to My pets with Found on the right, the report in one card, then
+    the potential matches in one lilac row with Clue. */
+function PhoneTop({
+  d,
+  groups,
+  checking,
+  onFound,
+  onOpen,
+}: {
+  d: LostDraft
+  groups: Groups
+  checking: boolean
+  onFound: () => void
+  onOpen: () => void
+}) {
+  const x = d.search
+  const { fresh, saved, unreviewed } = groups
+  const total = fresh.length + saved.length + unreviewed.length
+  const title = d.pet?.trim() || `Your ${speciesOf(d) ?? "pet"}`
+  const when = field(d, "time").v
+  const where = [field(d, "lost").v, field(d, "city").v]
+    .filter(Boolean)
+    .join(", ")
+  const label = checking
+    ? "Checking for matches…"
+    : x?.error
+      ? "Search unavailable"
+      : !x?.ranAt
+        ? "Not checked for matches yet"
+        : fresh.length
+          ? plural(fresh.length, "new potential match")
+          : saved.length
+            ? `${plural(saved.length, "saved match")} to check`
+            : unreviewed.length
+              ? `${plural(unreviewed.length, "potential match")} to check`
+              : "No potential matches yet"
+  const sub = checking
+    ? ""
+    : x?.error
+      ? "Tap to try again"
+      : !x?.ranAt
+        ? "Tap to check now"
+        : ""
+  const rowCls =
+    "flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-[18px] bg-[#f8f7ff] py-2.5 pr-3 pl-3.5 text-left shadow-[0_10px_14px_rgb(16_40_139/0.1)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765f9a]"
+  const rowBody = (
+    <>
+      <Clue
+        state={checking ? "loading" : total ? "search" : "empty"}
+        width={46}
+        alt=""
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <b
+          className={cn(
+            "text-[16px] leading-[22px] font-bold text-[#0b1d66]",
+            x?.error && !checking && "text-[#8120bd]"
+          )}
+        >
+          {label}
+        </b>
+        {sub && (
+          <span className="text-[12.5px] leading-[17px] text-[#514b7a]">
+            {sub}
+          </span>
+        )}
+      </span>
+      {!checking && (
+        <span
+          aria-hidden
+          className="grid size-[42px] shrink-0 place-items-center rounded-full bg-white text-[#0b1d66] shadow-[0_6px_7px_rgb(16_40_139/0.3)]"
+        >
+          <ArrowRightIcon size={18} />
+        </span>
+      )}
+    </>
+  )
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <BackLink href="/pets" className="text-[#514b7a]">
+          My pets
+        </BackLink>
+        <button
+          type="button"
+          onClick={onFound}
+          aria-label="My pet is found"
+          className="h-9 shrink-0 cursor-pointer rounded-[12px] bg-[#b08be4] px-4 text-[13px] font-semibold text-[#0b1d66] shadow-[0_4px_8px_rgb(129_32_189/0.25)] outline-none hover:bg-[#a37ad9] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+        >
+          Found
+        </button>
+      </div>
+      <article className="flex items-center gap-4 rounded-[18px] bg-white p-4 shadow-[0_10px_14px_rgb(16_40_139/0.1)]">
+        {d.lostPhoto ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL or the profile photo)
+          <img
+            src={d.lostPhoto}
+            alt=""
+            className="size-[64px] shrink-0 rounded-[14px] object-cover"
+          />
+        ) : (
+          <ReportThumb
+            photo={null}
+            any
+            size={64}
+            className="size-[64px] shrink-0 rounded-[14px] bg-[#f1ebfc] [&_img]:size-8"
+          />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-start gap-2.5">
+            <b className="min-w-0 truncate text-[16px] leading-6 font-bold text-[#0b1d66]">
+              {title}
+            </b>
+            <StatusTag status="lost" compact>
+              Lost
+            </StatusTag>
+            <Link
+              href={REPORT_PATH}
+              onClick={() => markReportChosen()}
+              className="mt-0.5 ml-auto shrink-0 text-[12px] leading-5 font-bold text-[#0b1d66] underline underline-offset-2"
+            >
+              Review & edit
+            </Link>
+          </div>
+          {when && (
+            <span className="text-[12px] leading-[17px] text-[#514b7a]">
+              {when}
+            </span>
+          )}
+          <span className="text-[12px] leading-[17px] text-[#514b7a]">
+            {where || "Place not set"}
+          </span>
+          {!d.submitted && (
+            <span className="text-[12px] leading-[17px] text-[#514b7a]">
+              Not published yet ·{" "}
+              <Link
+                href={SEARCH.publish}
+                className="font-bold text-[#0b1d66] underline underline-offset-2"
+              >
+                Publish
+              </Link>
+            </span>
+          )}
+        </div>
+      </article>
+      {total && !checking ? (
+        <button type="button" onClick={onOpen} className={rowCls}>
+          {rowBody}
+        </button>
+      ) : checking ? (
+        <div role="status" className={cn(rowCls, "cursor-default")}>
+          {rowBody}
+        </div>
+      ) : (
+        <button type="button" onClick={recheckHere} className={rowCls}>
+          {rowBody}
+        </button>
+      )}
+      {/* check again by hand, whatever the result (new reports come in all the time) */}
+      {!checking && !!x?.ranAt && !x?.error && (
+        <p className="-mt-2 flex flex-wrap items-center gap-x-1.5 px-1 text-[12.5px] leading-[17px] text-[#514b7a]">
+          {/* nothing found: one small line, not a whole screen; always the date and time of the last check */}
+          {!total && <span className="w-full">We didn’t find anyone. Try again later.</span>}
+          Last checked{" "}
+          {new Date(x.ranAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} ·
+          <button type="button" onClick={recheckHere}
+            className="cursor-pointer font-bold text-[#0b1d66] underline underline-offset-2"
+          >
+            Check again
+          </button>
+        </p>
+      )}
+      {searchOutdated(d) && <Outdated />}
     </div>
   )
 }
@@ -523,25 +732,23 @@ function SearchStatus({
           )}
         >
           Last checked {fmtWhen(x.ranAt).toLowerCase()} ·{" "}
-          <Link
-            href={SEARCH.searching}
-            className="font-bold text-green underline underline-offset-2"
+          <button type="button" onClick={recheckHere}
+            className="cursor-pointer font-bold text-green underline underline-offset-2"
           >
             Check again
-          </Link>
+          </button>
         </span>
       )}
       {(x?.error || !x?.ranAt) && !checking && (
-        <Link
-          href={SEARCH.searching}
-          className={cn(
+        <button type="button" onClick={recheckHere}
+          className={cn("cursor-pointer", 
             textBtn,
             "mt-1 self-start text-green",
             row && "mt-0 text-[14.5px] underline"
           )}
         >
           {x?.error ? "Try again" : "Check for matches"}
-        </Link>
+        </button>
       )}
     </div>
   )
@@ -610,15 +817,14 @@ function DeskStatus({
           {title}
         </b>
         {quietCheck && (
-          <Link
-            href={SEARCH.searching}
+          <button type="button" onClick={recheckHere}
             aria-label="Check again for matches"
             title="Check again"
             className="-my-1 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full transition-colors outline-none hover:bg-white/50 focus-visible:shadow-[inset_0_0_0_3px_#765f9a]"
             style={{ color: "#10288b" }}
           >
             <RefreshCw className="size-5" strokeWidth={2.2} aria-hidden />
-          </Link>
+          </button>
         )}
       </div>
       {sub && (
@@ -651,12 +857,11 @@ function DeskStatus({
           ) : null}
           {/* never checked, or the check failed: checking is the main action */}
           {!quietCheck && (
-            <Link
-              href={SEARCH.searching}
-              className={cn(deskBtn.primary, "w-[220px]")}
+            <button type="button" onClick={recheckHere}
+              className={cn("cursor-pointer", deskBtn.primary, "w-[220px]")}
             >
               {x?.error ? "Try again" : "Check for matches"}
-            </Link>
+            </button>
           )}
         </div>
       ) : null}
@@ -742,8 +947,13 @@ const CARD_LINK = cn(DESK_LINK, "gap-2 text-[15px] leading-[22px]")
     ≥ 1280 px only), a size smaller — so the search workspace looks as on the computer */
 const PHONE_GLASS_GREEN =
   "max-md:h-11 max-md:w-full max-md:rounded-[14px] max-md:border max-md:border-[rgb(255_255_255/0.3)] max-md:bg-[linear-gradient(180deg,rgb(56_168_104/0.9),rgb(23_130_68/0.96))] max-md:text-[15px] max-md:font-bold max-md:text-white max-md:shadow-[0_4px_12px_rgb(23_130_68/0.22),inset_0_1px_0_rgb(255_255_255/0.32)] max-md:active:bg-[linear-gradient(180deg,rgb(24_116_62/0.95),rgb(14_96_50/0.98))]"
-const PHONE_GLASS_SECONDARY =
-  "max-md:rounded-[12px] max-md:border max-md:border-[rgb(148_140_170/0.35)] max-md:bg-transparent max-md:bg-[linear-gradient(180deg,rgb(255_255_255/0.78),rgb(234_232_241/0.7))] max-md:text-[14px] max-md:font-bold max-md:text-[#10288b] max-md:shadow-[0_2px_8px_rgb(81_75_122/0.1),inset_0_1px_0_rgb(255_255_255/0.7)] max-md:backdrop-blur-[12px] max-md:active:bg-[linear-gradient(180deg,rgb(140_110_216/0.9),rgb(117_86_200/0.94))] max-md:active:text-white"
+/** The phone's lilac plate (the matches row, post or poster): the map section and the last steps sit on it too. */
+const PHONE_CARD =
+  "max-md:rounded-[18px] max-md:bg-[#f8f7ff] max-md:p-4 max-md:shadow-[0_10px_14px_rgb(16_40_139/0.1)]"
+
+/** The phone's secondary actions, as on the earlier pages (Remove photo, Delete draft): white, a lilac edge, navy words. */
+const PHONE_PILL =
+  "max-md:rounded-[12px] max-md:border max-md:border-[#dfd9fc] max-md:bg-white max-md:bg-none max-md:text-[13px] max-md:font-semibold max-md:text-[#0b1d66] max-md:shadow-none max-md:hover:bg-[#f8f7ff]"
 
 function ReportSummary({
   d,
@@ -1184,7 +1394,6 @@ function SectionHead({
 }
 
 function MatchesSection({ d, groups }: ToolProps) {
-  const router = useRouter()
   const { fresh, unreviewed } = groups
   const outdated = searchOutdated(d)
   return (
@@ -1220,7 +1429,7 @@ function MatchesSection({ d, groups }: ToolProps) {
         <Button
           variant="green"
           className="self-start"
-          onClick={() => router.push(SEARCH.searching)}
+          onClick={recheckHere}
         >
           {d.search?.ranAt ? "Check for matches again" : "Check for matches"}
         </Button>
@@ -1239,8 +1448,37 @@ function MatchesSection({ d, groups }: ToolProps) {
 const BACK_BTN =
   "flex h-11 items-center gap-2 self-start rounded-full border border-line bg-white px-5 text-[15px] font-bold text-navy hover:bg-tint xl:h-12 xl:rounded-[12px] xl:border-[#c7cad5] xl:px-6 xl:text-[16px] xl:hover:bg-[#f6f3fc]"
 
+/** A check for matches run on the page it's asked on (the matches page has no map to wait for: the report's pin, or the
+    place it names). "Check again" anywhere on the page sends RECHECK_EVENT here. */
+function useCheckHere() {
+  const [checking, setChecking] = useState(false)
+  const running = useRef<Promise<void> | null>(null)
+  const check = () => {
+    if (running.current) return running.current
+    setChecking(true)
+    const now = getState().draft
+    running.current = (now.lostPin ? Promise.resolve(now.lostPin) : centerFor(now))
+      .then((ll) => findPotentialMatches(now, ll))
+      .then((found) => saveSearchResult(found))
+      .catch(() => saveSearchResult(null, "Matching failed"))
+      .finally(() => {
+        running.current = null
+        setChecking(false)
+      })
+    return running.current
+  }
+  useEffect(() => {
+    const on = () => void check()
+    window.addEventListener(RECHECK_EVENT, on)
+    return () => window.removeEventListener(RECHECK_EVENT, on)
+  })
+  return checking
+}
+
 export function WorkspaceMatches() {
   const { s, d, ready } = useOpenSearch()
+  const checking = useCheckHere()
+  const [found, setFound] = useState(false)
   if (!ready) return null
   const groups = matchGroups(d.search, (k) => !!unavailable(s, k))
   const p: ToolProps = { d, s, base: null, groups, onTool: () => {} }
@@ -1252,7 +1490,10 @@ export function WorkspaceMatches() {
       {/* computer: the same Potential matches page as before publishing (Figma D · L07): every match the search still
         offers, saved ones with a filled bookmark */}
       <DeskMatches matches={all} outdated={searchOutdated(d)} />
-      <div className="flex flex-col gap-6 xl:hidden">
+      {/* a phone (Figma M · L07 · Potential matches, 2079:15901) */}
+      <PhoneMatchesPage d={d} all={all} back={back} checking={checking} onFound={() => setFound(true)} />
+      <CompleteDialog open={found} onClose={() => setFound(false)} />
+      <div className="flex flex-col gap-6 max-md:hidden xl:hidden">
         <Link href={SEARCH.workspace} className={BACK_BTN}>
           ‹ Back to {back}
         </Link>
@@ -1263,6 +1504,98 @@ export function WorkspaceMatches() {
         </Link>
       </div>
     </>
+  )
+}
+
+function PhoneMatchesPage({
+  d,
+  all,
+  back,
+  checking,
+  onFound,
+}: {
+  d: LostDraft
+  all: SearchMatch[]
+  back: string
+  checking: boolean
+  onFound: () => void
+}) {
+  const s = useBuddy()
+  const n = all.filter((m) => !unavailable(s, m.key)).length
+  const x = d.search
+  return (
+    <div className="flex flex-col gap-6 font-(family-name:--font-manrope) md:hidden">
+      <div className="flex flex-col gap-4">
+        <BackLink href={SEARCH.workspace} className="text-[13px] font-semibold text-[#514b7a]">
+          {back}
+        </BackLink>
+        <div className="flex flex-col gap-2">
+          <h1 className="text-[18px] leading-6 font-semibold tracking-[-0.44px] text-[#050133]">Potential matches</h1>
+          <p className="text-[14px] leading-5 text-[#514b7a]">
+            {checking
+              ? "Checking for matches…"
+              : n
+                ? `I’ve found ${n} animal${n > 1 ? "s" : ""} that could be your pet. Take a look at the results.`
+                : x?.ranAt
+                  ? "We didn’t find anyone. Try again later."
+                  : "Not checked for matches yet."}
+          </p>
+        </div>
+      </div>
+      {searchOutdated(d) && <Outdated />}
+      {all.length > 0 && <MatchList matches={all} />}
+      {/* when it was last checked, and the way to check again right here */}
+      {!checking && (
+        <p className="-mt-2 flex flex-wrap items-center gap-x-1.5 px-1 text-[12.5px] leading-[17px] text-[#514b7a]">
+          {x?.ranAt ? (
+            <>
+              Last checked{" "}
+              {new Date(x.ranAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} ·
+            </>
+          ) : null}
+          <button type="button" onClick={recheckHere} className="cursor-pointer font-bold text-[#0b1d66] underline underline-offset-2">
+            {x?.ranAt ? "Check again" : "Check for matches"}
+          </button>
+        </p>
+      )}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-[17px] leading-6 font-bold text-[#0b1d66]">Still haven’t found your pet?</h2>
+        <p className="text-[13.5px] leading-[19px] text-[#514b7a]">
+          {d.submitted
+            ? "Keep going with your search: share it and ask at vets, shelters and pet shops nearby."
+            : "Publish your report so more people can help you find your pet."}
+        </p>
+        <Link
+          href={d.submitted ? SEARCH.workspace : SEARCH.publish}
+          className="mt-1 flex h-12 items-center justify-center rounded-[24px] bg-[#0b1d66] text-[15px] font-semibold text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)] outline-none focus-visible:shadow-[0_0_0_3px_#765f9a]"
+        >
+          {d.submitted ? `Back to ${back}` : "Publish my report"}
+        </Link>
+        {!d.submitted && (
+          <Link
+            href={SEARCH.workspace}
+            className="flex h-12 items-center justify-center rounded-[24px] bg-white text-[15px] font-semibold text-[#0b1d66] shadow-[0_4px_6px_rgb(16_40_139/0.07)] outline-none focus-visible:shadow-[0_0_0_3px_#765f9a]"
+          >
+            Back to {back}
+          </Link>
+        )}
+        <div className="mt-1 flex items-center justify-between gap-3 px-1">
+          <Link href={REPORT_PATH} onClick={() => markReportChosen()} className="text-[13.5px] font-bold text-[#0b1d66]">
+            View & edit report
+          </Link>
+          <button
+            type="button"
+            onClick={onFound}
+            className="h-10 cursor-pointer rounded-[14px] bg-[#e7dffa] px-4 text-[15px] font-semibold text-[#0b1d66] outline-none focus-visible:shadow-[0_0_0_3px_#765f9a]"
+          >
+            My pet is found
+          </button>
+        </div>
+        <p className="mt-1 text-center text-[12px] leading-4 text-[#514b7a]">
+          Clue only suggests animals that could be your pet — you decide whether it’s yours.
+        </p>
+      </section>
+    </div>
   )
 }
 
@@ -1297,61 +1630,61 @@ function SharingSection({ onTool }: { onTool: (t: WorkspaceTool) => void }) {
   return (
     // the phone: the computer's blue glass plate (DeskSharing), its two formats as its buttons
     <section
+      id="ws-share"
       style={BLUE_GLASS}
-      className="flex flex-col gap-3 max-md:glass-card max-md:gap-4 max-md:rounded-[24px] max-md:p-5 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8"
+      className="flex scroll-mt-24 flex-col gap-3 max-md:gap-0 lg:mt-3 lg:gap-0 lg:border-t lg:border-line lg:pt-8"
     >
-      <SectionHead
-        id="ws-share"
-        title={
-          <>
-            <span className="max-md:hidden">
-              Help more people find your pet
-            </span>
-            <span className="hidden max-md:inline">
-              Create a post or printable poster
-            </span>
-          </>
-        }
-        titleClass="max-md:text-[18px] max-md:leading-[26px] max-md:font-bold max-md:text-d-title lg:text-[24px] lg:leading-[28px] xl:leading-[32px] xl:font-bold xl:text-d-title"
-        textClass="max-md:mt-1 max-md:text-[15px] max-md:leading-[22px] max-md:text-d-secondary lg:text-[15px] lg:leading-[21px] lg:text-sub xl:mt-3 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary"
-      >
-        <span className="max-md:hidden lg:hidden">
-          A square post for social media and an A4 poster to print — both made
-          from your report.
-        </span>
-        <span className="hidden max-md:inline">
-          Create a ready-to-share post or a printable poster from your report.
-        </span>
-        <span className="hidden lg:inline">
-          Create sharing materials from your report.
-        </span>
-      </SectionHead>
+      <div className="max-md:hidden">
+        <SectionHead
+          title={
+            <>
+              <span className="max-md:hidden">
+                Help more people find your pet
+              </span>
+              <span className="hidden max-md:inline">
+                Create a post or printable poster
+              </span>
+            </>
+          }
+          titleClass="max-md:text-[18px] max-md:leading-7 max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133] lg:text-[24px] lg:leading-[28px] xl:leading-[32px] xl:font-bold xl:text-d-title"
+          textClass="max-md:mt-2 max-md:text-[13.5px] max-md:leading-[19px] max-md:text-[#514b7a] lg:text-[15px] lg:leading-[21px] lg:text-sub xl:mt-3 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary"
+        >
+          <span className="max-md:hidden lg:hidden">
+            A square post for social media and an A4 poster to print — both made
+            from your report.
+          </span>
+          <span className="hidden max-md:inline">
+            Create a ready-to-share post or a printable poster from your report.
+          </span>
+          <span className="hidden lg:inline">
+            Create sharing materials from your report.
+          </span>
+        </SectionHead>
+      </div>
       <Button
         className="self-start max-md:hidden lg:hidden"
         onClick={() => onTool("share")}
       >
         Make a post or poster
       </Button>
-      <div className="hidden flex-col gap-3 max-md:flex">
+      {/* the phone: a lilac plate (as the matches row above the map) — what it is, then its button */}
+      <div className="hidden flex-col gap-3 rounded-[18px] bg-[#f8f7ff] p-4 shadow-[0_10px_14px_rgb(16_40_139/0.1)] max-md:flex">
+        <span className="flex flex-col gap-1">
+          <b className="text-[18px] leading-7 font-semibold tracking-[-0.44px] text-[#050133]">
+            Create a post or poster
+          </b>
+          <span className="text-[13.5px] leading-[19px] text-[#514b7a]">
+            Ready-made from your report.
+          </span>
+        </span>
+        {/* one button: the post and the poster open in the same place */}
         <button
           type="button"
           onClick={() => onTool("share")}
-          className={cn(
-            "inline-flex h-11 cursor-pointer items-center justify-center",
-            PHONE_GLASS_SECONDARY
-          )}
+          // as the first step's "Publish report": small, navy
+          className="inline-flex h-9 cursor-pointer items-center self-start rounded-[12px] bg-[#0b1d66] px-4 text-[13px] font-semibold text-white outline-none hover:bg-[#10288b] focus-visible:shadow-[0_0_0_3px_#765f9a]"
         >
-          Post for social media
-        </button>
-        <button
-          type="button"
-          onClick={() => onTool("poster")}
-          className={cn(
-            "inline-flex h-11 cursor-pointer items-center justify-center",
-            PHONE_GLASS_SECONDARY
-          )}
-        >
-          Poster for printing
+          Make a post or poster
         </button>
       </div>
 
@@ -2083,6 +2416,8 @@ type RouteAsk = {
   pin?: boolean
   /** Asked in Clue's chat: draw it, but stay in the chat — Clue's answer links to the map. */
   quiet?: boolean
+  /** The places list's Cancel: take the route off the map. */
+  end?: boolean
 }
 const askRoute = (a: RouteAsk) =>
   window.dispatchEvent(new CustomEvent<RouteAsk>(ROUTE_EVENT, { detail: a }))
@@ -2106,34 +2441,83 @@ function Route({
   pin,
   className,
   after,
+  fold,
 }: {
   to: LatLng
   label: string
   pin?: boolean
   className?: string
   after?: () => void
+  /** the phone's list of places: "Get directions" first, the ways there under it once asked */
+  fold?: boolean
 }) {
+  const [open, setOpen] = useState(!fold)
+  const [picked, setPicked] = useState<TravelMode | null>(null)
+  if (!open)
+    return (
+      <div className={className}>
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+          className={cn(
+            "inline-flex h-9 cursor-pointer items-center px-4",
+            PHONE_PILL
+          )}
+        >
+          Get directions
+        </button>
+      </div>
+    )
   return (
     <div
       className={cn("flex flex-wrap items-center gap-1.5", className)}
       aria-label="Route"
     >
-      <span className="text-[12px] font-bold text-muted-foreground">
+      <span
+        className={cn(
+          "text-[12px] font-bold text-muted-foreground max-md:text-[#514b7a]",
+          fold && "max-md:sr-only"
+        )}
+      >
         Route:
       </span>
       {TRAVEL_MODES.map(([mode, name]) => (
         <button
           key={mode}
           type="button"
+          aria-pressed={fold ? picked === mode : undefined}
           onClick={() => {
+            setPicked(mode)
             askRoute({ ll: to, label, mode, pin })
             after?.()
           }}
-          className="cursor-pointer rounded-full bg-tint px-2.5 py-1 text-[12.5px] font-bold text-navy hover:bg-tint-2"
+          className={cn(
+            "cursor-pointer rounded-full bg-tint px-2.5 py-1 text-[12.5px] font-bold text-navy hover:bg-tint-2",
+            PHONE_PILL,
+            "max-md:h-9 max-md:px-3.5 max-md:py-0",
+            // the way chosen: navy, as the first step's button
+            picked === mode &&
+              "max-md:border-[#0b1d66] max-md:bg-[#0b1d66] max-md:text-white max-md:hover:bg-[#10288b]"
+          )}
         >
           {name}
         </button>
       ))}
+      {/* changed your mind: fold the ways back and take the route off the map */}
+      {fold && (
+        <button
+          type="button"
+          onClick={() => {
+            if (picked) askRoute({ ll: to, label, end: true })
+            setPicked(null)
+            setOpen(false)
+          }}
+          className="h-9 cursor-pointer px-2 text-[13px] font-semibold text-[#0b1d66] underline underline-offset-2"
+        >
+          Cancel
+        </button>
+      )}
     </div>
   )
 }
@@ -2430,6 +2814,9 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   const [dir, setDir] = useState<string | null>(null)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [more, setMore] = useState(false)
+  // the phone (Figma 2079:14826): the three report chips under the map; "Add filters" opens the rest
+  const phone = usePhone()
+  const [addOpen, setAddOpen] = useState(false)
   // "Places to ask" and "Search" start folded: their headings say what's chosen
   const [folds, setFolds] = useState({
     when: false,
@@ -2479,6 +2866,8 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   useEffect(() => {
     const onRoute = (e: Event) => {
       const a = (e as CustomEvent<RouteAsk>).detail
+      // only this place's route: another one on the map stays
+      if (a.end) return void (trip?.label === a.label && endTrip())
       if (!a.mode) {
         endTrip()
         setDrop(a.ll)
@@ -2802,7 +3191,12 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       </button>
     )
   }
-  const tripSheet = trip && <TripSheet t={trips} />
+  const tripSheet = trip && (
+    <TripSheet
+      t={trips}
+      start={base ? { ll: base, label: `where ${n} was last seen` } : undefined}
+    />
+  )
   // the card for the tapped pin — the same on the small map and the big one; a route replaces it
   const card = trip ? (
     tripSheet
@@ -3085,11 +3479,11 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
             )}
           >
             {/* a computer (the big map's bar): Subsection 18/28 SemiBold, what's chosen in the hint grey, a chevron */}
-            <b className="text-[13px] font-extrabold xl:text-[18px] xl:leading-[28px] xl:font-semibold xl:text-[#10288b]">
+            <b className="text-[13px] font-extrabold max-md:text-[14px] max-md:font-bold max-md:text-[#0b1d66] xl:text-[18px] xl:leading-[28px] xl:font-semibold xl:text-[#10288b]">
               {title}
             </b>
             {!open && (
-              <span className="text-[12.5px] text-muted-foreground xl:text-[16px] xl:leading-6 xl:text-[#514b7a]">
+              <span className="text-[12.5px] text-muted-foreground max-md:text-[#514b7a] xl:text-[16px] xl:leading-6 xl:text-[#514b7a]">
                 {fold.summary}
               </span>
             )}
@@ -3115,7 +3509,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         {open && hint && (
           <p
             className={cn(
-              "text-[12.5px] leading-[17px] text-muted-foreground xl:text-[16px] xl:leading-[24px] xl:text-[#514b7a]"
+              "text-[12.5px] leading-[17px] text-muted-foreground max-md:text-[#514b7a] xl:text-[16px] xl:leading-[24px] xl:text-[#514b7a]"
             )}
           >
             {hint}
@@ -3127,7 +3521,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
   }
   /** The map's filters in four groups — reports about animals, when they were found or seen, places to ask, and the search itself —
       under the section title, and the same (smaller) above the full-screen map. */
-  const filters = (onMap: boolean) => {
+  const filters = (onMap: boolean, rest = false) => {
     const row = onMap
       ? // a computer: the page's chips (Label 16/24, 38 high) — the big map's bar looks as the page does
         "flex flex-wrap gap-1 *:px-2.5 *:py-1 *:text-[12px] xl:items-center xl:gap-2 xl:*:h-[34px] xl:*:px-3 xl:*:py-0 xl:*:text-[14px] xl:*:leading-5 xl:*:font-semibold"
@@ -3139,81 +3533,101 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       <div
         className={cn("flex flex-col", onMap ? "gap-2.5" : "gap-4 xl:gap-6")}
       >
-        {group(
-          `Reports about ${many}`,
-          <>
-            <div className={row}>
-              {toggle(
-                set.found,
-                `Found ${many} · taken in`,
-                () => change({ found: !set.found }),
-                "found",
+        {rest && (
+          <div className={row}>
+            {sp &&
+              toggle(
+                !!set.otherSpecies,
+                "Other animals",
+                () => change({ otherSpecies: !set.otherSpecies }),
+                "plain",
                 desk
               )}
-              {toggle(
-                set.spotted,
-                `Spotted ${many} · still out`,
-                () => change({ spotted: !set.spotted }),
-                "spotted",
-                desk
-              )}
-              {/* highlights only: AI matches stay among the found and spotted, marked ✧ */}
-              {toggle(
-                aiOn,
-                "✧ Highlight AI matches",
-                () => change({ ai: !aiOn }),
-                "ai",
-                desk
-              )}
-              <button
-                type="button"
-                aria-expanded={more}
-                onClick={() => setMore(!more)}
-                className={cn(
-                  textBtn,
-                  "px-1 text-[12.5px]",
-                  cn(DESK_LINK_XL, "xl:px-0")
+            {toggle(
+              !!set.unknownSpecies,
+              "Animal not known",
+              () => change({ unknownSpecies: !set.unknownSpecies }),
+              "plain",
+              desk
+            )}
+          </div>
+        )}
+        {!rest &&
+          group(
+            `Reports about ${many}`,
+            <>
+              <div className={row}>
+                {toggle(
+                  set.found,
+                  `Found ${many} · taken in`,
+                  () => change({ found: !set.found }),
+                  "found",
+                  desk
                 )}
-              >
-                <span className="xl:hidden">
-                  {more ? "Fewer filters ▴" : "More filters ▾"}
-                </span>
-                <span className="hidden xl:inline">
-                  {more ? "Fewer filters" : "More filters"}
-                </span>
-              </button>
-            </div>
-            {more && (
-              <>
-                <div className={row}>
-                  {sp &&
-                    toggle(
-                      !!set.otherSpecies,
-                      "Other animals",
-                      () => change({ otherSpecies: !set.otherSpecies }),
+                {toggle(
+                  set.spotted,
+                  `Spotted ${many} · still out`,
+                  () => change({ spotted: !set.spotted }),
+                  "spotted",
+                  desk
+                )}
+                {/* highlights only: AI matches stay among the found and spotted, marked ✧ */}
+                {toggle(
+                  aiOn,
+                  "✧ Highlight AI matches",
+                  () => change({ ai: !aiOn }),
+                  "ai",
+                  desk
+                )}
+                <button
+                  type="button"
+                  aria-expanded={more}
+                  onClick={() => setMore(!more)}
+                  className={cn(
+                    textBtn,
+                    "px-1 text-[12.5px]",
+                    cn(DESK_LINK_XL, "xl:px-0")
+                  )}
+                >
+                  <span className="xl:hidden">
+                    {more ? "Fewer filters ▴" : "More filters ▾"}
+                  </span>
+                  <span className="hidden xl:inline">
+                    {more ? "Fewer filters" : "More filters"}
+                  </span>
+                </button>
+              </div>
+              {more && (
+                <>
+                  <div className={row}>
+                    {sp &&
+                      toggle(
+                        !!set.otherSpecies,
+                        "Other animals",
+                        () => change({ otherSpecies: !set.otherSpecies }),
+                        "plain",
+                        desk
+                      )}
+                    {toggle(
+                      !!set.unknownSpecies,
+                      "Animal not known",
+                      () => change({ unknownSpecies: !set.unknownSpecies }),
                       "plain",
                       desk
                     )}
-                  {toggle(
-                    !!set.unknownSpecies,
-                    "Animal not known",
-                    () => change({ unknownSpecies: !set.unknownSpecies }),
-                    "plain",
-                    desk
-                  )}
-                </div>
-              </>
-            )}
-          </>,
-          <>
-            <b className="font-bold text-navy">Found</b> — someone has taken the
-            animal in: contact them.{" "}
-            <b className="font-bold text-navy">Spotted</b> — only seen there,
-            nobody took it: go to the spot and look around.
-          </>,
-          undefined,
-          dg
-        )}
+                  </div>
+                </>
+              )}
+            </>,
+            <>
+              <b className="font-bold text-navy">Found</b> — someone has taken
+              the animal in: contact them.{" "}
+              <b className="font-bold text-navy">Spotted</b> — only seen there,
+              nobody took it: go to the spot and look around.
+            </>,
+            undefined,
+            dg
+          )}
         {/* its own folded group: when the animal was found or seen — not mixed with which animals */}
         {group(
           `When they were found or seen`,
@@ -3832,19 +4246,25 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
     </div>
   )
   return (
-    <section className="flex flex-col gap-3 lg:gap-5 xl:gap-4">
+    <section
+      className={cn("flex flex-col gap-3 lg:gap-5 xl:gap-4", PHONE_CARD)}
+    >
       <SectionHead
         id="ws-help"
         title={
-          <>
-            <span className="max-md:hidden xl:hidden">Nearby</span>
-            <span className="hidden max-md:inline xl:inline">
-              Search nearby
-            </span>
-          </>
+          phone ? (
+            `${d.pet?.trim() ? `${d.pet.trim()}’s` : `Your ${sp ?? "pet"}’s`} trail`
+          ) : (
+            <>
+              <span className="max-md:hidden xl:hidden">Nearby</span>
+              <span className="hidden max-md:inline xl:inline">
+                Search nearby
+              </span>
+            </>
+          )
         }
-        titleClass="max-md:text-[22px] max-md:leading-[28px] max-md:font-bold max-md:text-d-title lg:text-[24px] lg:leading-[28px] xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title"
-        textClass="max-md:mt-1 max-md:text-[15px] max-md:leading-[22px] max-md:text-d-secondary lg:text-[15px] lg:leading-[21px] xl:hidden"
+        titleClass="max-md:text-[18px] max-md:leading-7 max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133] lg:text-[24px] lg:leading-[28px] xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title"
+        textClass="max-md:mt-3.5 max-md:text-[13.5px] max-md:leading-[19px] max-md:text-[#514b7a] lg:text-[15px] lg:leading-[21px] xl:hidden"
       >
         <span className="lg:hidden">
           Two things to do here: look through reports of found and spotted{" "}
@@ -3856,7 +4276,7 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
       </SectionHead>
       {/* (computer: out of the flow, so it adds no gap of its own) */}
       <span id="ws-map" className="scroll-mt-24 xl:absolute" />
-      <div className="xl:hidden">{filters(false)}</div>
+      {!phone && <div className="xl:hidden">{filters(false)}</div>}
       {deskFilters}
       {/* a computer: the map on the left, the places to ask on the right (Figma: 700 and 500 wide, 40 apart) */}
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start lg:gap-x-9 xl:grid-cols-[minmax(0,700fr)_minmax(0,500fr)] xl:gap-x-10">
@@ -3877,7 +4297,11 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               still
             />
             {/* the card covers most of the small map: ⌖ comes back when it's closed */}
-            {!anyCard && locate}
+            {!anyCard && (
+              <div className="contents max-md:[&>button]:top-[124px]">
+                {locate}
+              </div>
+            )}
             {!full && anyCard && card}
             <button
               type="button"
@@ -3886,13 +4310,16 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                 "absolute top-2.5 right-2.5 z-[550] flex cursor-pointer items-center gap-1.5 rounded-full bg-navy px-3.5 py-2 text-[13px] font-bold text-white shadow-[var(--btn-shadow)] hover:bg-navy-dark",
                 // computer: Secondary (Figma 1666:8404 — white, a navy label on hover too)
                 deskBtn.secondary,
-                "xl:h-10 xl:w-[158px] xl:px-3 xl:text-[14px]"
+                "xl:h-10 xl:w-[158px] xl:px-3 xl:text-[14px]",
+                // the phone (Figma 2079:14826): a square button under + / −, like the map's own
+                "max-md:top-[86px] max-md:right-auto max-md:left-[10px] max-md:grid max-md:size-[34px] max-md:place-items-center max-md:rounded-[4px] max-md:border-2 max-md:border-black/20 max-md:bg-white max-md:bg-clip-padding max-md:p-0 max-md:text-[#0b1d66] max-md:shadow-none max-md:hover:bg-tint"
               )}
+              aria-label="Open the map"
             >
               <span className="contents xl:hidden">
                 <ExpandIcon />
               </span>
-              Open the map
+              <span className="max-md:sr-only">Open the map</span>
             </button>
           </div>
           {full && (
@@ -3970,9 +4397,82 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               </div>
             </div>
           )}
-          <p className="text-[12.5px] leading-[17px] text-muted-foreground">
-            <span className="font-bold text-magenta">✧</span> ={" "}
-            <span className="xl:hidden">AI</span>
+          {phone && (
+            <div className="flex flex-col gap-[7px] pt-1">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-[16px] leading-6 font-bold text-[#0b1d66]">
+                  Filters
+                </h3>
+                <button
+                  type="button"
+                  aria-expanded={addOpen}
+                  onClick={() => setAddOpen(!addOpen)}
+                  className="cursor-pointer text-[14px] leading-5 font-semibold text-[#0b1d66] underline-offset-2 hover:underline"
+                >
+                  {addOpen ? "Fewer filters" : "+ Add filters"}
+                </button>
+              </div>
+              <div className="flex gap-1.5">
+                {(
+                  [
+                    [
+                      set.found,
+                      `Found ${many}`,
+                      () => change({ found: !set.found }),
+                      "#0b1d66",
+                    ],
+                    [
+                      set.spotted,
+                      `Spotted ${many}`,
+                      () => change({ spotted: !set.spotted }),
+                      "#8090cb",
+                    ],
+                    [
+                      aiOn,
+                      "✧ AI matches",
+                      () => change({ ai: !aiOn }),
+                      "#8120bd",
+                    ],
+                  ] as const
+                ).map(([on, label, flip, hex]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={flip}
+                    className="h-[31px] min-w-0 flex-1 cursor-pointer truncate rounded-full border px-1 text-[12px] font-bold"
+                    style={
+                      on
+                        ? { background: hex, borderColor: hex, color: "#fff" }
+                        : {
+                            background: "#fff",
+                            borderColor: "#dfd9fc",
+                            color: "#0b1d66",
+                          }
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {addOpen && (
+                <div className="flex flex-col gap-4 pt-2">
+                  <p className="text-[12.5px] leading-[17px] text-[#514b7a]">
+                    <b className="font-bold text-[#0b1d66]">Found</b> — someone
+                    has taken the animal in: contact them.{" "}
+                    <b className="font-bold text-[#0b1d66]">Spotted</b> — only
+                    seen there: go to the spot and look around.
+                  </p>
+                  {filters(false, true)}
+                </div>
+              )}
+            </div>
+          )}
+          <p className="text-[12.5px] leading-[17px] text-muted-foreground max-md:text-[#514b7a]">
+            <span className="font-bold text-magenta max-md:text-[#8120bd]">
+              ✧
+            </span>{" "}
+            = <span className="xl:hidden">AI</span>
             <span className="hidden xl:inline">AI-Clue</span> found a potential
             match · <span className="font-bold text-teal">★</span> = saved.{" "}
             <span className="xl:hidden">
@@ -3990,9 +4490,12 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
         <div className="hidden lg:block">{placesPanel}</div>
         <div className="flex flex-col gap-3 lg:hidden">
           {places.length > 0 && (
-            <ul className="flex flex-col divide-y divide-line border-y border-line">
+            <ul className="flex flex-col divide-y divide-line border-y border-line max-md:mt-3 max-md:gap-1 max-md:divide-y-0 max-md:border-y-0">
               {(allPlaces ? places : places.slice(0, 3)).map((p) => (
-                <li key={p.id} className="flex items-start gap-3 py-3">
+                <li
+                  key={p.id}
+                  className="flex items-start gap-3 py-3 max-md:py-3.5"
+                >
                   <i
                     aria-hidden
                     className={cn(
@@ -4001,15 +4504,17 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
                     )}
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <b className="text-sm leading-[18px]">{p.name}</b>
-                    <span className="text-xs text-muted-foreground">
+                    <b className="text-sm leading-[18px] max-md:text-[#0b1d66]">
+                      {p.name}
+                    </b>
+                    <span className="text-xs text-muted-foreground max-md:text-[#514b7a]">
                       {HELP_KINDS.find(([k]) => k === p.kind)![1].replace(
                         /s$/,
                         ""
                       )}{" "}
                       · {fmtKm(p.km)} away{fromYou(me, p.ll)} · {p.hours}
                     </span>
-                    <Route to={p.ll} label={p.name} className="pt-1" />
+                    <Route to={p.ll} label={p.name} className="pt-1" fold />
                   </span>
                 </li>
               ))}
@@ -4021,12 +4526,15 @@ function Nearby({ d, s, base, onTool }: ToolProps) {
               type="button"
               aria-expanded={allPlaces}
               onClick={() => setAllPlaces(!allPlaces)}
-              className={cn(textBtn, "self-start text-[13px]")}
+              className={cn(
+                textBtn,
+                "self-start text-[13px] max-md:text-[#0b1d66]"
+              )}
             >
               {allPlaces ? "Show fewer ▴" : `Show ${places.length - 3} more ▾`}
             </button>
           )}
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground max-md:text-[#514b7a]">
             Vets, shelters and shops are demo places: buddy doesn’t have a real
             directory of organisations, phone numbers or opening hours yet.
           </p>
@@ -4095,7 +4603,7 @@ function NextSteps({
     <section
       style={BLUE_GLASS}
       className={cn(
-        "glass-card flex flex-col gap-3 max-md:rounded-[24px] max-md:p-5 xl:gap-4 xl:rounded-[24px] xl:p-6",
+        "glass-card flex flex-col gap-3 max-md:gap-2 max-md:overflow-visible max-md:rounded-none max-md:border-0 max-md:bg-none max-md:p-0 max-md:shadow-none max-md:hover:border-0 max-md:hover:bg-none max-md:hover:shadow-none xl:gap-4 xl:rounded-[24px] xl:p-6",
         // on a tablet the plate is switched off again (as the matches card); the phone has it, as the computer
         "md:max-xl:overflow-visible md:max-xl:border-0 md:max-xl:bg-none md:max-xl:shadow-none md:max-xl:hover:border-0 md:max-xl:hover:bg-none md:max-xl:hover:shadow-none"
       )}
@@ -4105,7 +4613,7 @@ function NextSteps({
         className="flex scroll-mt-24 items-end justify-between gap-3 max-md:items-center max-md:gap-2 xl:items-center xl:gap-0"
       >
         <div className="flex flex-col gap-0.5 max-md:contents xl:contents">
-          <h2 className="text-section max-md:mr-auto max-md:text-[18px] max-md:leading-[26px] max-md:font-bold max-md:text-d-title lg:text-[24px] lg:leading-[28px] xl:mr-auto xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">
+          <h2 className="text-section max-md:mr-auto max-md:text-[16px] max-md:leading-6 max-md:font-bold max-md:text-[#0b1d66] lg:text-[24px] lg:leading-[28px] xl:mr-auto xl:text-[20px] xl:leading-[28px] xl:font-bold xl:text-d-title">
             <span className="max-md:hidden lg:hidden">{title}</span>
             <span className="hidden lg:inline xl:hidden">Your next steps</span>
             {/* a computer: the heading itself folds the section, its chevron beside the words */}
@@ -4124,7 +4632,7 @@ function NextSteps({
               <DisclosureChevron open={open} className={SECTION_CHEVRON} />
             </button>
           </h2>
-          <p className="text-[13.5px] leading-[19px] text-muted-foreground max-md:text-[14px] max-md:leading-5 max-md:text-d-secondary lg:text-[15px] lg:leading-[21px] xl:text-[16px] xl:leading-6 xl:text-d-secondary">
+          <p className="text-[13.5px] leading-[19px] text-muted-foreground max-md:text-[12.5px] max-md:leading-[17px] max-md:text-[#514b7a] lg:text-[15px] lg:leading-[21px] xl:text-[16px] xl:leading-6 xl:text-d-secondary">
             {done} of {steps.length} done
             <span className="max-md:hidden">
               {open
@@ -4169,15 +4677,15 @@ function NextSteps({
                     st.done
                       ? "text-muted-foreground line-through decoration-1"
                       : "text-navy max-md:text-d-title xl:text-d-title",
-                    "max-md:text-[16px] max-md:leading-6",
+                    "max-md:text-[14px] max-md:leading-5",
                     st.id === first &&
-                      "font-bold max-md:text-[17px] max-md:leading-6 lg:font-extrabold xl:text-[19px] xl:leading-[26px] xl:font-bold"
+                      "font-bold max-md:text-[14px] max-md:leading-5 lg:font-extrabold xl:text-[19px] xl:leading-[26px] xl:font-bold"
                   )}
                 >
                   {st.text}
                 </span>
                 {why[st.id] && !st.done && (
-                  <span className="hidden text-[15px] leading-[21px] text-muted-foreground max-md:block max-md:text-[14px] max-md:leading-5 max-md:text-[#77738d] lg:block xl:text-[#77738d]">
+                  <span className="hidden text-[15px] leading-[21px] text-muted-foreground max-md:block max-md:text-[12.5px] max-md:leading-[17px] max-md:text-[#514b7a] lg:block xl:text-[#77738d]">
                     {why[st.id]}
                   </span>
                 )}
@@ -4197,7 +4705,7 @@ function NextSteps({
                 </span>
               </span>
               {st.auto && st.done ? (
-                <span className="hidden shrink-0 text-[14px] font-bold text-teal max-md:ml-[30px] max-md:block lg:block">
+                <span className="hidden shrink-0 text-[14px] font-bold text-teal max-md:block lg:block">
                   Done
                 </span>
               ) : (
@@ -4213,8 +4721,10 @@ function NextSteps({
                       "xl:w-[188px]",
                       // phone: under its step, the computer's white glass
                       cn(
-                        "max-md:ml-[30px] max-md:inline-flex max-md:h-10 max-md:px-5",
-                        PHONE_GLASS_SECONDARY
+                        "max-md:inline-flex max-md:h-9 max-md:gap-1.5 max-md:px-4 max-md:text-[13px] max-md:font-semibold",
+                        PHONE_PILL,
+                        st.id === first &&
+                          "max-md:border-[#0b1d66] max-md:bg-[#0b1d66] max-md:text-white max-md:hover:bg-[#10288b]"
                       )
                     )}
                     aria-expanded={
@@ -4894,7 +5404,7 @@ function AskClue(p: ToolProps) {
         { from: "me", text: t },
         {
           from: "clue",
-          text: `That’s wonderful news! I’m so glad ${d.pet?.trim() || "your pet"} is back home.\n\nWould you like to complete your search?`,
+          text: `I’m so glad ${d.pet?.trim() || "your pet"} was found! I’ll ${p.s.profile ? "move your lost report to your archive" : "close your lost report"}${d.submitted ? " and take it off the search map" : ""}${p.s.profile ? "" : ". Then, if you like, you can create a free account"}.\n\nShall I complete your search?`,
           tool: "found",
         }
       )
@@ -4928,7 +5438,7 @@ function AskClue(p: ToolProps) {
     return (
       <>
         {/* phone: the small Clue that can be dragged aside or hidden (the phone's own everywhere) */}
-        <PhoneClueFloat data-clue-own="" onOpen={() => setOpen(true)} />
+        <PhoneClueFloat data-clue-own="" ask onOpen={() => setOpen(true)} />
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -5250,7 +5760,6 @@ function Bubble({
 
 /** The tool Clue opened — the very component the manual page shows. */
 function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
-  const [found, setFound] = useState(false)
   const router = useRouter()
   const btn = (
     label: string,
@@ -5276,14 +5785,19 @@ function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
   if (tool === "recheck")
     return btn(
       p.d.search?.ranAt ? "Check for matches again" : "Check for matches",
-      () => router.push(SEARCH.searching),
+      recheckHere,
       "green"
     )
   if (tool === "found")
     return (
       <>
         <div className="flex flex-wrap gap-2">
-          {btn("Complete search", () => setFound(true))}
+          {/* Clue already asked ("Shall I complete your search?"): yes completes it, no second question */}
+          {btn("Complete search", () => {
+            markEnding()
+            router.push(SEARCH.home)
+            completeSearch()
+          })}
           <Button
             variant="outline"
             onClick={() => toast("Okay — your search goes on.")}
@@ -5291,7 +5805,6 @@ function ToolInChat({ tool, ...p }: ToolProps & { tool: WorkspaceTool }) {
             Not yet
           </Button>
         </div>
-        <CompleteDialog open={found} onClose={() => setFound(false)} />
       </>
     )
   return null
@@ -5313,25 +5826,27 @@ function Sheet({
   if (!open) return null
   return (
     <div
-      className="fixed inset-0 z-[900] grid place-items-end bg-navy/30 md:place-items-center md:p-5"
+      className="fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-4 md:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92svh] w-full max-w-[520px] flex-col gap-3 overflow-y-auto rounded-t-[24px] bg-[#f6f7fc] p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)] *:shrink-0 md:rounded-[24px]"
+        className="flex max-h-[92svh] w-full max-w-[520px] flex-col gap-4 overflow-y-auto rounded-[24px] bg-white p-5 pb-6 shadow-[0_20px_50px_rgb(16_40_139/0.25)] *:shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-[19px] font-extrabold">{title}</h2>
+          <h2 className="text-[18px] leading-7 font-semibold tracking-[-0.44px] text-[#050133]">
+            {title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="cursor-pointer text-xl leading-none text-muted-foreground hover:text-navy"
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-[#f8f7ff] text-[#0b1d66] hover:bg-[#e7dffa]"
           >
-            ×
+            <X className="size-4" strokeWidth={2.5} aria-hidden />
           </button>
         </div>
         {children}
@@ -5426,14 +5941,14 @@ function useDesk() {
 function usePictures(card: string, only?: PostFormat) {
   const [pics, setPics] = useState<Partial<Record<PostFormat, Pic>>>({})
   const urls = useRef<string[]>([])
-  const desk = useDesk()
   useEffect(() => {
     let live = true
     const t = setTimeout(async () => {
       try {
         const formats: PostFormat[] = only ? [only] : ["post", "poster"]
         const blobs = await Promise.all(
-          formats.map((f) => drawMissingPost(JSON.parse(card), f, desk))
+          // the web version's post and poster (Figma D · L13b / L13c) on every screen
+          formats.map((f) => drawMissingPost(JSON.parse(card), f, true))
         )
         if (!live) return
         urls.current.forEach((u) => URL.revokeObjectURL(u))
@@ -5449,7 +5964,7 @@ function usePictures(card: string, only?: PostFormat) {
       live = false
       clearTimeout(t)
     }
-  }, [card, only, desk])
+  }, [card, only])
   return pics
 }
 
@@ -5458,13 +5973,20 @@ function usePost(only?: PostFormat) {
   const s = useBuddy()
   const d = s.draft
   const x = d.search
+  // what's already known fills the form: what was used last time, else the report (the Publish page's name, phone and
+  // email), else the account
   const [name, setName] = useState(
-    x?.contactName || s.profile?.name?.split(" ")[0] || ""
+    x?.contactName ||
+      d.owner?.trim().split(" ")[0] ||
+      s.profile?.name?.split(" ")[0] ||
+      ""
   )
   const [phone, setPhone] = useState(
     field(d, "contact").v || s.profile?.phone || ""
   )
-  const [email, setEmail] = useState(x?.postEmail || "")
+  const [email, setEmail] = useState(
+    x?.postEmail || field(d, "email").v || s.profile?.email || ""
+  )
   const [tried, setTried] = useState(false)
   const ph = phone.trim()
   const em = email.trim()
@@ -5712,16 +6234,21 @@ function Announcement({ onClose }: { onClose: () => void }) {
     tried,
     phoneOk,
     emailOk,
+    valid,
     pics,
     share,
     save,
     print,
   } = usePost()
   const [openFormat, setOpenFormat] = useState<PostFormat | null>(null)
-  const pill =
-    "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] font-bold transition-colors disabled:opacity-50"
-  const main = cn(pill, "bg-navy text-white hover:bg-navy/90")
-  const second = cn(pill, "bg-white text-navy shadow-soft hover:bg-tint")
+  // the earlier pages' buttons: small navy for the main one, white with a lilac edge for the other
+  const btn =
+    "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[12px] px-4 text-[13px] font-semibold outline-none focus-visible:shadow-[0_0_0_3px_#765f9a] disabled:opacity-50"
+  const main = cn(btn, "bg-[#0b1d66] text-white hover:bg-[#10288b]")
+  const second = cn(
+    btn,
+    "border border-[#dfd9fc] bg-white text-[#0b1d66] hover:bg-[#f8f7ff]"
+  )
   const ratio = (f: PostFormat) =>
     f === "post" ? "aspect-square" : "aspect-[1240/1754]"
   const preview = (f: PostFormat, alt: string, cls: string) =>
@@ -5731,7 +6258,7 @@ function Announcement({ onClose }: { onClose: () => void }) {
     ) : (
       <div
         className={cn(
-          "grid place-items-center bg-tint text-xs text-muted-foreground",
+          "grid place-items-center bg-[#f1ebfc] text-xs text-[#514b7a]",
           ratio(f),
           cls
         )}
@@ -5744,7 +6271,8 @@ function Announcement({ onClose }: { onClose: () => void }) {
     {
       f: "post" as const,
       title: "Social media post",
-      note: "Square, colourful — for feeds, stories and chats",
+      note: "Square — for feeds, stories and chats",
+      empty: "Fill in your contact details to get your post.",
       actions: [
         { label: "Share", icon: <ShareIcon />, run: share },
         { label: "Save", icon: <SaveIcon />, run: () => save("post") },
@@ -5754,116 +6282,176 @@ function Announcement({ onClose }: { onClose: () => void }) {
       f: "poster" as const,
       title: "Printable poster",
       note: "A4, big text, light on ink",
+      empty: "Fill in your contact details to get your poster.",
       actions: [
         { label: "Print", icon: <PrintIcon />, run: print },
         { label: "Save", icon: <SaveIcon />, run: () => save("poster") },
       ],
     },
   ]
+  // as the Publish page: the label on the left, the field on the right
+  const row = (
+    id: string,
+    label: React.ReactNode,
+    input: React.ReactNode,
+    error?: string
+  ) => (
+    <div className="grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-2.5">
+      <label
+        htmlFor={id}
+        className="pt-[10px] text-[12.5px] leading-[18px] font-bold text-[#514b7a]"
+      >
+        {label}
+      </label>
+      <div className="flex flex-col gap-1">
+        {input}
+        {error && (
+          <span className="text-[12px] font-semibold text-[#8120bd]">
+            {error}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+  const inp =
+    "h-[38px] w-full rounded-[14px] border border-[#dfd9fc] bg-white px-3 text-[14.5px] font-semibold text-[#0b1d66] outline-none placeholder:text-[12px] placeholder:font-normal placeholder:text-[#6b637f] focus:border-[#0b1d66] aria-invalid:border-[#8120bd]"
+  const opt = <span className="block font-normal">optional</span>
   return (
-    <Sheet open onClose={onClose} title="Missing pet post & poster">
-      <p className="text-[13.5px] leading-[19px] text-muted-foreground">
+    <Sheet open onClose={onClose} title="Post & poster">
+      <p className="-mt-2 text-[14px] leading-[20px] text-[#514b7a]">
         Both are made from your report. Check your contact first, then share or
         print — nothing is posted automatically.
       </p>
 
-      <div className="flex flex-col gap-0.5">
-        <b className="text-[14px]">Contact information</b>
-        <span className="text-xs text-muted-foreground">
-          Your name, and a phone number, an email or both — add what you want to
-          show.
-        </span>
+      <div className="flex flex-col gap-1">
+        <h3 className="text-[16px] leading-6 font-bold text-[#0b1d66]">
+          Contact on it
+        </h3>
+        <p className="text-[13px] leading-[18px] text-[#514b7a]">
+          Your name, and a phone number, an email or both.
+        </p>
       </div>
-      <label className="flex flex-col gap-1 text-[13px] font-bold">
-        Contact name
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="First name is enough"
-          autoComplete="given-name"
-          className={inputCls}
-          aria-invalid={tried && !name.trim()}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-[13px] font-bold">
-        <span>
-          Phone number{" "}
-          <span className="font-normal text-muted-foreground">(optional)</span>
-        </span>
-        <input
-          type="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="+351 900 000 000"
-          autoComplete="tel"
-          className={inputCls}
-          aria-invalid={(tried && !ph && !em) || !phoneOk}
-        />
-        {!phoneOk && (
-          <span className="text-xs font-semibold text-magenta">
-            This doesn’t look like a phone number.
-          </span>
+      <div className="flex flex-col gap-3">
+        {row(
+          "post-name",
+          "Name",
+          <input
+            id="post-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="First name is enough"
+            autoComplete="given-name"
+            className={inp}
+            aria-invalid={tried && !name.trim()}
+          />,
+          tried && !name.trim() ? "Add your name." : ""
         )}
-      </label>
-      <label className="flex flex-col gap-1 text-[13px] font-bold">
-        <span>
-          Email{" "}
-          <span className="font-normal text-muted-foreground">(optional)</span>
-        </span>
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          autoComplete="email"
-          className={inputCls}
-          aria-invalid={(tried && !ph && !em) || !emailOk}
-        />
-        {!emailOk && (
-          <span className="text-xs font-semibold text-magenta">
-            This doesn’t look like an email.
-          </span>
+        {row(
+          "post-phone",
+          <>Phone{opt}</>,
+          <input
+            id="post-phone"
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+351 900 000 000"
+            autoComplete="tel"
+            className={inp}
+            aria-invalid={(tried && !ph && !em) || !phoneOk}
+          />,
+          !phoneOk ? "This doesn’t look like a phone number." : ""
         )}
-      </label>
-      <p className="text-xs font-semibold text-magenta">
-        What you add here will be visible to everyone who sees your post or
-        poster.
+        {row(
+          "post-email",
+          <>Email{opt}</>,
+          <input
+            id="post-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            autoComplete="email"
+            className={inp}
+            aria-invalid={(tried && !ph && !em) || !emailOk}
+          />,
+          !emailOk
+            ? "This doesn’t look like an email."
+            : tried && !ph && !em
+              ? "Add a phone number or an email."
+              : ""
+        )}
+      </div>
+      <p className="text-[12.5px] leading-[17px] font-semibold text-[#8120bd]">
+        Everyone who sees your post or poster will see this contact.
       </p>
 
-      <div className="flex flex-col border-t border-line">
-        {formats.map(({ f, title, note, actions }) => {
-          const isOpen = openFormat === f
+      {/* the two formats: no lines, a little air between them */}
+      <div className="mt-1 flex flex-col gap-3">
+        {formats.map(({ f, title, note, empty, actions }) => {
+          // no contact yet: a placeholder in its place; the picture comes once the contact is there
+          const isOpen = valid && openFormat === f
           return (
-            <div key={f} className="flex flex-col border-b border-line">
+            <div key={f} className="flex flex-col gap-3">
               <button
                 type="button"
-                aria-expanded={isOpen}
+                aria-expanded={valid ? isOpen : undefined}
+                disabled={!valid}
                 onClick={() => setOpenFormat(isOpen ? null : f)}
-                className="flex cursor-pointer items-center gap-3 py-3 text-left"
+                className="flex cursor-pointer items-center gap-3 rounded-[14px] text-left outline-none focus-visible:shadow-[0_0_0_3px_#765f9a] disabled:cursor-default"
               >
-                {preview(
-                  f,
-                  "",
-                  cn("rounded-[6px] shadow-soft", f === "post" ? "w-12" : "w-9")
-                )}
+                <span className="grid w-14 shrink-0 place-items-center">
+                  {!valid ? (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "grid place-items-center rounded-[6px] bg-[#f1ebfc]",
+                        ratio(f),
+                        f === "post" ? "w-14" : "w-10"
+                      )}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- small static picture */}
+                      <img
+                        src="/assets/desktop/empty-paw.svg"
+                        alt=""
+                        className="size-5"
+                      />
+                    </span>
+                  ) : (
+                    preview(
+                      f,
+                      "",
+                      cn(
+                        "rounded-[6px] shadow-[0_4px_10px_rgb(16_40_139/0.15)]",
+                        f === "post" ? "w-14" : "w-10"
+                      )
+                    )
+                  )}
+                </span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <b className="text-[15px]">{title}</b>
-                  <span className="text-xs text-muted-foreground">{note}</span>
+                  <b className="text-[15px] leading-5 font-bold text-[#0b1d66]">
+                    {title}
+                  </b>
+                  <span className="text-[12.5px] leading-[17px] text-[#514b7a]">
+                    {valid ? note : empty}
+                  </span>
                 </span>
-                <span className="text-sm text-navy" aria-hidden>
-                  {isOpen ? "▴" : "▾"}
-                </span>
+                {valid && (
+                  <DisclosureChevron
+                    open={isOpen}
+                    className="shrink-0 text-[#514b7a]"
+                  />
+                )}
               </button>
               {isOpen && (
-                <div className="flex flex-col items-center gap-3 pb-4">
+                <div className="flex flex-col items-center gap-3 pb-2">
                   {preview(
                     f,
                     `${title} preview`,
                     cn(
-                      "rounded-[14px] shadow-soft",
+                      "rounded-[14px] shadow-[0_10px_14px_rgb(16_40_139/0.1)]",
                       f === "post"
                         ? "w-[min(100%,320px)]"
-                        : "w-[min(100%,280px)]"
+                        : "w-[min(100%,260px)]"
                     )
                   )}
                   <div className="flex gap-2">

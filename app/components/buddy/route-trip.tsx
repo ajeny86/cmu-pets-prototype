@@ -4,6 +4,7 @@
    Used by the search workspace's map and the "last seen here" map. */
 
 import { useRef, useState } from "react"
+import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import type { LatLng } from "@/lib/ai/engine"
@@ -23,6 +24,8 @@ export type Trip = {
   mode: TravelMode
   /** Put a pin at the end (a tapped spot, a place Clue found) — the other ends already have one. */
   pin: boolean
+  /** Where it starts when not from where you are (your location is off): the spot the owner chose instead. */
+  from?: LatLng
   status: "finding" | "ok" | "none" | "noloc" | "error"
   route?: BuiltRoute
 }
@@ -42,15 +45,30 @@ export function useTrip({
   // public transport: the steps fold away, so the panel doesn't cover the route
   const [steps, setSteps] = useState(false)
   const req = useRef<AbortController | null>(null)
-  const go = (to: LatLng, label: string, mode: TravelMode, pin = false) => {
+  const go = (
+    to: LatLng,
+    label: string,
+    mode: TravelMode,
+    pin = false,
+    from?: LatLng
+  ) => {
     req.current?.abort()
     const ctl = new AbortController()
     req.current = ctl
     setSteps(false)
-    setTrip({ to, label, mode, pin, status: "finding" })
+    setTrip({ to, label, mode, pin, from, status: "finding" })
     onStart?.()
     const done = (patch: Partial<Trip>) =>
       !ctl.signal.aborted && setTrip((t) => (t ? { ...t, ...patch } : t))
+    // a start the owner chose (location off): no need to ask where you are
+    if (from) {
+      buildRoute(from, to, mode, ctl.signal)
+        .then((route) =>
+          done(route ? { status: "ok", route } : { status: "none" })
+        )
+        .catch(() => done({ status: "error" }))
+      return
+    }
     if (!navigator.geolocation) return done({ status: "noloc" })
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -75,7 +93,14 @@ export function useTrip({
 }
 
 /** The route panel over the map: how (walk / drive / public transport), how long, and — by public transport — the steps. */
-export function TripSheet({ t }: { t: ReturnType<typeof useTrip> }) {
+export function TripSheet({
+  t,
+  start,
+}: {
+  t: ReturnType<typeof useTrip>
+  /** Where else the route can start when your location is off (where the pet was last seen). */
+  start?: { ll: LatLng; label: string }
+}) {
   const { trip, steps, setSteps, go, end } = t
   if (!trip) return null
   return (
@@ -87,12 +112,19 @@ export function TripSheet({ t }: { t: ReturnType<typeof useTrip> }) {
       <button
         type="button"
         onClick={end}
-        aria-label="Close"
-        className="absolute top-2 right-3 cursor-pointer text-lg leading-none text-muted-foreground hover:text-navy"
+        aria-label="Close the route"
+        className="absolute top-2 right-2 grid size-8 cursor-pointer place-items-center rounded-full bg-[#f8f7ff] text-[#0b1d66] hover:bg-[#e7dffa]"
       >
-        ×
+        <X className="size-4" strokeWidth={2.5} aria-hidden />
       </button>
-      <b className="pr-6 text-[14.5px] leading-[18px]">Route to {trip.label}</b>
+      <b className="pr-10 text-[14.5px] leading-[18px]">
+        Route to {trip.label}
+        {trip.from && start && (
+          <span className="block text-[12px] font-normal text-muted-foreground">
+            From {start.label}
+          </span>
+        )}
+      </b>
       <div
         role="radiogroup"
         aria-label="How are you going"
@@ -104,7 +136,7 @@ export function TripSheet({ t }: { t: ReturnType<typeof useTrip> }) {
             type="button"
             role="radio"
             aria-checked={trip.mode === mode}
-            onClick={() => go(trip.to, trip.label, mode, trip.pin)}
+            onClick={() => go(trip.to, trip.label, mode, trip.pin, trip.from)}
             className={cn(
               "cursor-pointer rounded-full px-3 py-1.5 text-[12.5px] font-bold",
               trip.mode === mode
@@ -124,18 +156,34 @@ export function TripSheet({ t }: { t: ReturnType<typeof useTrip> }) {
           <span className="text-muted-foreground">Finding the way…</span>
         )}
         {trip.status === "noloc" && (
-          <span className="text-navy">
-            I need your location to start the route from where you are. Allow
-            location for this site, then{" "}
-            <button
-              type="button"
-              className={textBtn}
-              onClick={() => go(trip.to, trip.label, trip.mode, trip.pin)}
-            >
-              try again
-            </button>
-            .
-          </span>
+          <>
+            <span className="text-navy">
+              I can’t see where you are: location is off for this site.
+              {start
+                ? " Start the route from another spot, or allow location and try again."
+                : " Allow location for this site, then try again."}
+            </span>
+            <span className="flex flex-wrap items-center gap-2 pt-1">
+              {start && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    go(trip.to, trip.label, trip.mode, trip.pin, start.ll)
+                  }
+                  className="inline-flex h-9 cursor-pointer items-center rounded-[12px] bg-[#0b1d66] px-4 text-[13px] font-semibold text-white hover:bg-[#10288b]"
+                >
+                  Start from {start.label}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => go(trip.to, trip.label, trip.mode, trip.pin)}
+                className="inline-flex h-9 cursor-pointer items-center rounded-[12px] border border-[#dfd9fc] bg-white px-4 text-[13px] font-semibold text-[#0b1d66] hover:bg-[#f8f7ff]"
+              >
+                Try again
+              </button>
+            </span>
+          </>
         )}
         {trip.status === "none" && (
           <span className="text-navy">

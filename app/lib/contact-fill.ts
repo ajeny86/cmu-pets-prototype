@@ -120,3 +120,141 @@ export function formDetailsIn(said: string): Partial<ContactDetails> & {
     ...(city ? { city } : {}),
   }
 }
+
+/** Words that may come before the request ("and I also want to…", "could you please…") */
+const LEAD = new Set(
+  "and also oh ok okay please can could would will you i i'd i’d id want wanna like love to just really too so then now maybe we need if it be great".split(
+    " "
+  )
+)
+/** What asks for something to go into the message: [first word, the request it is] */
+const VERBS: Record<string, "ask" | "say"> = {
+  ask: "ask",
+  know: "ask",
+  find: "ask",
+  add: "say",
+  tell: "say",
+  write: "say",
+  say: "say",
+  mention: "say",
+  include: "say",
+  put: "say",
+  let: "say",
+}
+const WHOM =
+  /^(?:(?:in|to|into|on|for|from|with)\s+)?(?:the\s+)?(?:message|manager|text|letter|finder|reporter|person|owner|people|them|him|her)\b\s*/i
+const QUESTION_WORD = /^(how|what|where|when|why|who|is|are|was|were|does|do|did|can|could|has|have|will|would|should)\b/i
+const AUX = /^(is|are|was|were|does|do|did|can|could|has|have|will|would|should|much|many|long|old|often)\b/i
+
+/** "Also I want to ask how my dog is" / "add that I can come today" / "is she healthy? ask them", with the contact form
+    open: the sentence to add to the message, in the owner's words — a question when they ask one. Null when the
+    message isn't about what to write. */
+export function toMessage(said: string): string | null {
+  const text = said.trim().replace(/[.!?]+$/, "").trim()
+  // "Is she healthy? Ask them." — the question first
+  const tail = text.match(/^(.+?)[\s,.;:!?—–-]+(?:please\s+)?(?:ask|tell)\s+(?:(?:the\s+)?(?:finder|reporter|person|owner)|them|him|her)(?:\s+please)?$/i)
+  // "I have a question: how is he? How is my dog?" — questions about the animal are for the finder
+  const asked = animalQuestions(text)
+  if (asked) return asked
+  let verb: "ask" | "say" | null = null
+  let rest = ""
+  if (tail && QUESTION_WORD.test(tail[1].trim())) {
+    verb = "ask"
+    rest = tail[1].trim().replace(/[?]+$/, "")
+  } else {
+    const words = text.split(/\s+/)
+    for (let i = 0; i < Math.min(words.length, 9); i++) {
+      const w = words[i].toLowerCase().replace(/[,;:]+$/, "")
+      if (VERBS[w]) {
+        verb = VERBS[w]
+        rest = words.slice(i + 1).join(" ")
+        // "find out if…", "know how she is" — never "find a vet" or "know more about this report"
+        if (w === "find" && !/^out\b/i.test(rest)) return null
+        if (w === "find") rest = rest.replace(/^out\b\s*/i, "")
+        if ((w === "find" || w === "know") && !/^(?:if|whether|how|what|where|when|why|who|about)\b/i.test(rest)) return null
+        if (w === "let") {
+          if (!/^(?:them|him|her|the finder|the reporter)\s+know\b/i.test(rest)) return null
+          rest = rest.replace(/^(?:them|him|her|the finder|the reporter)\s+know\b\s*/i, "")
+        }
+        break
+      }
+      if (!LEAD.has(w)) return null
+    }
+  }
+  if (!verb) return null
+  for (let k = 0; k < 3; k++)
+    rest = rest
+      .replace(/^[\s:,;—–"“”'‘’-]+/, "")
+      .replace(WHOM, "")
+      .replace(/^(?:a\s+)?(?:question|line|note|sentence|words?)\b\s*/i, (q) => {
+        if (/question/i.test(q)) verb = "ask"
+        return ""
+      })
+      .replace(/^(?:also|too|please|this|it)\b\s*/i, "")
+      .replace(/^that\b\s*/i, "")
+  rest = rest
+    .replace(/\s+(?:too|as well|please|(?:in|to|into) the (?:message|text|letter))$/i, "")
+    .replace(/[\s"“”'’?.!]+$/, "")
+    .trim()
+  if (!rest || /^(?:to\s+)?(?:the\s+)?(?:finder|reporter|person|them|him|her)$/i.test(rest)) return null
+  // the finder doesn't know it's theirs yet: "my dog" reads "the dog"
+  rest = rest.replace(/\b(?:my|our)\s+(dog|cat|pet|puppy|kitten|animal|bird|rabbit)\b/gi, "the $1")
+  let line = rest
+  let question = verb === "ask" || QUESTION_WORD.test(rest)
+  if (verb === "ask") {
+    const about = rest.match(/^about\s+(.+)$/i)
+    const iff = rest.match(/^(?:if|whether)\s+(.+)$/i)
+    const howIs = rest.match(/^how\s+(.+?)\s+(is|are)$/i)
+    const wh = rest.match(/^(what|where|when|why|who|how)\s+(\S+)/i)
+    if (about) line = `Could you tell me about ${about[1]}`
+    else if (iff) line = `Could you tell me if ${iff[1]}`
+    else if (howIs) line = `How ${howIs[2]} ${howIs[1]}`
+    else if (wh && !AUX.test(wh[2]) && !/^how$/i.test(wh[1])) line = `Could you tell me ${rest}`
+    else if (!QUESTION_WORD.test(rest)) line = `Could you tell me about ${rest}`
+    question = true
+  }
+  // "how is the dog" → "How is the dog doing"
+  const how = line.match(/^how (is|are) (.+)$/i)
+  if (how && !/\b(doing|feeling)\b/i.test(how[2])) line = `How ${how[1]} ${how[2]} doing`
+  line = line.charAt(0).toUpperCase() + line.slice(1)
+  return `${line}${question ? "?" : "."}`
+}
+
+/** Him, her, the dog: what a question to the finder is about */
+const ANIMAL_REF = /\b(he|she|it|him|her|his|its|dog|cat|pet|puppy|kitten|animal|bird|rabbit)\b/i
+/** …and what makes it a question to Clue instead (how do I, can you, the nearest vet, this report) */
+const TO_CLUE = /\b(i|me|you|vet|vets|clinic|report|app|page|search|clue)\b/i
+
+/** "I have a question: How is he? How is my dog?" — the questions about the animal, ready for the message (the same
+    one asked twice, about "he" and "my dog", once). Null when there are none. */
+export function animalQuestions(text: string): string | null {
+  const body = text
+    .trim()
+    .replace(/^(?:(?:and|also|ok|okay|so)\s+)*(?:i\s+(?:have|got|’ve got|'ve got)\s+|i\s+(?:also\s+)?have\s+)?(?:one more|another|a)?\s*question(?:s)?\s*(?:for (?:the )?(?:finder|reporter|them|him|her))?\s*[:,—–-]?\s*/i, "")
+  if (body === text.trim() && !/[?]/.test(text) && !QUESTION_WORD.test(text.trim())) return null
+  const parts = body
+    .split(/(?<=[?.!])\s+/)
+    .map((p) => p.trim().replace(/[?.!]+$/, "").trim())
+    // "is this my dog?" asks Clue whether it is theirs — not a question for the finder
+    .filter((p) => p && !/\b(?:this|that|it)\s+(?:\w+\s+)?(?:my|our)\b/i.test(p))
+    .filter((p) => p && QUESTION_WORD.test(p) && ANIMAL_REF.test(p) && !TO_CLUE.test(p.replace(/\b(?:my|our)\s+(?=dog|cat|pet|puppy|kitten|animal|bird|rabbit)/gi, "")))
+  if (!parts.length) return null
+  // the same question about "he" and about "the dog": the one that names the animal stays
+  const seen = new Map<string, number>()
+  const lines: string[] = []
+  for (const p of parts) {
+    let line = p.replace(/\b(?:my|our)\s+(dog|cat|pet|puppy|kitten|animal|bird|rabbit)\b/gi, "the $1")
+    const how = line.match(/^how (is|are) (.+)$/i)
+    if (how && !/\b(doing|feeling)\b/i.test(how[2])) line = `How ${how[1]} ${how[2]} doing`
+    line = line.charAt(0).toUpperCase() + line.slice(1)
+    const key = line.toLowerCase().replace(/\b(he|she|it|the (?:dog|cat|pet|puppy|kitten|animal|bird|rabbit))\b/g, "x")
+    const at = seen.get(key)
+    if (at != null) {
+      if (/\bthe (?:dog|cat|pet|puppy|kitten|animal|bird|rabbit)\b/i.test(line)) lines[at] = `${line}?`
+      continue
+    }
+    seen.set(key, lines.length)
+    lines.push(`${line}?`)
+  }
+  return lines.join(" ")
+}
