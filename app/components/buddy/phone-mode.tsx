@@ -140,8 +140,10 @@ export function PhoneClue() {
   const off = path.startsWith("/chat")
   const on = ready && mode === "ai" && !off
   // Classic Mode: the same conversation, with a small Clue who guides you through the page
-  // (not on Home: Clue's own line is the page there)
-  const mini = ready && mode === "classic" && !off && path !== "/"
+  const mini = ready && mode === "classic" && !off
+  // not over Home (Clue's own line is the page there): he waits in the tab bar instead — on a phone he is always on
+  // the page or in the tab bar
+  const floats = path !== "/"
   // opened once, the conversation is kept (hidden in Classic Mode), as the computer's hidden column keeps it
   const [used, setUsed] = useState(false)
   if ((on || mini) && !used) setUsed(true)
@@ -335,8 +337,8 @@ export function PhoneClue() {
               onClick={() => setBig(!big)}
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[14px] px-2 py-0.5 text-left outline-none focus-visible:shadow-[inset_0_0_0_3px_#765f9a]"
             >
-              {/* mirrored, as the small Clue he was before the tap */}
-              <span className="flex shrink-0 -scale-x-100">
+              {/* the only Clue in the sheet (none in the conversation), facing the other way */}
+              <span className="flex shrink-0">
                 <Clue state="hello" width={34} alt="" />
               </span>
               <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] font-semibold text-[#514b7a]">
@@ -425,7 +427,10 @@ export function PhoneClue() {
         </div>
       </div>
       {/* Classic, folded: a small Clue over the page ("Tap me") — he can be dragged aside, or hidden */}
-      {mini && !open && (
+      {mini && !open && !floats && (
+        <TabClue data-phone-clue="" onClick={() => setOpen(true)} />
+      )}
+      {mini && !open && floats && (
         <PhoneClueFloat
           data-phone-clue=""
           // the report and its Publish screen: the small Clue over "Ask Clue" (Figma M · L04, 1984:33258)
@@ -639,6 +644,57 @@ function ClueNavigation({
 
 /* ---------- the small Clue over a page (phone) ---------- */
 
+/** The tab bar's place for Clue, looked up once it's on the page (the tab bar may come after him) and again when the
+    page changes under him. */
+function useTabSlot() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const find = () => setSlot(document.getElementById(TAB_CLUE_SLOT))
+    find()
+    const watch = new MutationObserver(find)
+    watch.observe(document.body, { childList: true, subtree: true })
+    return () => watch.disconnect()
+  }, [])
+  return slot
+}
+
+/** Clue as an icon in the tab bar, between Adoption and Services, named as the tabs are: when he isn't over the page
+    (hidden with his ×, or on Home) he's here, so he's always within reach. */
+function TabClue({
+  onClick,
+  ...rest
+}: {
+  onClick: () => void
+  "data-phone-clue"?: string
+  "data-clue-own"?: string
+}) {
+  const slot = useTabSlot()
+  return slot
+    ? createPortal(
+        <button
+          type="button"
+          {...rest}
+          aria-label="Show Clue"
+          onClick={onClick}
+          className="group flex cursor-pointer flex-col items-center text-[12px] font-semibold tracking-[-0.55px] text-[#8e89ae] outline-none focus-visible:rounded-[12px] focus-visible:shadow-[0_0_0_3px_#765f9a] md:hidden"
+        >
+          {/* mirrored, as the small Clue over the page */}
+          {/* (the Digital look's glass Clue already faces left: turned back) */}
+          <span className="grid h-[34px] w-[52px] -scale-x-100 place-items-center [&_.clue-glass]:[transform:scaleX(-1)]">
+            <Clue
+              state="hello"
+              width={34}
+              alt=""
+              className="transition-transform group-active:scale-90"
+            />
+          </span>
+          Clue
+        </button>,
+        slot
+      )
+    : null
+}
+
 /** Phone: Clue waiting small over the page — "Tap me" in a white speech bubble, Clue turned towards it. A tap opens
     him; a drag moves him out of the way (he stays there, on every page); the plain × on his other side (away from
     the bubble, never over him) hides him, and then he's an icon in the tab bar, between Adoption and Services: a tap
@@ -682,32 +738,13 @@ export function PhoneClueFloat({
     (st.x !== undefined && st.y !== undefined ? clamp(st.x, st.y) : null)
   // hidden with his ×: he's an icon in the tab bar instead, between Adoption and Services, named as the tabs are;
   // a tap brings him back over the page. Never both: on the page or in the tab bar.
-  const slot = st.hidden ? document.getElementById(TAB_CLUE_SLOT) : null
   if (st.hidden)
-    return slot
-      ? createPortal(
-          <button
-            type="button"
-            {...rest}
-            aria-label="Show Clue"
-            onClick={() => writeFloat({ ...readFloat(), hidden: false })}
-            className="group flex cursor-pointer flex-col items-center text-[12px] font-semibold tracking-[-0.55px] text-[#8e89ae] outline-none focus-visible:rounded-[12px] focus-visible:shadow-[0_0_0_3px_#765f9a] md:hidden"
-          >
-            {/* mirrored, as the small Clue over the page */}
-            {/* (the Digital look's glass Clue already faces left: turned back) */}
-            <span className="grid h-[34px] w-[52px] -scale-x-100 place-items-center [&_.clue-glass]:[transform:scaleX(-1)]">
-              <Clue
-                state="hello"
-                width={34}
-                alt=""
-                className="transition-transform group-active:scale-90"
-              />
-            </span>
-            Clue
-          </button>,
-          slot
-        )
-      : null
+    return (
+      <TabClue
+        {...rest}
+        onClick={() => writeFloat({ ...readFloat(), hidden: false })}
+      />
+    )
   // the cloud goes to the side with room
   const left = at ? at.x < window.innerWidth / 2 - 40 : false
   return (

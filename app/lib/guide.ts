@@ -4,6 +4,7 @@
 
 import {
   applyProfile,
+  draftHasContent,
   field,
   freshDraft,
   petLabel,
@@ -19,8 +20,8 @@ import {
   similarDraft,
   similarReport,
 } from "@/lib/drafts"
-import { SEARCH, openSearch } from "@/lib/lost-search"
-import { lostPathFor, petForMessage } from "@/lib/pet-status"
+import { SEARCH, allSearches, completeSearch, openSearch } from "@/lib/lost-search"
+import { lostPathFor, petForMessage, petStatus } from "@/lib/pet-status"
 import { mentionsName } from "@/lib/names"
 import { understandMessage } from "@/lib/report/understand"
 import { freshFound, getState, signUp, update } from "@/lib/store"
@@ -181,6 +182,14 @@ export type Plan =
       unclear?: true
       /** A follow-up on a part of the site: what Clue says about it stays, even when he points at it on the page */
       more?: true
+      /** What to do is clear and the button does it: Clue's own words stand (the local model doesn't rewrite them into
+          general advice) */
+      exact?: true
+      /** The button does it right here (Clue asked first): what he says once it's done, and the "not now" answer */
+      done?: string
+      no?: string
+      /** …or, once it's done, what he offers next (a guest: create an account) */
+      then?: Plan
     }
   /** "Take me to the shop": Clue answers with a link to that part of the site. */
   | {
@@ -192,6 +201,9 @@ export type Plan =
       /** what Clue says once he has done it ("Opening the message to the finder.") */
       doneSay?: string
     }
+  /** The contact form is open and the person wants another email or name: only in this message, or in the profile
+      too? Clue asks first — he never changes the profile on his own */
+  | { kind: "where-change"; field: "email" | "name"; value?: string; at: string }
   /** Something Clue just did on the page for the person (pressed one of its buttons): what he says about it */
   | {
       kind: "did"
@@ -213,6 +225,96 @@ export type Plan =
   /** A change to the owner's own details (a pet's name, home area, phone): Clue asks before making it. */
   | EditPlan
 
+/** "Max is back home", "my dog was found", "she came back" (on her page): one of the owner's pets that is lost (or
+    has an unpublished lost report) is home again. Clue is glad and offers to close the search: the report comes off
+    the map and the pet's profile is "At home" again. "I found a dog" alone is someone else's animal, not this. */
+const BACK = /\b(found|back|home|returned|turned up|showed up)\b|нашл|вернул/i
+const OURS =
+  /\b(my|our)\b|\b(she|he|it|they)\b|\b(is|are|came|got|went) (back|home)\b|\bback home\b|\breturned\b|мо[йяеи]\b|наш/i
+
+/** "My dog is found" about the person's own lost report that isn't a saved pet's — a guest's, most of all. Clue is
+    glad and offers to close the search; then, to a guest, a free account (the pet's profile saved for next time). */
+function searchBackHome(text: string): Plan | null {
+  if (!BACK.test(text)) return null
+  const s = getState()
+  const open = [
+    ...(draftHasContent(s.draft) && !s.draft.fromPet ? [s.draft] : []),
+    ...allSearches(s).filter((d) => !d.fromPet && d.id !== s.draft.id && draftHasContent(d)),
+  ]
+  if (!open.length) return null
+  const named = open.find((d) => d.pet && mentionsName(text, d.pet))
+  const d = named ?? (OURS.test(text) && open.length === 1 ? open[0] : undefined)
+  if (!d?.id) return null
+  const id = d.id
+  const name = d.pet || ""
+  const who = name || "your pet"
+  const guest = !s.profile
+  return {
+    kind: "offer",
+    // an account keeps the closed report in its archive; a guest's is deleted
+    say: `I’m so glad ${name || "your pet"} was found! I’ll ${guest ? "close your lost report" : "move your lost report to your archive"}${
+      d.submitted ? ": it comes off the search map" : ""
+    }. Shall I do it?`,
+    button: "Yes, do it",
+    no: "Not yet",
+    done: `Done: the search is closed and the report is in your archive. Welcome home${name ? `, ${name}` : ""}!`,
+    then: guest
+      ? {
+          kind: "offer",
+          say: `Done: the search is closed. Welcome home${name ? `, ${name}` : ""}! If you like, create a free account: ${who}’s profile is saved, you get care reminders, and if ${who} ever goes missing again, the report fills in by itself.`,
+          button: "Create account",
+          to: () => "/signup",
+          exact: true,
+        }
+      : undefined,
+    to: () => {
+      const now = getState()
+      if (!allSearches(now).some((x) => x.id === id) && now.draft.id !== id) return SEARCH.home
+      openSearch(id)
+      completeSearch()
+      return SEARCH.home
+    },
+    exact: true,
+  }
+}
+
+function petBackHome(text: string, petId?: string): Plan | null {
+  const s = getState()
+  if (!s.profile) return null
+  if (!BACK.test(text)) return null
+  const lost = s.pets.filter((p) => petStatus(s, p).kind !== "home")
+  if (!lost.length) return null
+  const named = lost.find((p) => p.name && mentionsName(text, p.name))
+  const ours = OURS.test(text)
+  const pet =
+    named ??
+    (ours
+      ? (lost.find((p) => p.id === petId) ??
+        (lost.length === 1 ? lost[0] : undefined))
+      : undefined)
+  if (!pet) return null
+  const st = petStatus(s, pet)
+  if (st.kind === "home") return null
+  const published = st.kind === "lost"
+  return {
+    kind: "offer",
+    say: `I’m so glad ${pet.name} was found! I’ll mark ${pet.name} as found: ${pet.name}’s profile is active again and the lost report goes to your archive${
+      published ? ` and off the search map` : ""
+    }. Shall I do it?`,
+    button: "Yes, do it",
+    no: "Not yet",
+    done: `Done: ${pet.name} is marked as found, the profile is active again and the report is in your archive. Welcome home, ${pet.name}!`,
+    to: () => {
+      // pressed again after the search is already closed: just the profile
+      if (petStatus(getState(), pet).kind === "home") return `/pets/${pet.id}`
+      openSearch(st.id)
+      completeSearch()
+      return `/pets/${pet.id}`
+    },
+    exact: true,
+  }
+}
+
 /** Reads a message from Home and decides what Clue does next. Unclear messages go to "Where to?". */
 export function planMessage(typed: string, petId?: string): Plan {
   // "his name isn't Max, it's Shippy", "I moved to Amadora": a change to the owner's details, read before anything else
@@ -231,6 +333,10 @@ export function planMessage(typed: string, petId?: string): Plan {
   const { text, fixes, intent } = understand(typed)
   if (fixes.length)
     toast("Understood: " + fixes.map(([a, b]) => `“${a}” → “${b}”`).join(", "))
+  // "Max is back home", "my dog was found": the owner's own lost pet — close its search, the profile is "At home" again;
+  // a guest (or a report not tied to a saved pet): close that search
+  const home = petBackHome(text, petId) ?? searchBackHome(text)
+  if (home) return home
   // "I want to check my report": the report they have — never a new one
   const mine = myReport(text)
   if (mine) return mine
@@ -239,14 +345,19 @@ export function planMessage(typed: string, petId?: string): Plan {
   if (view) return view
   if (intent === "lost") {
     // a signed-in owner: the report fills in from the pet's profile, so only when and where are left
-    const mine = petForMessage(getState(), text)
+    const found = petForMessage(getState(), text)
+    // on a pet's own page, "she's lost" is about that pet: no "which one?"
+    const here = found.kind === "ask" ? found.pets.find((p) => p.id === petId) : undefined
+    const mine: typeof found = here ? { kind: "pet", pet: here } : found
     if (mine.kind === "pet") {
       const pet = mine.pet
+      // the owner's own pet: mark it as lost here and fill in its report (Mark as lost on the pet's profile)
       return {
         kind: "offer",
-        say: `I’m so sorry ${pet.name} is missing. I’ll fill in the report from ${pet.name}’s profile — only when and where are left.`,
-        button: `Report ${pet.name} as lost`,
+        say: `I’m so sorry ${pet.name} is missing. Let’s mark ${pet.name} as lost and fill in the report together. I’ll take everything I can from ${pet.name}’s profile, so only when and where are left.`,
+        button: `Mark ${pet.name} as lost`,
         to: () => lostPathFor(pet, text),
+        exact: true,
       }
     }
     if (mine.kind === "ask")

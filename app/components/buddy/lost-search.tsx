@@ -50,6 +50,7 @@ import { CONTACT_FILL, CONTACT_MESSAGE, type ContactDetails } from "@/lib/contac
 import { BookmarkIcon, ClueCalm, ClueGlass, DESK_BOOKMARK, DESK_GLASS_SECONDARY, DESK_LINK, deskBtn, deskDialog, DeskNoPhoto, DeskPencil, DotsLoading, ReportThumb, StatusTag } from "@/components/buddy/desktop"
 import { DeskClueHelp } from "@/components/buddy/ai"
 import { PetPhoto, speciesEmoji } from "@/components/buddy/kit"
+import { ArrowRightIcon } from "@/components/buddy/icons"
 import { withoutDemoNote } from "@/components/buddy/pet-reports"
 import { centerFor } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
@@ -71,6 +72,16 @@ export const whiteBtn = cn(
   "bg-white/85 text-navy shadow-[0_4px_12px_rgb(16_40_139/0.07)] hover:bg-white",
   DESK_GLASS_SECONDARY
 )
+/** Phone: a question over the page (Figma 2079:22653) — the white card, the title and text in the profile's look, and
+    the two buttons one under the other at full width: Primary navy above, Secondary white below. */
+export const phoneDialog = {
+  card: "max-md:gap-0 max-md:rounded-[24px] max-md:p-6 max-md:font-(family-name:--font-manrope)",
+  title: "max-md:text-[20px] max-md:leading-[26px] max-md:font-bold max-md:tracking-[-0.3px] max-md:text-[#050133]",
+  text: "max-md:mt-3 max-md:text-[15px] max-md:leading-[23px] max-md:text-[#514b7a]",
+  row: "max-md:mt-6 max-md:flex-col-reverse max-md:flex-nowrap max-md:gap-[17px]",
+  primary: "max-md:h-12 max-md:w-full max-md:rounded-[24px] max-md:bg-[#0b1d66] max-md:text-[15px] max-md:font-semibold max-md:text-white max-md:shadow-[0_6px_7px_rgb(16_40_139/0.3)] max-md:hover:bg-[#10288b]",
+  secondary: "max-md:h-12 max-md:w-full max-md:rounded-[24px] max-md:border-0 max-md:bg-white max-md:text-[15px] max-md:font-semibold max-md:text-[#0b1d66] max-md:shadow-[0_4px_6px_rgb(16_40_139/0.07)] max-md:hover:bg-[#f8f7ff]",
+}
 export const textBtn = "cursor-pointer text-[13.5px] font-bold text-navy underline-offset-2 hover:underline xl:text-[15px]"
 export const inputCls =
   "w-full rounded-[14px] bg-white px-3 py-2.5 text-[14.5px] text-navy shadow-[0_2px_8px_rgb(16_40_139/0.05)] outline-none placeholder:text-periwinkle-2 focus:shadow-[inset_0_0_0_1.5px_var(--navy)]"
@@ -179,28 +190,33 @@ export function NoPhoto({ size = 96, className }: { size?: number; className?: s
 /** The owner ends the search. Before publication it deletes the saved search; after, it also closes the public report. */
 export function CompleteDialog({ open, onClose, viaMatch }: { open: boolean; onClose: () => void; viaMatch?: string }) {
   const router = useRouter()
-  const published = !!useBuddy().draft.submitted
+  const s = useBuddy()
+  const published = !!s.draft.submitted
+  // an account keeps the closed report in its archive; a guest's is deleted
+  const keep = !!s.profile
   if (!open) return null
   return (
     <div className={cn("fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-5", deskDialog.overlay)} role="dialog" aria-modal="true" aria-labelledby="complete-title">
-      <div className={cn("flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]", deskDialog.card)}>
+      <div className={cn("flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]", phoneDialog.card, deskDialog.card)}>
         <div className={cn("flex items-center", deskDialog.head)}>
           <ClueGlass width={48} className="hidden xl:block" />
-          <h2 id="complete-title" className={cn("text-[18px] font-extrabold", deskDialog.title)}>
+          <h2 id="complete-title" className={cn("text-[18px] font-extrabold", phoneDialog.title, deskDialog.title)}>
             {published ? "Close your lost pet report?" : "Complete your search?"}
           </h2>
         </div>
-        <p className={cn("text-sm text-muted-foreground", deskDialog.text)}>
+        <p className={cn("text-sm text-muted-foreground", phoneDialog.text, deskDialog.text)}>
           {published
-            ? "Your report will be removed from the search map, your saved report data will be deleted, and you will stop receiving notifications about potential matches."
-            : "Your pet is back home. We’ll delete your saved search report and end the search."}
+            ? `Your report will be removed from the search map and ${keep ? "kept in your archive" : "deleted"}, and you will stop receiving notifications about potential matches.`
+            : keep
+              ? "Your pet is back home. We’ll end the search and keep the report in your archive."
+              : "Your pet is back home. We’ll delete your saved search report and end the search."}
         </p>
-        <div className={cn("flex flex-wrap justify-end gap-2", deskDialog.row)}>
-          <Button variant="outline" className={cn(deskDialog.btn, deskDialog.white)} onClick={onClose}>
+        <div className={cn("flex flex-wrap justify-end gap-2", phoneDialog.row, deskDialog.row)}>
+          <Button variant="outline" className={cn(phoneDialog.secondary, deskDialog.btn, deskDialog.white)} onClick={onClose}>
             {published ? "Keep searching" : "Cancel"}
           </Button>
           <Button
-            className={deskDialog.btn}
+            className={cn(phoneDialog.primary, deskDialog.btn)}
             onClick={() => {
               ending = true
               router.push(SEARCH.home)
@@ -209,6 +225,35 @@ export function CompleteDialog({ open, onClose, viaMatch }: { open: boolean; onC
             }}
           >
             {published ? "Yes, close my report" : "Complete search"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "Is Max lost?": Mark as lost asks first, then opens the report, already filled in from the pet's profile. */
+export function MarkLostDialog({ name, open, onClose, onGo }: { name: string; open: boolean; onClose: () => void; onGo: () => void }) {
+  if (!open) return null
+  return (
+    <div className={cn("fixed inset-0 z-[900] grid place-items-center bg-navy/30 p-5", deskDialog.overlay)} role="dialog" aria-modal="true" aria-labelledby="mark-lost-title">
+      <div className={cn("flex w-full max-w-[380px] flex-col gap-3 rounded-[24px] bg-white p-5 shadow-[0_20px_50px_rgb(16_40_139/0.25)]", phoneDialog.card, deskDialog.card)}>
+        <div className={cn("flex items-center", deskDialog.head)}>
+          <ClueGlass width={48} className="hidden xl:block" />
+          <h2 id="mark-lost-title" className={cn("text-[18px] font-extrabold", phoneDialog.title, deskDialog.title)}>
+            Is {name} lost?
+          </h2>
+        </div>
+        <p className={cn("text-sm text-muted-foreground", phoneDialog.text, deskDialog.text)}>
+          I’m so sorry. Let’s mark {name} as lost and make a report. Most of it is filled in from {name}’s profile: you only add
+          where and when {name} was last seen.
+        </p>
+        <div className={cn("flex flex-wrap justify-end gap-2", phoneDialog.row, deskDialog.row)}>
+          <Button variant="outline" className={cn(phoneDialog.secondary, deskDialog.btn, deskDialog.white)} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button className={cn(phoneDialog.primary, deskDialog.btn)} onClick={onGo}>
+            Go to the report
           </Button>
         </div>
       </div>
@@ -449,11 +494,80 @@ export function useDismiss() {
 export function MatchList({ matches, fresh }: { matches: SearchMatch[]; /** show the New tag on these (the workspace decides what's new) */ fresh?: boolean }) {
   return (
     // computer: Desktop / Matches / Result card — two columns of pale lilac cards
-    <div className="flex flex-col divide-y divide-line border-y border-line xl:grid xl:grid-cols-2 xl:gap-6 xl:divide-y-0 xl:border-y-0">
+    // a phone (Figma M · L07, 2079:15901): one white card per match, 16 px apart, no lines
+    <div className="flex flex-col divide-y divide-line border-y border-line max-md:gap-4 max-md:divide-y-0 max-md:border-y-0 xl:grid xl:grid-cols-2 xl:gap-6 xl:divide-y-0 xl:border-y-0">
+      {matches.map((m) => (
+        <PhoneMatchCard key={`p-${m.key}`} m={m} fresh={fresh} />
+      ))}
       {matches.map((m) => (
         <MatchRow key={m.key} m={m} fresh={fresh} />
       ))}
     </div>
+  )
+}
+
+/** The semantic tags of the phone match card (Figma M · L07): a pale lilac one for what it is, a blue one for New. */
+const PHONE_TAG = "flex h-6 shrink-0 items-center rounded-[8px] border px-[9px] text-[12px] leading-[18px] font-semibold whitespace-nowrap text-[#101036]"
+
+/** A phone (Figma M · L07 · Potential matches, 2079:15901): a white card — the photo, the tags and how far, the bookmark
+    to save it, the title, when and where, why it's here, then Not my pet (pink) and View details →. */
+function PhoneMatchCard({ m, fresh }: { m: SearchMatch; fresh?: boolean }) {
+  const s = useBuddy()
+  const dismiss = useDismiss()
+  const c = candidateFor(s, m.key)
+  const gone = unavailable(s, m.key)
+  const isNew = m.status === "new" && (fresh ?? !m.viewed)
+  const away = awayText(m.km)
+  const why = m.relevance.split(" · ").filter(Boolean)
+  return (
+    <article className="relative flex flex-col gap-3 rounded-[18px] bg-white p-4 shadow-[0_10px_14px_rgb(16_40_139/0.1)] md:hidden">
+      <div className="flex gap-3.5 pr-7">
+        {c?.photo ? <PetPhoto src={c.photo} size={77} className="rounded-[8px]" /> : <NoPhoto size={77} className="bg-[#e7dffa] text-[#6b637f]" />}
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className={cn(PHONE_TAG, "border-[#dfd9fc] bg-[#f8f7ff]")}>{kindLabel(m.card.kind)}</span>
+            {isNew && <span className={cn(PHONE_TAG, "border-[#10288b] bg-[#a4b6ff]")}>New</span>}
+            {m.status === "contacted" && <span className={cn(PHONE_TAG, "border-[#dfd9fc] bg-[#f8f7ff]")}>Contacted</span>}
+            {away && <span className="text-[12px] text-[#514b7a]">{away}</span>}
+          </span>
+          <b className="text-[15px] leading-5 font-bold text-[#0b1d66]">{m.card.title}</b>
+          <span className="text-[12px] leading-4 text-[#514b7a]">
+            {fmtWhen(m.card.at)} · {m.card.place}
+          </span>
+          {!gone && why.length > 0 && (
+            <span className="flex gap-1 text-[12.2px] leading-[17px] text-[#0b1d66]">
+              <span aria-hidden>✧</span>
+              <span className="flex flex-col">
+                {why.map((w) => (
+                  <span key={w}>{w}</span>
+                ))}
+              </span>
+            </span>
+          )}
+        </div>
+      </div>
+      {gone ? (
+        <div className="flex flex-col gap-1">
+          <b className="text-[14px] text-[#0b1d66]">{gone === "reunited" ? "Pet reunited" : "Report no longer available"}</b>
+          <span className="text-[12px] text-[#514b7a]">{gone === "reunited" ? "This animal is back with its family." : "This report has been closed or removed."}</span>
+          <button type="button" className="cursor-pointer self-start text-[13.5px] font-bold text-[#d741a6]" onClick={() => removeSaved(m.key)}>
+            Remove from saved
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <button type="button" className="cursor-pointer text-[13.5px] font-bold text-[#d741a6] outline-none focus-visible:underline" onClick={() => dismiss(m.key)}>
+              Not my pet
+            </button>
+            <Link href={SEARCH.match(m.key)} className="flex items-center gap-1.5 text-[13.5px] font-bold text-[#0b1d66] outline-none focus-visible:underline">
+              View details <ArrowRightIcon size={16} />
+            </Link>
+          </div>
+          <SaveBookmark m={m} className="absolute top-2.5 right-2.5 size-9 text-[#101036]" />
+        </>
+      )}
+    </article>
   )
 }
 
@@ -464,7 +578,7 @@ function MatchRow({ m, fresh }: { m: SearchMatch; fresh?: boolean }) {
   const gone = unavailable(s, m.key)
   const size = 72
   return (
-    <article className="flex flex-col gap-2 py-4 xl:min-h-[296px] xl:gap-0 xl:rounded-[18px] xl:border xl:border-[#e3d9ef] xl:bg-[#faf8fe] xl:p-[19px] xl:pb-[15px]">
+    <article className="flex flex-col gap-2 py-4 max-md:hidden xl:min-h-[296px] xl:gap-0 xl:rounded-[18px] xl:border xl:border-[#e3d9ef] xl:bg-[#faf8fe] xl:p-[19px] xl:pb-[15px]">
       <div className="flex gap-3 xl:gap-5">
         <span className="contents xl:hidden">{c?.photo ? <PetPhoto src={c.photo} size={size} /> : <NoPhoto size={size} />}</span>
         <span className="hidden xl:block">{c?.photo ? <PetPhoto src={c.photo} size={144} className="rounded-[12px]" /> : <DeskNoPhoto size={144} />}</span>
@@ -859,6 +973,11 @@ const INPUT_DESK =
 /** "Contact the finder": Name, Email and Message, all required (marked and explained in the alarm colour). On a match
     page it folds under its own title; on a found report's page (`bare`) it opens under "Is this your pet?", which
     already says what it is for. `send` keeps the message (no server: on this device). Clue fills it (CONTACT_FILL). */
+/** A phone (Figma M · L08, 2079:16234): bold navy labels, white fields with a pale lilac line, a full-width navy Send. */
+const PHONE_LABEL = "max-md:gap-2 max-md:text-[14px] max-md:font-bold max-md:text-[#0b1d66]"
+const PHONE_INPUT =
+  "max-md:h-12 max-md:rounded-[16px] max-md:border-[1.5px] max-md:border-[#dfd9fc] max-md:bg-white max-md:px-4 max-md:text-[16px] max-md:font-semibold max-md:text-[#514b7a] max-md:shadow-none"
+
 export function ContactForm({
   kind,
   send,
@@ -890,7 +1009,8 @@ export function ContactForm({
   const who = finderWord(kind)
   // computer: open at first, and it folds like the section above it ("Collapse section"); what's typed stays
   const [open, setOpen] = useState(true)
-  const fold = !open && "xl:hidden"
+  // a phone folds too: the heading with its triangle stays, the rest hides (tablet: always open)
+  const fold = !open && "max-md:hidden xl:hidden"
   // Clue writes in the name and email the person tells him (and unfolds the form)
   useEffect(() => {
     const fill = (e: Event) => {
@@ -908,7 +1028,7 @@ export function ContactForm({
       ref={ref}
       id="contact"
       noValidate
-      className="flex flex-col gap-3 scroll-mt-24 border-t border-line pt-5 xl:gap-4 xl:border-t-0 xl:pt-0"
+      className="flex flex-col gap-3 scroll-mt-24 border-t border-line pt-5 max-md:gap-4 max-md:border-[#dfd9fc] max-md:pt-6 xl:gap-4 xl:border-t-0 xl:pt-0"
       onSubmit={(e) => {
         e.preventDefault()
         setTried(true)
@@ -920,18 +1040,29 @@ export function ContactForm({
     >
       {!bare && (
         <div>
-          <h2 className="text-section xl:hidden">Contact {who}</h2>
+          <h2 className="text-section max-md:hidden xl:hidden">Contact {who}</h2>
+          <h2 className="md:hidden">
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-[18px] leading-6 font-semibold tracking-[-0.44px] text-[#050133] outline-none focus-visible:underline"
+            >
+              Contact {who}
+              <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-[#0b1d66] transition-transform", open && "rotate-180")} strokeWidth={2.2} />
+            </button>
+          </h2>
           <FoldHead className="hidden xl:flex" open={open} onToggle={() => setOpen(!open)} title={`Contact the ${who}`} />
-          <p className={cn("mt-1 text-[13.5px] leading-[19px] text-muted-foreground xl:mt-3 xl:mb-1 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary", fold)}>
+          <p className={cn("mt-1 text-[13.5px] leading-[19px] text-muted-foreground max-md:mt-2 max-md:text-[14px] max-md:leading-5 max-md:text-[#514b7a] xl:mt-3 xl:mb-1 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary", fold)}>
             Send a message to the person who {kind === "found" ? "found" : "saw"} this animal. You don’t need an account.
           </p>
         </div>
       )}
       {/* computer: name and email side by side */}
       <div className={cn("contents xl:grid xl:grid-cols-2 xl:items-start xl:gap-5", fold)}>
-      <label className={LABEL_DESK}>
+      <label className={cn(LABEL_DESK, PHONE_LABEL)}>
         <span>
-          Name <span aria-hidden className="text-magenta xl:text-[#a32cf0]">*</span>
+          Name <span aria-hidden className="text-magenta max-md:text-[#a32cf0] xl:text-[#a32cf0]">*</span>
         </span>
         <input
           value={name}
@@ -939,14 +1070,14 @@ export function ContactForm({
           autoComplete="name"
           required
           aria-required
-          className={cn(inputCls, INPUT_DESK)}
+          className={cn(inputCls, INPUT_DESK, PHONE_INPUT)}
           aria-invalid={tried && !name.trim()}
         />
         {tried && !name.trim() && <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:font-normal xl:text-[#a32cf0]">Add your name so the {who} knows who is writing.</span>}
       </label>
-      <label className={LABEL_DESK}>
+      <label className={cn(LABEL_DESK, PHONE_LABEL)}>
         <span>
-          Email <span aria-hidden className="text-magenta xl:text-[#a32cf0]">*</span>
+          Email <span aria-hidden className="text-magenta max-md:text-[#a32cf0] xl:text-[#a32cf0]">*</span>
         </span>
         <input
           required
@@ -955,15 +1086,15 @@ export function ContactForm({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="email"
-          className={cn(inputCls, INPUT_DESK)}
+          className={cn(inputCls, INPUT_DESK, PHONE_INPUT)}
           aria-invalid={tried && !EMAIL.test(email.trim())}
         />
         {tried && !EMAIL.test(email.trim()) && <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:font-normal xl:text-[#a32cf0]">Add an email address so we can tell you when they reply.</span>}
       </label>
       </div>
-      <label className={cn(LABEL_DESK, fold)}>
+      <label className={cn(LABEL_DESK, PHONE_LABEL, fold)}>
         <span>
-          Message <span aria-hidden className="text-magenta xl:text-[#a32cf0]">*</span>
+          Message <span aria-hidden className="text-magenta max-md:text-[#a32cf0] xl:text-[#a32cf0]">*</span>
         </span>
         <textarea
           required
@@ -971,15 +1102,22 @@ export function ContactForm({
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={4}
-          className={cn(inputCls, "resize-y", INPUT_DESK, "xl:h-[110px] xl:py-3 xl:leading-[24px]")}
+          className={cn(inputCls, "resize-y", INPUT_DESK, "xl:h-[110px] xl:py-3 xl:leading-[24px]", PHONE_INPUT, "max-md:h-[120px] max-md:resize-none max-md:py-3 max-md:leading-6 max-md:font-bold max-md:text-[#0b1d66]")}
           aria-invalid={tried && !message.trim()}
         />
         {tried && !message.trim() && <span className="text-xs font-semibold text-magenta xl:text-[14px] xl:font-normal xl:text-[#a32cf0]">Write a few words to the {who}.</span>}
       </label>
-      <p className={cn("text-xs text-muted-foreground xl:text-[14px] xl:leading-[22px] xl:text-[#77738d]", fold)}><span className="text-magenta xl:text-[#a32cf0]">*</span> Required. Your email address won’t be shared with the {who}. We’ll notify you when you receive a reply.</p>
+      <p className={cn("text-xs text-muted-foreground max-md:text-[12.5px] max-md:leading-[17px] max-md:text-[#514b7a] xl:text-[14px] xl:leading-[22px] xl:text-[#77738d]", fold)}><span className="text-magenta max-md:text-[#a32cf0] xl:text-[#a32cf0]">*</span> Required. Your email address won’t be shared with the {who}. We’ll notify you when you receive a reply.</p>
       {/* computer: a secondary button — Contact the finder above is the page's main action */}
-      <div className={cn("flex flex-wrap items-center gap-3", fold)}>
-        <Button type="submit" className={cn("xl:h-12 xl:w-[240px] xl:self-start xl:rounded-[12px] xl:text-[16px]", deskBtn.secondary)}>
+      <div className={cn("flex flex-wrap items-center gap-3 max-md:flex-col max-md:items-stretch", fold)}>
+        <Button
+          type="submit"
+          className={cn(
+            "xl:h-12 xl:w-[240px] xl:self-start xl:rounded-[12px] xl:text-[16px]",
+            deskBtn.secondary,
+            "max-md:h-12 max-md:w-full max-md:rounded-[24px] max-md:border-0 max-md:bg-[#0b1d66] max-md:text-[15px] max-md:font-semibold max-md:text-white max-md:shadow-[0_6px_7px_rgb(16_40_139/0.3)] max-md:hover:bg-[#13277d]"
+          )}
+        >
           Send message
         </Button>
         {onCancel && (
@@ -1051,6 +1189,102 @@ function Point({ kind, children }: { kind: "yes" | "no" | "unknown"; children: R
   )
 }
 
+/** A phone (Figma M · L08 · Match details, 2079:16096): back, the title with what it is and the bookmark, the found
+    animal's whole photo (never the owner's own pet — they know it), its facts on a white plate, why it could be the pet
+    and what differs on a lilac glass plate, then the owner's two choices. */
+function PhoneMatchTop({
+  m,
+  backHref,
+  backText,
+  photo,
+  facts,
+  pet,
+  lostPin,
+  actions,
+}: {
+  m: SearchMatch
+  backHref: string
+  backText: string
+  photo: string | null
+  facts: [string, string][]
+  pet: string
+  lostPin: LatLng | null
+  actions: React.ReactNode
+}) {
+  const head = "flex items-center gap-2 text-[16px] leading-6 font-bold tracking-[-0.48px] text-[#101036]"
+  const sparkles = (
+    // eslint-disable-next-line @next/next/no-img-element -- the design system's AI Sparkles icon
+    <img src="/assets/desktop/action-sparkles.svg" alt="" width={24} height={24} className="size-6 shrink-0" />
+  )
+  return (
+    <div className="flex flex-col gap-5 font-(family-name:--font-manrope) md:hidden">
+      <div className="flex flex-col gap-3">
+        <BackLink href={backHref} className="text-[13px] font-semibold text-[#514b7a]">
+          {backText}
+        </BackLink>
+        <div className="flex items-start gap-2.5">
+          <h1 className="min-w-0 flex-1 text-[18px] leading-6 font-semibold tracking-[-0.44px] text-[#050133]">{m.card.title}</h1>
+          <span className="mt-px flex h-6 shrink-0 items-center rounded-[8px] border border-[#dfd9fc] bg-[#f8f7ff] px-[9px] text-[12px] leading-[18px] font-semibold text-[#101036]">
+            {m.status === "contacted" ? "Contacted" : kindLabel(m.card.kind)}
+          </span>
+          {m.status !== "contacted" && <SaveBookmark m={m} from={lostPin} className="-mt-1.5 -mr-1.5 size-9 shrink-0 text-[#101036]" />}
+        </div>
+      </div>
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- report photos, often data: URLs
+        <img src={photo} alt="" className="h-auto max-h-[420px] w-full rounded-[18px] object-contain" />
+      ) : (
+        <NoPhoto size={160} className="aspect-[16/10] h-auto! w-full! rounded-[18px] bg-[#e7dffa] text-[#6b637f]" />
+      )}
+      <dl className="grid grid-cols-[109px_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-[18px] bg-white px-[22px] py-5 text-[14px] leading-[19px] text-[#0b1d66] shadow-[0_10px_14px_rgb(16_40_139/0.1)]">
+        {facts
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="font-bold">{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+      </dl>
+      <section className="flex flex-col gap-4 rounded-[18px] border-[1.5px] border-white/80 bg-[linear-gradient(139deg,rgb(255_255_255/0.8)_13%,rgb(255_255_255/0.4)_87%),linear-gradient(#e9e1fc,#e9e1fc)] px-[18px] py-5 shadow-[0_12px_16px_rgb(117_97_206/0.12),inset_0_1px_5px_rgb(255_255_255/0.55)]">
+        <h2 className={head}>
+          {sparkles}
+          {m.fromMap ? "What looks the same" : "Why this could be your pet"}
+        </h2>
+        {m.fromMap && <p className="-mt-2 text-[13px] leading-[18px] text-[#514b7a]">You opened this report on the map — AI didn’t suggest it as a potential match.</p>}
+        <ul className="flex flex-col gap-2.5 text-[14px] leading-[19px]">
+          {(m.reasons.length ? m.reasons : [m.fromMap ? "Nothing we could compare matches yet" : `Same kind of animal, reported around where ${pet} went missing`]).map((r) => (
+            <Point key={r} kind="yes">
+              {r}
+            </Point>
+          ))}
+        </ul>
+        {(m.differences.length > 0 || m.unknown.length > 0) && (
+          <>
+            <h2 className={cn(head, "mt-2")}>
+              {sparkles}
+              Differences and unknown information
+            </h2>
+            <ul className="flex flex-col gap-2.5 text-[14px] leading-[19px]">
+              {m.differences.map((r) => (
+                <Point key={r} kind="no">
+                  {r}
+                </Point>
+              ))}
+              {m.unknown.map((r) => (
+                <Point key={r} kind="unknown">
+                  {r}
+                </Point>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      {actions}
+    </div>
+  )
+}
+
 export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: string; contact?: boolean }) {
   const { s, d, ready, router } = useOpenSearch()
   const home = useFromHome()
@@ -1102,7 +1336,50 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
     // computer: Figma D · L09 (1880:12182) — "Could this be Max?", only the found animal's photo, its report beside it,
     // the comparison on one panel, Contact (primary) and Not my pet (secondary); Save is the bookmark in the top right
     <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-8 xl:relative xl:flex xl:items-stretch xl:gap-0">
-      <div className="flex flex-col gap-4 xl:contents">
+      {/* a phone (Figma M · L08 · Match details, 2079:16096) — only the found animal's photo: the owner knows their own pet */}
+      <PhoneMatchTop
+        m={m}
+        backHref={back}
+        backText={home ? "Home" : inWorkspace(d) ? `Search for ${d.pet?.trim() || "your pet"}` : "Potential matches"}
+        photo={c?.photo ?? null}
+        facts={[
+          ["Animal", c?.species ?? ""],
+          ["Colour", c?.colourText || c?.colour || ""],
+          ["Size", c?.size ?? ""],
+          ["Where", `${m.card.place}${m.km != null ? ` · ${fmtKm(m.km)} from where ${n} went missing` : ""}`],
+          ["When", fmtWhen(m.card.at)],
+          ["Now", m.card.kind === "found" ? (c?.now ?? `The ${who} has the animal`) : "Only seen — it may still be nearby"],
+          ["Collar", c?.collar ?? ""],
+          ["Microchip", c?.chip ?? ""],
+        ]}
+        pet={n}
+        lostPin={d.lostPin ?? null}
+        actions={
+          !gone && m.status !== "contacted" && !contact ? (
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                data-clue-action="contact-form"
+                onClick={() => {
+                  setContact(true)
+                  document.getElementById("contact")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }}
+                className="flex h-12 cursor-pointer items-center justify-center rounded-[24px] bg-[#0b1d66] px-5 text-[15px] font-semibold text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)] outline-none focus-visible:shadow-[0_0_0_3px_#765f9a]"
+              >
+                Looks like my pet — contact {who}
+              </button>
+              <button
+                type="button"
+                onClick={() => hide(m.key, d.lostPin)}
+                className="flex h-12 cursor-pointer items-center justify-center rounded-[24px] bg-white text-[15px] font-semibold text-[#0b1d66] shadow-[0_4px_6px_rgb(16_40_139/0.07)] outline-none focus-visible:shadow-[0_0_0_3px_#765f9a]"
+              >
+                Not my pet
+              </button>
+            </div>
+          ) : null
+        }
+      />
+      <div className="flex flex-col gap-4 max-md:hidden xl:contents">
         <BackLink href={back}>{home ? "Home" : inWorkspace(d) ? `Search for ${d.pet?.trim() || "your pet"}` : "Potential matches"}</BackLink>
         {/* computer: the status sits on the photo (below); only "AI-Clue match" stays over the title */}
         {!m.fromMap && <p className="hidden text-[14px] leading-[22px] text-[#514b7a] xl:mt-[30px] xl:block">AI-Clue match</p>}
@@ -1248,7 +1525,7 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
         {/* computer: why / differences side by side on one glass panel, Clue's note at its foot */}
         <div
           className={cn(
-            "contents xl:mt-8 xl:grid xl:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] xl:gap-x-4 xl:gap-y-6 xl:rounded-[20px] xl:border xl:border-[#e1d6ef] xl:bg-linear-to-r xl:from-[rgb(248_245_253/0.85)] xl:via-[rgb(238_229_248/0.7)] xl:to-[rgb(249_246_253/0.86)] xl:px-7 xl:pt-7 xl:pb-4 xl:shadow-[0_6px_22px_rgb(117_86_154/0.04)]",
+            "contents max-md:hidden xl:mt-8 xl:grid xl:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] xl:gap-x-4 xl:gap-y-6 xl:rounded-[20px] xl:border xl:border-[#e1d6ef] xl:bg-linear-to-r xl:from-[rgb(248_245_253/0.85)] xl:via-[rgb(238_229_248/0.7)] xl:to-[rgb(249_246_253/0.86)] xl:px-7 xl:pt-7 xl:pb-4 xl:shadow-[0_6px_22px_rgb(117_86_154/0.04)]",
             (contact || m.status === "contacted") && (why ? "xl:mt-4" : "xl:hidden")
           )}
         >
@@ -1301,7 +1578,7 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
 
         {/* phone: the choices under the comparison (a computer has them under the animal's facts, above) */}
         {!gone && m.status !== "contacted" && (
-          <div className="flex flex-col gap-2 xl:hidden">
+          <div className="flex flex-col gap-2 max-md:hidden xl:hidden">
             <Button
               data-clue-action="contact-form"
               className={cn(deskBtn.primary, "xl:w-[233px]")}
@@ -1342,7 +1619,8 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
         {hideDialog}
         {contact && m.status !== "contacted" && (
           <div className="contents xl:mt-8 xl:block">
-            <ContactForm kind={m.card.kind} send={(msg) => contactFinder(m.key, msg)} scroll={asked} onSent={() => setContact(false)} />
+            {/* it opens just now (the button, or Clue): bring it into view — the button's own scroll finds nothing yet */}
+            <ContactForm kind={m.card.kind} send={(msg) => contactFinder(m.key, msg)} scroll onSent={() => setContact(false)} />
           </div>
         )}
         {m.status === "contacted" && m.contact && (
@@ -1350,7 +1628,7 @@ export function MatchDetails({ matchKey, contact: asked = false }: { matchKey: s
             <Contacted m={m} published={!!d.submitted} />
           </div>
         )}
-        <p className="text-xs text-muted-foreground xl:hidden">{NOTE}</p>
+        <p className="text-xs text-muted-foreground max-md:text-[12.5px] max-md:leading-4 max-md:text-[#514b7a] xl:hidden">{NOTE}</p>
         <p className="hidden text-[12px] leading-[18px] text-d-secondary xl:mt-6 xl:block">Demo report · Synthetic test data. No real animal incident or contact.</p>
       </div>
     </div>
@@ -1806,6 +2084,10 @@ function DeskReportSummary({ title, lines, photo }: { title: string; lines: stri
 
 /* ---------- success ---------- */
 
+/** Phone: the navy Primary at its own width, not across the page (Figma 2079:22653) */
+const WELCOME_PRIMARY =
+  "max-md:h-12 max-md:w-auto max-md:rounded-[24px] max-md:bg-[#0b1d66] max-md:px-6 max-md:text-[15px] max-md:font-semibold max-md:text-white max-md:shadow-[0_6px_7px_rgb(16_40_139/0.3)] max-md:hover:bg-[#10288b]"
+
 export function WelcomeHome() {
   const ready = useHydrated()
   const router = useRouter()
@@ -1818,10 +2100,14 @@ export function WelcomeHome() {
   return (
     // computer (≥ 1280 px): Desktop · redis D · L15 / L15b (Figma 1243:6336, 1243:7680) — Clue with heart eyes and his
     // speech side by side; for a guest, the account invitation on a glass card under them
-    <div className="flex flex-col items-center gap-4 pt-6 text-center xl:gap-7 xl:pt-9">
-      <Clue state="success" width={160} alt="Clue is happy" className="xl:hidden" />
-      <PageTitle title={name ? `Welcome home, ${name}!` : "We’re so glad your pet is back home!"} className="xl:hidden">
-        Your search is complete.
+    // phone: the profile pages' look — Manrope, a 24 px title, grey-violet text, buttons of their own size (Figma 2079:22653)
+    <div className="flex flex-col items-center gap-4 pt-6 text-center max-md:gap-5 max-md:pt-4 max-md:font-(family-name:--font-manrope) xl:gap-7 xl:pt-9">
+      <Clue state="success" width={160} alt="Clue is happy" className="max-md:w-[120px]! xl:hidden" />
+      <PageTitle
+        title={name ? `Welcome home, ${name}!` : "We’re so glad your pet is back home!"}
+        className="xl:hidden [&>h1]:max-md:text-[24px] [&>h1]:max-md:leading-[30px] [&>h1]:max-md:font-bold [&>h1]:max-md:tracking-[-0.44px] [&>h1]:max-md:text-[#050133] [&>p]:max-md:text-[15px] [&>p]:max-md:leading-[23px] [&>p]:max-md:text-[#514b7a]"
+      >
+        Your search is complete{info?.archived ? " and the report is in your archive" : ""}.
         {info?.published ? " Your lost pet report has been removed from the map, and match notifications have been stopped." : ""}
       </PageTitle>
       <div className={cn("hidden items-center justify-center gap-6 text-left xl:flex", member && "xl:mt-[52px]")}>
@@ -1832,16 +2118,16 @@ export function WelcomeHome() {
           {/* (Figma L15 / L15b: Heading 2 28/36; the pet is home, the report closed and off the map, no more match emails) */}
           <h1 className="relative text-[28px] leading-[36px] font-bold text-[#a133e5]">{name ? `Welcome home, ${name}!` : "We’re so glad your pet is back home!"}</h1>
           <p className="relative text-[17px] leading-[26px] text-[#514b7a]">
-            {name ? `${name} is back home.` : "Your pet is back home."} Your report is now closed
+            {name ? `${name} is back home.` : "Your pet is back home."} Your report is now {info?.archived ? "in your archive" : "closed"}
             {info?.published ? " and no longer appears on the map. Match notifications have stopped." : "."}
           </p>
         </div>
       </div>
       {!member && (
-        <section className="flex w-full max-w-[460px] flex-col gap-3 border-t border-line pt-5 text-left xl:max-w-[760px] xl:gap-6 xl:rounded-[24px] xl:border xl:border-[#e5d9f8] xl:bg-[linear-gradient(152.7deg,rgb(255_255_255/0.94)_0%,rgb(242_235_255/0.42)_32%,rgb(219_204_245/0.6)_71%)] xl:p-8 xl:shadow-[0_8px_14px_rgb(102_69_166/0.1),inset_0_2px_3px_rgb(255_255_255/0.95)]">
-          <h2 className="text-section xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title">There’s more to buddy</h2>
-          <p className="text-[14px] leading-[19px] text-muted-foreground xl:-mt-4 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">Create a free account and discover more ways to care for your pet.</p>
-          <ul className="flex flex-col gap-2 text-[14px] leading-[19px] text-navy xl:gap-3.5 xl:text-[17px] xl:leading-[26px] xl:text-d-title">
+        <section className="flex w-full max-w-[460px] flex-col gap-3 border-t border-line pt-5 text-left max-md:rounded-[18px] max-md:border-0 max-md:bg-white max-md:p-5 max-md:shadow-[0_10px_14px_rgb(16_40_139/0.1)] xl:max-w-[760px] xl:gap-6 xl:rounded-[24px] xl:border xl:border-[#e5d9f8] xl:bg-[linear-gradient(152.7deg,rgb(255_255_255/0.94)_0%,rgb(242_235_255/0.42)_32%,rgb(219_204_245/0.6)_71%)] xl:p-8 xl:shadow-[0_8px_14px_rgb(102_69_166/0.1),inset_0_2px_3px_rgb(255_255_255/0.95)]">
+          <h2 className="text-section max-md:text-[18px] max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133] xl:text-[24px] xl:leading-[32px] xl:font-bold xl:text-d-title">There’s more to buddy</h2>
+          <p className="text-[14px] leading-[19px] text-muted-foreground max-md:text-[#514b7a] xl:-mt-4 xl:text-[17px] xl:leading-[26px] xl:text-d-secondary">Create a free account and discover more ways to care for your pet.</p>
+          <ul className="flex flex-col gap-2 text-[14px] leading-[19px] text-navy max-md:text-[#101036] xl:gap-3.5 xl:text-[17px] xl:leading-[26px] xl:text-d-title">
             {[
               ["Create your pet’s profile", "benefit-paw"],
               ["Discover pet-friendly services nearby", "benefit-heart"],
@@ -1857,13 +2143,13 @@ export function WelcomeHome() {
               </li>
             ))}
           </ul>
-          <div className="flex flex-col gap-2 pt-1 md:flex-row xl:gap-4 xl:pt-0">
-            <Link href="/signup" onClick={done} className={cn(navyBtn, "xl:h-12 xl:flex-1")}>
+          <div className="flex flex-col gap-2 pt-1 max-md:flex-row max-md:flex-wrap max-md:gap-3 max-md:pt-2 md:flex-row xl:gap-4 xl:pt-0">
+            <Link href="/signup" onClick={done} className={cn(navyBtn, WELCOME_PRIMARY, "xl:h-12 xl:flex-1")}>
               Create free account
             </Link>
             <Button
               variant="outline"
-              className="xl:h-12 xl:flex-1 xl:rounded-[12px] xl:border xl:border-[#c7cad5] xl:text-[16px] xl:shadow-none"
+              className="max-md:h-12 max-md:rounded-[24px] max-md:border-0 max-md:bg-white max-md:px-6 max-md:text-[15px] max-md:font-semibold max-md:text-[#0b1d66] max-md:shadow-[0_4px_6px_rgb(16_40_139/0.07)] xl:h-12 xl:flex-1 xl:rounded-[12px] xl:border xl:border-[#c7cad5] xl:text-[16px] xl:shadow-none"
               onClick={() => {
                 done()
                 router.push("/")
@@ -1877,7 +2163,7 @@ export function WelcomeHome() {
       {member && (
         // computer (Figma D · L15b): only Clue and his message — no buttons under them; the header takes them on
         <Button
-          className="w-full md:w-auto xl:hidden"
+          className={cn("w-full md:w-auto xl:hidden", WELCOME_PRIMARY)}
           onClick={() => {
             done()
             router.push("/")

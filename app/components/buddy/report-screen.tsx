@@ -11,7 +11,7 @@ import {
 } from "@/lib/phone-mode"
 import { ClueCloseDot } from "@/components/buddy/clue-close-dot"
 import { useCityFromMap } from "@/lib/report/city-lookup"
-import { ChevronDown, SquarePen } from "lucide-react"
+import { ChevronDown, SquarePen, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -731,6 +731,8 @@ function ReportFlow({
     !(d.convo ?? []).some((m) => m.from === "me") &&
     // a report already filled in (Review & edit, a draft continued) opens on its form, not on Clue's first message
     !d.fields.some((f) => !CONTACT_KEYS.includes(f.k) && f.v.trim())
+  // phone: the report of a search (Review & edit on the search page) — an × at the top goes back to the search
+  const editing = !!d.search && !phoneStart
 
   return (
     // computer (≥ 1280 px): Desktop · redis D · L02–L05 (Figma 1243:2039) — the report card and Clue in a column on
@@ -759,12 +761,24 @@ function ReportFlow({
       ) : (
         <BackLink
           href="/lost-found"
-          className="text-[#a5a1be] xl:text-[#514b7a]"
+          className={cn(
+            "text-[#a5a1be] xl:text-[#514b7a]",
+            editing && "max-md:hidden"
+          )}
         >
           Lost & Found
         </BackLink>
       )}
-      <div className="xl:mt-6">
+      <div className={cn("xl:mt-6", editing && "max-md:relative max-md:pr-11")}>
+        {editing && (
+          <Link
+            href={SEARCH.workspace}
+            aria-label="Close and go back to your search"
+            className="absolute top-0 right-0 grid size-8 place-items-center rounded-full bg-[#f8f7ff] text-[#0b1d66] outline-none hover:bg-[#e7dffa] focus-visible:shadow-[0_0_0_3px_#765f9a] md:hidden"
+          >
+            <X className="size-4" strokeWidth={2.5} aria-hidden />
+          </Link>
+        )}
         {/* computer: the design system's Heading 2 — 28/36 Bold, so the page's title doesn't compete with the buddy
             logo above it; the sections under it step down to 20 and 18 (Figma: Typography · Manrope scale) */}
         <h1 className="text-h1 max-md:text-[18px] max-md:leading-7 max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133] lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px]">
@@ -773,7 +787,9 @@ function ReportFlow({
             Report a lost pet
           </span>
           {!phoneStart && (
-            <span className="md:hidden">Create report manually</span>
+            <span className="md:hidden">
+              {editing ? "Edit your report" : "Create report manually"}
+            </span>
           )}
         </h1>
         <p
@@ -786,7 +802,9 @@ function ReportFlow({
             Create a report and get help to find your pet faster.
           </span>
           <span className="md:hidden">
-            Fill in the form to create a report.
+            {editing
+              ? "Change what you need, then close it to go back to your search."
+              : "Fill in the form to create a report."}
           </span>
         </p>
       </div>

@@ -18,6 +18,7 @@ import { AiNote, PetPhoto, PhotoLoading, PhotoPicker, SectionTitle, speciesEmoji
 import { usePhotoBusy } from "@/lib/photo-busy"
 import { PageTitle } from "@/components/buddy/page-title"
 import { ClueWelcome, glassForm } from "@/components/buddy/desktop"
+import { ClosedSearches } from "@/components/buddy/closed-searches"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -240,9 +241,9 @@ export function MyPets() {
   return (
     <div className="flex flex-col gap-6">
       {/* computer: DeskMyPets (Figma D · 19) shows the title, pets and reports instead */}
-      <PageTitle title="My pets" className="xl:hidden">Your pets’ profiles, reports and reminders — saved on this device.</PageTitle>
+      <PageTitle title="My pets" className="max-md:hidden xl:hidden">Your pets’ profiles, reports and reminders — saved on this device.</PageTitle>
 
-      <section className="flex flex-col gap-3 xl:hidden">
+      <section className="flex flex-col gap-3 max-md:hidden xl:hidden">
         <SectionTitle action={!adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}>+ Add pet</Button>}>Pets</SectionTitle>
         {adding && (
           <PetForm
@@ -276,7 +277,8 @@ export function MyPets() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-3 xl:hidden">
+      {/* a phone: a lost pet's report is on its plate above; the section stays only for found or spotted reports */}
+      <section className={cn("flex flex-col gap-3 xl:hidden", !s.foundReports.length && "max-md:hidden")}>
         <SectionTitle>Reports</SectionTitle>
         {!s.reports.length && !s.foundReports.length && <p className="text-sm text-muted-foreground">No reports yet. Lost or found reports you make show up here.</p>}
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -307,6 +309,9 @@ export function MyPets() {
           ))}
         </div>
       </section>
+
+      {/* lost reports closed when the pet came home */}
+      <ClosedSearches className="xl:hidden" />
 
       {(s.requests.length > 0 || favs.length > 0) && (
         <section className="flex flex-col gap-3">

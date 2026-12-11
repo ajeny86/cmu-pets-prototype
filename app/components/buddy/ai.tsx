@@ -56,6 +56,7 @@ import {
   contactForm,
   contactNeeds,
   detailsIn,
+  toMessage,
   fillContact,
   formDetailsIn,
   needWords,
@@ -158,7 +159,12 @@ export function AskPill({
             title="Add a photo"
             className="-ml-3 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-[#8052c1] hover:bg-[#f2edfa] md:hidden"
           >
-            <Image src="/assets/desktop/camera.svg" alt="" width={22} height={22} />
+            <Image
+              src="/assets/desktop/camera.svg"
+              alt=""
+              width={22}
+              height={22}
+            />
             <input
               type="file"
               accept="image/*"
@@ -187,19 +193,33 @@ export function AskPill({
           placeholder={placeholder}
           className="field-sizing-content h-auto max-h-[88px] min-h-[22px] flex-1 resize-none bg-transparent p-0 text-base leading-[21px] text-navy outline-none placeholder:text-[#767fa3] xl:placeholder:text-d-secondary"
         />
-        <MicButton value={v} onText={setV} phoneLine className="max-md:size-10" />
+        <MicButton
+          value={v}
+          onText={setV}
+          phoneLine
+          className="max-md:size-10"
+        />
         <Button
           type="submit"
           size="icon-sm"
           aria-label="Send to Clue"
           // phone: the dark ink round button with a thin white arrow (Figma 1984:34029)
-          className={cn("size-[42px] max-md:bg-[#101036] max-md:shadow-[0_6px_7px_rgb(16_40_139/0.3)] max-md:hover:bg-[#23235a]", DESK_SEND)}
+          className={cn(
+            "size-[42px] max-md:bg-[#101036] max-md:shadow-[0_6px_7px_rgb(16_40_139/0.3)] max-md:hover:bg-[#23235a]",
+            DESK_SEND
+          )}
         >
           {/* phone: the thin white arrow pointing right (Figma M · 01, 1981:29513); computer: its arrow up */}
           <span className="contents xl:hidden">
             <ArrowRightIcon size={16} />
           </span>
-          <Image src="/assets/desktop/send-up.svg" alt="" width={16} height={16} className="hidden xl:block" />
+          <Image
+            src="/assets/desktop/send-up.svg"
+            alt=""
+            width={16}
+            height={16}
+            className="hidden xl:block"
+          />
         </Button>
       </form>
       {ask && (
@@ -220,7 +240,7 @@ export function AskPill({
             <span className="hidden xl:inline">Or choose a topic</span>
           </span>
           {/* phone: one row that runs off the right edge and scrolls (Figma 1984:34035) */}
-          <div className="flex flex-wrap gap-2 max-md:-mr-5 max-md:flex-nowrap max-md:gap-3 max-md:overflow-x-auto max-md:pr-5 max-md:[scrollbar-width:none]">
+          <div className="flex flex-wrap gap-2 max-md:-mr-5 max-md:[scrollbar-width:none] max-md:flex-nowrap max-md:gap-3 max-md:overflow-x-auto max-md:pr-5">
             {TRY.map((t) => (
               <button
                 key={t}
@@ -348,7 +368,12 @@ export function ClueDock({
   }, [docked])
   const talk = (p: Ask, history: ChatMsg[]) => {
     stream.current?.abort()
-    if (!docked || !model.current || (p.kind !== "offer" && p.kind !== "link"))
+    if (
+      !docked ||
+      !model.current ||
+      (p.kind !== "offer" && p.kind !== "link") ||
+      (p.kind === "offer" && p.exact)
+    )
       return
     const ctl = new AbortController()
     stream.current = ctl
@@ -461,6 +486,44 @@ export function ClueDock({
         : {}
     // he waited for the email and was told about it, but no address could be read from it
     const unread = !!waiting && /\be-?mail|\bmail\b|@/i.test(text) && !got.email
+    // the contact form open here and another email or name wanted: only in this message, or in the profile too?
+    // ("only here" / "everywhere" answers his question; a new request asks it)
+    const form0 = onMatch ? contactForm() : null
+    const chosen =
+      ask?.kind === "where-change" && ask.at === pathNow
+        ? /\b(everywhere|both|profile|account|all|always|too)\b/i.test(text)
+          ? "profile"
+          : /\b(here|this (message|form|one)|only|just)\b/i.test(text)
+            ? "here"
+            : null
+        : null
+    const swap =
+      chosen && ask?.kind === "where-change"
+        ? chooseWhere(ask, chosen)
+        : form0 && !waiting
+          ? whereChange(text, pathNow, form0)
+          : null
+    if (swap) {
+      turn.current++
+      stream.current?.abort()
+      setAsk(swap)
+      setOpen(true)
+      return
+    }
+    // "also ask how my dog is" with the form open: the question goes into the message
+    const added = form0 && !waiting ? toMessage(text) : null
+    if (form0 && added) {
+      turn.current++
+      stream.current?.abort()
+      fillContact({ message: `${form0.message.trim()} ${added}`.trim() })
+      document.getElementById("contact")?.scrollIntoView({ behavior: "smooth", block: "start" })
+      setAsk({
+        kind: "did",
+        say: `I’ve added to the message: “${added}” Check it and press “Send message”.`,
+      })
+      setOpen(true)
+      return
+    }
     if (onMatch && (got.name || got.email || unread || CONTACT.test(text))) {
       const mine3 = ++turn.current
       stream.current?.abort()
@@ -481,6 +544,8 @@ export function ClueDock({
         }
         // the form may have just opened: what was written in before it was there goes in now
         if (got.name || got.email) fillContact(got)
+        // show it: on a phone his sheet sits over the page's foot, so the form comes up to the top
+        document.getElementById("contact")?.scrollIntoView({ behavior: "smooth", block: "start" })
         if (!form.message) fillContact({ message: CONTACT_MESSAGE })
         const need = contactNeeds({
           name: got.name || form.name,
@@ -768,17 +833,21 @@ export function ClueDock({
           )}
         >
           {!inMenu && !(phone && chat) && (
+            // (phone: no Clue in the conversation — he is in the sheet's head, once is enough)
             <Clue
               state="hello"
               width={52}
               alt="Clue"
-              className="shrink-0 xl:hidden"
+              className="shrink-0 max-md:hidden xl:hidden"
             />
           )}
           <p
             className={cn(
               "rounded-[20px] bg-white px-3.5 py-2.5 text-[14.5px] leading-[20px] text-navy",
-              !inMenu && !(phone && chat) && "speech-left mb-1 rounded-bl-md",
+              // (phone: no Clue beside it, so no tail pointing at him)
+              !inMenu &&
+                !(phone && chat) &&
+                "speech-left mb-1 rounded-bl-md max-md:mb-0 max-md:rounded-bl-[20px] max-md:after:hidden",
               inMenu && "lg:text-[15.5px] lg:leading-[22px]",
               phone &&
                 chat &&
@@ -1219,6 +1288,57 @@ function noteFor(p: Ask): string {
   return lines.filter(Boolean).join("\n")
 }
 
+const SWAP_WORDS =
+  /\b(change|changed|new|different|another|other|update|use|instead|wrong|replace|correct|fix)\b/i
+
+/** "I want to change my email — it's to@van.com" with the contact form open: Clue asks where (this message only, or
+    the profile too). Null when the message isn't about another email or name. */
+function whereChange(
+  text: string,
+  at: string,
+  form: { name: string; email: string }
+): Ask | null {
+  const email = /\be-?mail|\bmail\b|@/i.test(text)
+  const name = !email && /\b(name|i[’']?m|i am|call me)\b/i.test(text)
+  if (!(email || name)) return null
+  const field = email ? "email" : "name"
+  const value = detailsIn(text)[field]
+  // "my name is Sasha" with Alex in the form is a change too; the same one as in the form is nothing to ask about
+  const other = !!value && value.toLowerCase() !== form[field].toLowerCase()
+  if (!other && !(SWAP_WORDS.test(text) && !value)) return null
+  return { kind: "where-change", field, value, at }
+}
+
+/** His question answered: the new value goes into this message, and "profile too" also opens the profile's form
+    (the sign-in email and the name change there, by the person) */
+function chooseWhere(
+  p: Extract<Ask, { kind: "where-change" }>,
+  where: "here" | "profile"
+): Ask {
+  const word = p.field === "email" ? "email address" : "name"
+  if (p.value) fillContact({ [p.field]: p.value })
+  if (where === "profile")
+    return {
+      kind: "edit-open",
+      question: p.value
+        ? `I’ve put ${p.value} in this message. Your profile’s ${word} changes in your profile — tap below and edit it there.`
+        : `Your ${word} changes in your profile — tap below and edit it there. Then tell me the new one and I’ll put it in this message too.`,
+      path: "/profile?edit",
+      label: "Edit my profile",
+    }
+  return p.value
+    ? {
+        kind: "did",
+        say: `Done — ${p.value} is in this message only. Your profile stays as it was.`,
+      }
+    : {
+        kind: "did",
+        at: p.at,
+        need: [p.field],
+        say: `Which ${word} should go in this message? Tell me here, or type it in the form. Your profile stays as it was.`,
+      }
+}
+
 /** A typed answer to Clue's question about a change: "yes" makes it, "no" leaves it, a name or a town fills it in
     (then he asks "yes?" once more). Null when the message isn't an answer — then it's read as a new message. */
 function answerAsk(ask: Ask | null, text: string): { next: Ask | null } | null {
@@ -1522,7 +1642,9 @@ function ClueAsks({
   const question =
     plan.kind === "did"
       ? plan.say
-      : plan.kind === "not-mine"
+      : plan.kind === "where-change"
+        ? `${plan.value ? `Put ${plan.value} in` : `Change your ${plan.field === "email" ? "email address" : "name"} in`} this message only, or in your profile too?`
+        : plan.kind === "not-mine"
         ? plan.done === "removed"
           ? "Done — I’ve removed it from your search and put the report in your archive."
           : plan.done === "saved"
@@ -1564,11 +1686,19 @@ function ClueAsks({
     // assistant window) is already there
     <div
       // phone: an answer is narrower than the screen (a gap on the right, as in other chats) — whose is whose at a glance
-      className={cn("flex items-start gap-2 max-md:pr-[15%]", inChat && "xl:pr-[10%]")}
+      className={cn(
+        "flex items-start gap-2 max-md:pr-[15%]",
+        inChat && "xl:pr-[10%]"
+      )}
       role={past ? undefined : "status"}
     >
       {/* (phone: the same — Clue is shown once, by his first message or on Home's plate, not by every question) */}
-      <Clue state="thinking" width={40} alt="Clue" className="max-md:hidden xl:hidden" />
+      <Clue
+        state="thinking"
+        width={40}
+        alt="Clue"
+        className="max-md:hidden xl:hidden"
+      />
       <div
         className={cn(
           "relative flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy xl:w-full xl:gap-3 xl:rounded-[18px] xl:border xl:border-[#d8c8ee] xl:px-5 xl:py-4 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a] xl:shadow-none",
@@ -1606,7 +1736,18 @@ function ClueAsks({
           )}
         </p>
         <div className="flex flex-wrap gap-2 empty:hidden">
-          {plan.kind === "did" ? null : plan.kind === "not-mine" ? (
+          {plan.kind === "did" ? null : plan.kind === "where-change" ? (
+            past ? null : (
+              <>
+                <Button size="sm" className={cn("gap-1.5", DESK_CHAT_ACTION)} onClick={() => onAsk(chooseWhere(plan, "here"))}>
+                  Only in this message
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => onAsk(chooseWhere(plan, "profile"))}>
+                  In my profile too
+                </Button>
+              </>
+            )
+          ) : plan.kind === "not-mine" ? (
             past || plan.done ? null : (
               <>
                 <Button
@@ -1627,19 +1768,48 @@ function ClueAsks({
             )
           ) : spot ||
             (past && plan.kind !== "offer" && plan.kind !== "link") ||
+            // done right here once (Clue asked first): nothing left to tap
+            (past && plan.kind === "offer" && plan.done) ||
             // a filter he switched himself: nothing left to tap, then or later
             (plan.kind === "link" &&
               plan.apply &&
               (past || applied)) ? null : plan.kind === "offer" ? (
             // the way there: the person taps it — Clue never opens a page by himself
-            <Button
-              size="sm"
-              className={cn("gap-1.5", DESK_CHAT_ACTION)}
-              onClick={() => go(plan.to())}
-            >
-              {plan.button}
-              <ArrowRightIcon size={16} />
-            </Button>
+            plan.done ? (
+              // Clue asked first ("Shall I do it?"): yes does it here and he says so; no leaves it as it is
+              <>
+                <Button
+                  size="sm"
+                  className={cn("gap-1.5", DESK_CHAT_ACTION)}
+                  onClick={() => {
+                    const done = plan.done ?? ""
+                    const then = plan.then
+                    go(plan.to())
+                    onAsk(
+                      then && then.kind !== "go"
+                        ? then
+                        : { kind: "did", say: done }
+                    )
+                  }}
+                >
+                  {plan.button}
+                </Button>
+                {plan.no && (
+                  <Button size="sm" variant="outline" onClick={onDone}>
+                    {plan.no}
+                  </Button>
+                )}
+              </>
+            ) : (
+              <Button
+                size="sm"
+                className={cn("gap-1.5", DESK_CHAT_ACTION)}
+                onClick={() => go(plan.to())}
+              >
+                {plan.button}
+                <ArrowRightIcon size={16} />
+              </Button>
+            )
           ) : plan.kind === "link" ? (
             // the link itself: one tap, no searching the site. A page still in development: no link
             plan.path ? (
