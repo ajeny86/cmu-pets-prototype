@@ -64,8 +64,17 @@ export function pageActions(): PageAction[] {
 
 /** Presses it as the person would, and lights it up for a moment so they see what happened */
 export function press(a: PageAction) {
-  a.el.scrollIntoView({ behavior: "smooth", block: "center" })
   a.el.setAttribute("data-clue-spot", "")
   setTimeout(() => a.el.removeAttribute("data-clue-spot"), 4000)
   a.el.click()
+  // then into view, after the next frames: a section that opens keeps its heading where it was in a frame of its own,
+  // which would stop a scroll started before it. A section's heading goes to the top, so what opened shows under it
+  const heading = a.el.closest<HTMLElement>("h1, h2, h3")
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const el = heading ?? a.el
+      if (el.isConnected)
+        el.scrollIntoView({ behavior: "smooth", block: heading ? "start" : "center" })
+    })
+  )
 }

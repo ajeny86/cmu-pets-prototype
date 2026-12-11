@@ -74,6 +74,12 @@ export type ConvoMsg = {
   voice?: number
 }
 
+/** A report's photo and what was read from it. */
+export type PhotoState = Pick<
+  LostDraft,
+  "lostPhoto" | "photoKind" | "photoBreed" | "photoSize" | "photoColour" | "photoLook" | "photoNote" | "fromProfile"
+>
+
 export type PendingChange = {
   k: FieldKey
   from: string
@@ -241,6 +247,9 @@ export type LostDraft = ReportState & {
   breedAsked?: string[]
   /** A value that would overwrite a saved one — waits for the user's yes (spec §10). */
   pending?: PendingChange | null
+  /** The photo before a new one that disagrees with the report (another animal, another breed): put back if the
+      owner keeps what the report says (lib/report/photo-clash.ts). */
+  photoBefore?: PhotoState | null
   /** The location is an area, not a pinned spot (spec §9.1). */
   approxLocation?: boolean
   published?: boolean

@@ -465,6 +465,17 @@ export function undoDismiss(key: string) {
   })
 }
 
+/** "Show them again": every match marked "Not my pet" back on the list, as it was before. */
+export function showDismissed() {
+  onSearch((x) => {
+    for (const m of x.matches.filter((y) => y.status === "dismissed")) {
+      m.status = m.prev ?? "new"
+      delete m.prev
+    }
+    x.matches = x.matches.filter((m) => !(m.fromMap && m.status === "new"))
+  })
+}
+
 /** Saved match whose report was closed or removed: off the saved list. */
 export const removeSaved = dismissMatch
 

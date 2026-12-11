@@ -32,10 +32,12 @@ import {
   type Field,
   type FieldKey,
   type LostDraft,
+  type PhotoState,
   type ReqKey,
 } from "@/lib/ai/story"
 import { OPTIONS } from "@/lib/report/clue"
 import { readPhoto, shrinkPhoto } from "@/lib/ai/photo"
+import { photoClash } from "@/lib/report/photo-clash"
 import {
   REPORT_PATH,
   saysNo,
@@ -76,7 +78,20 @@ export const addLostPhoto = (file: File) =>
 
 async function readLostPhoto(file: File) {
   const url = await shrinkPhoto(file)
-  setDraft((d) => ({
+  // the photo it replaces: put back if this one turns out to show another animal or breed and the owner keeps the report
+  let before: PhotoState | null = null
+  setDraft((d) => {
+    before = {
+      lostPhoto: d.lostPhoto,
+      photoKind: d.photoKind,
+      photoBreed: d.photoBreed,
+      photoSize: d.photoSize,
+      photoColour: d.photoColour,
+      photoLook: d.photoLook,
+      photoNote: d.photoNote,
+      fromProfile: d.fromProfile,
+    }
+    return {
     ...d,
     lostPhoto: url,
     photoKind: null,
@@ -86,7 +101,8 @@ async function readLostPhoto(file: File) {
     photoColour: null,
     photoNote: "Photo added. Clue is looking at it…",
     fromProfile: false,
-  }))
+    }
+  })
   const r = await readPhoto(url)
   setDraft((cur) => {
     if (cur.lostPhoto !== url) return cur // photo changed meanwhile
@@ -101,9 +117,7 @@ async function readLostPhoto(file: File) {
         d.species = r.kind.toLowerCase()
         filledSpecies = true
       } else
-        notes.push(
-          `the photo looks like a ${r.kind.toLowerCase()}, but the card says ${sp.v.toLowerCase()}`
-        )
+        notes.push(`the card says ${sp.v.toLowerCase()}`) // PhotoClashDialog asks which is right
     }
     d.photoBreed = r.kind ? (r.breed ?? null) : null
     d.photoSize = r.kind ? (r.size ?? null) : null
@@ -129,6 +143,8 @@ async function readLostPhoto(file: File) {
       (notes.length ? ` ${cap(notes.join("; "))}.` : "") +
       (filledSpecies ? " Please check." : "")
     if (!d.skipped.includes("photo")) d.skipped.push("photo")
+    // another animal or breed than the report says: PhotoClashDialog asks, and can put this photo back
+    d.photoBefore = photoClash(d) ? before : null
     return d
   })
   toast(
