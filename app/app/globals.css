@@ -432,6 +432,216 @@
         background: #8052c1;
         box-shadow: 0 6px 10px rgb(128 82 193 / 0.3);
     }
+    /* AI Mode's chat (Figma M · 07 · Chat with Clue, 1980:8240): the navy round send with a soft navy shadow */
+    html:not([data-look="glass"]) [data-ai-screen]:not([data-mini]) [data-phone-chat] button[aria-label="Send to Clue"] {
+        background: #0b1d66;
+        box-shadow: 0 6px 7px rgb(16 40 139 / 0.3);
+    }
+    /* AI Mode on the lost report (Figma M · L03 · Report · Clue, halfway, 1983:32355): the conversation on one white
+       card — Clue's words as plain navy text with a small lilac speaker beside them, the owner's in navy bubbles,
+       quick answers as pale lilac chips; the message box white with the navy round send */
+    [data-report-conv] [data-conv] {
+        gap: 18px;
+    }
+    [data-report-conv] .speech-left {
+        max-width: none;
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+        filter: none;
+        padding: 0 40px 0 0;
+        color: #0b1d66;
+        font-size: 14.8px;
+        line-height: 20px;
+    }
+    [data-report-conv] .speech-left button[aria-pressed],
+    [data-report-conv] [data-intro] > button[aria-pressed] {
+        top: 50%;
+        right: 0;
+        translate: 0 -50%;
+        width: 24px;
+        height: 24px;
+        background: #e7dffa;
+        color: #0b1d66;
+    }
+    [data-report-conv] button[aria-pressed] svg {
+        width: 14px;
+        height: 14px;
+    }
+    [data-report-conv] .speech-right {
+        max-width: 268px;
+        border-radius: 20px 20px 12.8px 20px;
+        background: #0b1d66;
+        padding: 10px 16px;
+        font-size: 14px;
+        line-height: 20px;
+    }
+    [data-report-conv] [data-replies] {
+        display: block;
+    }
+    [data-report-conv] [data-replies] > div {
+        padding-left: 0;
+        gap: 8px;
+    }
+    [data-report-conv] [data-replies] button {
+        height: 36px;
+        border: 1px solid #dfd9fc;
+        border-radius: 12px;
+        background: #f8f7ff;
+        box-shadow: none;
+        padding: 0 12px;
+        color: #08082d;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    [data-report-conv] [data-replies] button[data-variant="default"] {
+        border-color: #0b1d66;
+        background: #0b1d66;
+        color: #fff;
+    }
+    [data-report-card] > form {
+        min-height: 52px;
+        border-radius: 18px;
+        box-shadow: 0 10px 14px rgb(16 40 139 / 0.1);
+        padding: 6px;
+    }
+    [data-report-card] > form input::placeholder {
+        color: #6b637f;
+    }
+    [data-report-card] > form input {
+        font-size: 16px;
+    }
+    [data-ai-screen] [data-report-card] > form button[aria-label="Send"] {
+        background: #0b1d66;
+        box-shadow: 0 6px 7px rgb(16 40 139 / 0.3);
+    }
+    /* the two long hints are smaller, so they fit whole on a phone (Figma M · L04, 1984:33094) */
+    [data-m-form] [data-row="breed"] input::placeholder {
+        font-size: 12.4px;
+    }
+    [data-m-form] [data-row="chip"] input::placeholder {
+        font-size: 13px;
+    }
+    /* Clue's sheet in Classic Mode (opened from "Ask Clue" or his icon in the tab bar), on every page: the look of
+       AI Mode's report card (Figma M · L03) — his words as plain navy text, the owner's in navy bubbles, pale lilac
+       chips, the navy round send with an arrow → */
+    [data-ai-screen][data-mini] .speech-left {
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+        filter: none;
+        padding: 0;
+        color: #0b1d66;
+        font-size: 14.8px;
+        line-height: 20px;
+    }
+    [data-ai-screen][data-mini] .speech-right {
+        border-radius: 20px 20px 12.8px 20px;
+        background: #0b1d66;
+        color: #fff;
+    }
+    [data-ai-screen][data-mini] button.rounded-full.bg-white {
+        height: 36px;
+        border: 1px solid #dfd9fc;
+        border-radius: 12px;
+        background: #f8f7ff;
+        box-shadow: none;
+        padding: 0 12px;
+        font-size: 14px;
+        color: #08082d;
+    }
+    html:not([data-look="glass"]) [data-ai-screen][data-mini] button[aria-label="Send to Clue"],
+    html:not([data-look="glass"]) [data-ai-screen][data-mini] button[aria-label="Send"] {
+        background: #0b1d66;
+        box-shadow: 0 6px 7px rgb(16 40 139 / 0.3);
+    }
+    [data-ai-screen][data-mini] button[aria-label="Send to Clue"] img,
+    [data-ai-screen][data-mini] button[aria-label="Send"] img {
+        rotate: 90deg;
+    }
+    /* the form has its own "Ask Clue" over its Continue: the floating one isn't shown twice */
+    html:has([data-form-foot]):not(:has([data-phone-start])) [data-ask-float] {
+        display: none;
+    }
+    /* the lost report's form on a phone (Figma M · L04 · Report · form, not ready): secondary-grey labels with a
+       violet *, white fields with a thin lilac outline, pale lilac chips — the chosen one navy */
+    [data-m-form] [data-row] {
+        grid-template-columns: 96px minmax(0, 1fr) 12px;
+        column-gap: 6px;
+        padding: 8px 0;
+    }
+    [data-m-form] [data-label] {
+        padding-top: 10px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #514b7a;
+    }
+    [data-m-form] [data-label] i {
+        margin-left: 3px;
+        color: #8120bd;
+    }
+    /* no dot beside an empty field: its * and the line above Continue say what's missing (the design has none) */
+    [data-m-form] [data-mark] .text-magenta {
+        visibility: hidden;
+    }
+    [data-m-form] [data-mark] .text-green {
+        color: #178244;
+    }
+    [data-m-form] input[data-input],
+    [data-m-form] textarea[data-input] {
+        min-height: 38px;
+        border: 1px solid #dfd9fc;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: none;
+        padding: 7px 14px;
+        font-size: 14.5px;
+        font-weight: 600;
+        color: #0b1d66;
+    }
+    [data-m-form] [data-input]::placeholder {
+        font-weight: 400;
+        color: #6b637f;
+    }
+    [data-m-form] [data-input]:focus {
+        border-color: #0b1d66;
+    }
+    [data-m-form] [data-input][data-check] {
+        box-shadow: inset 0 0 0 1.5px #f37cff;
+    }
+    [data-m-form] input[type="date"][data-input] {
+        min-height: 32px;
+        padding: 4px 14px;
+        font-size: 14px;
+        font-weight: 400;
+    }
+    [data-m-form] [data-when] {
+        font-size: 14.4px;
+        color: #0b1d66;
+    }
+    [data-m-form] [data-hint] {
+        color: #514b7a;
+    }
+    [data-m-form] [data-row] button[aria-pressed] {
+        height: 26px;
+        border: 1px solid #dfd9fc;
+        border-radius: 12px;
+        background: #f8f7ff;
+        box-shadow: none;
+        padding: 0 10px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #0b1d66;
+    }
+    [data-m-form] [data-row] button[aria-pressed="true"] {
+        border-color: #0b1d66;
+        border-radius: 13px;
+        background: #0b1d66;
+        box-shadow: 0 2px 3px rgb(16 40 139 / 0.07);
+        color: #fff;
+    }
     /* Classic Mode: the page ends above Clue's open sheet (PhoneClue sets --phone-guide-h) */
     html[data-phone-mode="classic"] body {
         padding-bottom: var(--phone-guide-h, 0px);

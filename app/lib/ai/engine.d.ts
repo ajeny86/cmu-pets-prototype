@@ -29,6 +29,9 @@ export interface Field {
   s: FieldStatus
   req?: boolean
   fromPhoto?: boolean
+  /** Filled in by Clue from what the owner said or showed (the report's conversation), not typed or picked in the
+      form: marked ✧ beside the field (Figma M · L04). Typing or picking it in the form makes it the owner's again. */
+  ai?: boolean
   /** Filled in from the breed (lib/breeds/infer.ts): a suggestion about the breed, not a fact about this pet. */
   inferred?: "breed" | "place"
   /** Where a suggested value comes from, e.g. "Typical adult Labrador Retriever: 25–36 kg, 55–62 cm." */

@@ -4,12 +4,24 @@
    Both read and write the same draft, so switching keeps everything. Clue's side runs on the app's own rules
    (lib/report/clue.ts) — no AI service needed, and the form always works without it. */
 
-import { setPhoneMode } from "@/lib/phone-mode"
+import {
+  openPhoneClue,
+  setPhoneMode,
+  usePhoneClueHidden,
+} from "@/lib/phone-mode"
+import { ClueCloseDot } from "@/components/buddy/clue-close-dot"
 import { useCityFromMap } from "@/lib/report/city-lookup"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, SquarePen } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { createPortal } from "react-dom"
 
 import { cn } from "@/lib/utils"
@@ -57,6 +69,7 @@ import {
 import {
   clearOpenDraft,
   continueInstead,
+  deleteDraft,
   dropOpenCopy,
   notTheSame,
   onePerPet,
@@ -100,7 +113,9 @@ import {
   SectionStatus,
   SendGlyph,
 } from "@/components/buddy/desktop"
-import { ArrowRightIcon } from "@/components/buddy/icons"
+import { ArrowRightIcon, PawIcon } from "@/components/buddy/icons"
+import { M_CLUE_GLASS } from "@/components/buddy/mobile"
+import { ReadAloud } from "@/components/buddy/read-aloud"
 import {
   MicButton,
   PetPhoto,
@@ -109,6 +124,7 @@ import {
   speciesEmoji,
 } from "@/components/buddy/kit"
 import { usePhotoBusy } from "@/lib/photo-busy"
+import { usePhone } from "@/lib/use-xl"
 import {
   addLostPhoto,
   centerFor,
@@ -127,13 +143,28 @@ import { Button } from "@/components/ui/button"
 let onClueDown: (() => void) | null = null
 function act(fn: (d: LostDraft) => LostDraft) {
   try {
-    const next = fn(getState().draft)
+    const before = getState().draft
+    const next = byClue(before, fn(before))
     update((st) => void (st.draft = next))
   } catch (e) {
     console.error("Clue failed", e)
     onClueDown?.()
   }
 }
+/** What changed in the form while talking with Clue was filled in by him: those fields get his ✧ (Figma M · L04). */
+function byClue(before: LostDraft, next: LostDraft): LostDraft {
+  const changed = next.fields.filter(
+    (f) => f.v.trim() && f.v !== field(before, f.k).v
+  )
+  if (!changed.length) return next
+  return {
+    ...next,
+    fields: next.fields.map((f) =>
+      changed.includes(f) ? { ...f, ai: true } : f
+    ),
+  }
+}
+
 /** The member's pets this report could be about: not one that contradicts what was already said (another name or
     animal), nor one whose search is already published — for that one Clue asks "Max already has a published report.
     Is this the same pet?" instead of starting a second report from his profile. */
@@ -279,6 +310,26 @@ function ReportEntry() {
           setChosen(true)
           setOffer([])
         }}
+        onDelete={(id) => {
+          // gone at once, with Undo in the toast (the report is still kept for a moment, here)
+          const st = getState()
+          const gone = st.drafts.find((x) => x.id === id)
+          const wasOpen = st.draft.id === id
+          const was = offer
+          deleteDraft(id)
+          setOffer((o) => o.filter((x) => x.id !== id))
+          if (gone)
+            toast("Report deleted", {
+              label: "Undo",
+              run: () => {
+                update((x) => {
+                  if (!x.drafts.some((y) => y.id === id)) x.drafts.push(gone)
+                  if (wasOpen) x.draft = gone
+                })
+                setOffer(was)
+              },
+            })
+        }}
       />
     )
   return (
@@ -316,9 +367,11 @@ const draftUpdated = (t?: number) => {
 function DraftChooser({
   drafts,
   onPick,
+  onDelete,
 }: {
   drafts: LostDraft[]
   onPick: (id: string | null) => void
+  onDelete: (id: string) => void
 }) {
   // Clue's column asks the same choice while the page asks it
   useEffect(() => {
@@ -333,8 +386,10 @@ function DraftChooser({
     // computer (≥ 1280 px): Desktop · redis D · S01 (Figma 1243:2841) — the calm Clue, his bubble beside him and
     // each draft as a line with its buttons
     <div className="flex w-full flex-col gap-3 pt-2 pb-4 xl:gap-0 xl:pt-0">
-      <BackLink href="/lost-found">Lost & Found</BackLink>
-      <h1 className="text-h1 xl:mt-[30px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">
+      <BackLink href="/lost-found" className="max-md:text-[#a5a1be]">
+        Lost & Found
+      </BackLink>
+      <h1 className="text-h1 max-md:text-[18px] max-md:leading-7 max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133] xl:mt-[30px] xl:text-[46px] xl:leading-[60px] xl:font-bold xl:tracking-[-1.26px]">
         Report a lost pet
       </h1>
       {/* with Clue's column open the big Clue steps aside (globals.css): then no room is kept for him, and his words
@@ -402,7 +457,8 @@ function DraftChooser({
           </ul>
         </div>
       </div>
-      <div className="flex items-end gap-2 xl:hidden">
+      <PhoneDrafts drafts={drafts} onPick={onPick} onDelete={onDelete} />
+      <div className="flex items-end gap-2 max-md:hidden xl:hidden">
         <Clue
           state="hello"
           width={120}
@@ -414,7 +470,7 @@ function DraftChooser({
           {text}
         </p>
       </div>
-      <ul className="flex flex-col gap-2 xl:hidden">
+      <ul className="flex flex-col gap-2 max-md:hidden xl:hidden">
         {drafts.map((x, i) => (
           <li key={x.id}>
             <button
@@ -449,11 +505,123 @@ function DraftChooser({
       </ul>
       <Button
         variant="outline"
-        className="self-start xl:hidden"
+        className="self-start max-md:hidden xl:hidden"
         onClick={() => onPick(null)}
       >
         Start a new report
       </Button>
+    </div>
+  )
+}
+
+/** Phone: "continue a report or start a new one?" in the look of the report's other phone screens (M · L02, L04) —
+    Clue's words on his glass card, then each report as its photo (or a paw) beside its name, with Continue and Delete
+    under it, as the form's photo row; Start a new report at the end. */
+function PhoneDrafts({
+  drafts,
+  onPick,
+  onDelete,
+}: {
+  drafts: LostDraft[]
+  onPick: (id: string | null) => void
+  onDelete: (id: string) => void
+}) {
+  const one = drafts.length === 1
+  const words = one
+    ? `You already have a draft report for ${drafts[0].pet?.trim() || draftTitle(drafts[0])}. Continue editing it, or start a new report.`
+    : `You already have ${drafts.length} draft reports. Continue one of them, or start a new report.`
+  return (
+    <div className="flex flex-col md:hidden">
+      <section
+        className={cn(
+          "relative flex min-h-[170px] flex-col rounded-[32px] py-5 pr-[124px] pl-[17px]",
+          M_CLUE_GLASS
+        )}
+      >
+        <h2 className="flex items-center gap-2 text-[18px] leading-7 font-bold tracking-[-0.44px] text-[#101036]">
+          <span>
+            Let’s pick up where you left off
+            <ReadAloud
+              text={`Let’s pick up where you left off. ${words}`}
+              className="ml-2 inline-grid size-6 translate-y-[3px] rounded-full bg-[#e7dffa] p-1 align-baseline hover:bg-[#ddd0f8] [&_img]:size-4"
+            />
+          </span>
+        </h2>
+        <p className="mt-1 text-[14px] leading-[19px] tracking-[-0.5px] text-[#514b7a]">
+          {words}
+        </p>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Clue, as on the report's first screen */}
+        <img
+          src="/assets/mobile/clue-hello.png"
+          alt=""
+          width={112}
+          height={102}
+          className="look-fluffy absolute top-1/2 right-3 h-[102px] w-[112px] -translate-y-1/2 -scale-x-100"
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element -- the glass look: the glass AI-Clue */}
+        <img
+          src="/assets/desktop/clue-welcome.png"
+          alt=""
+          width={108}
+          height={108}
+          className="look-glass absolute top-1/2 right-3 size-[108px] -translate-y-1/2"
+        />
+      </section>
+      <ul className="mt-6 flex flex-col gap-5">
+        {drafts.map((x) => (
+          <li key={x.id} className="flex items-center gap-4">
+            {x.lostPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL or the profile photo)
+              <img
+                src={x.lostPhoto}
+                alt=""
+                className="h-14 w-[62px] shrink-0 rounded-[14px] object-cover"
+              />
+            ) : (
+              <ReportThumb
+                photo={null}
+                any
+                size={56}
+                className="h-14 w-[62px] shrink-0 rounded-[14px] bg-[#f1ebfc] [&_img]:size-8"
+              />
+            )}
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+              <span className="flex max-w-full min-w-0 flex-col">
+                <b className="truncate text-[15px] leading-5 font-bold text-[#0b1d66]">
+                  {draftTitle(x)}
+                </b>
+                <span className="text-[12px] leading-[17px] text-[#514b7a]">
+                  Draft · {draftUpdated(x.updatedAt)}
+                </span>
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onPick(x.id!)}
+                  className="inline-flex h-9 cursor-pointer items-center rounded-[12px] bg-[#0b1d66] px-4 text-[13px] font-semibold text-white outline-none hover:bg-[#10288b] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+                >
+                  Continue
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(x.id!)}
+                  aria-label={`Delete ${draftTitle(x)}`}
+                  className="inline-flex h-9 cursor-pointer items-center rounded-[12px] border border-[#dfd9fc] bg-white px-4 text-[13px] font-semibold text-[#0b1d66] outline-none hover:bg-[#f8f7ff] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() => onPick(null)}
+        className="mt-8 h-12 w-full cursor-pointer rounded-[24px] border border-[#dfd9fc] bg-white text-[15px] font-semibold text-[#0b1d66] outline-none hover:bg-[#f8f7ff] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+      >
+        Start a new report
+      </button>
     </div>
   )
 }
@@ -471,6 +639,7 @@ function ReportFlow({
   const mode = d.mode ?? "clue"
   const [cardOpen, setCardOpen] = useState(false)
   const [fullConvo, setFullConvo] = useState(false)
+  const [phoneStep, setPhoneStep] = useState<1 | 2>(1)
   // computer: the shared report editor saved or closed — Clue catches up with what was added there
   useEffect(() => {
     const on = () => act((x) => afterCardEdit(x, ctxNow()))
@@ -539,6 +708,11 @@ function ReportFlow({
     setDown(false)
     if (mode !== "clue") act((x) => resume(x, ctxNow()))
   }
+  // phone (Figma M · L04): the form in two steps — the animal, place and time, then the rest
+  const toStep = (n: 1 | 2) => {
+    setPhoneStep(n)
+    window.scrollTo({ top: 0 })
+  }
 
   if (!ready)
     return (
@@ -546,6 +720,17 @@ function ReportFlow({
         Loading your report…
       </p>
     )
+
+  // phone, Classic Mode: Clue's first message and the choice (Figma M · L02) until something is said, shown or chosen
+  const phoneStart =
+    mode === "clue" &&
+    !down &&
+    !d.fromPet &&
+    !d.lostPhoto &&
+    !d.submitted &&
+    !(d.convo ?? []).some((m) => m.from === "me") &&
+    // a report already filled in (Review & edit, a draft continued) opens on its form, not on Clue's first message
+    !d.fields.some((f) => !CONTACT_KEYS.includes(f.k) && f.v.trim())
 
   return (
     // computer (≥ 1280 px): Desktop · redis D · L02–L05 (Figma 1243:2039) — the report card and Clue in a column on
@@ -555,15 +740,54 @@ function ReportFlow({
       className="flex w-full flex-col gap-3 pt-2 pb-4 xl:mx-auto xl:max-w-[880px] xl:gap-0 xl:pt-4"
       style={{ "--card-bottom": `${cardBottom}px` } as React.CSSProperties}
     >
-      <BackLink href="/lost-found">Lost & Found</BackLink>
+      {phoneStep === 2 && !phoneStart ? (
+        <>
+          <button
+            type="button"
+            onClick={() => toStep(1)}
+            className="-my-1 cursor-pointer self-start rounded-md py-1 text-[15px] leading-[20px] font-bold text-[#0b1d66] outline-none hover:underline focus-visible:shadow-[0_0_0_3px_#765f9a] md:hidden"
+          >
+            ‹ Back
+          </button>
+          <BackLink
+            href="/lost-found"
+            className="max-md:hidden xl:text-[#514b7a]"
+          >
+            Lost & Found
+          </BackLink>
+        </>
+      ) : (
+        <BackLink
+          href="/lost-found"
+          className="text-[#a5a1be] xl:text-[#514b7a]"
+        >
+          Lost & Found
+        </BackLink>
+      )}
       <div className="xl:mt-6">
         {/* computer: the design system's Heading 2 — 28/36 Bold, so the page's title doesn't compete with the buddy
             logo above it; the sections under it step down to 20 and 18 (Figma: Typography · Manrope scale) */}
-        <h1 className="text-h1 lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px]">
-          Report a lost pet
+        <h1 className="text-h1 max-md:text-[18px] max-md:leading-7 max-md:font-semibold max-md:tracking-[-0.44px] max-md:text-[#050133] lg:text-[44px] lg:leading-[48px] lg:tracking-[-1.4px] xl:text-[28px] xl:leading-[36px] xl:font-bold xl:tracking-[-0.5px]">
+          {/* phone, the form (Figma M · L04) */}
+          <span className={cn(!phoneStart && "max-md:hidden")}>
+            Report a lost pet
+          </span>
+          {!phoneStart && (
+            <span className="md:hidden">Create report manually</span>
+          )}
         </h1>
-        <p className="mt-1 text-[14.5px] leading-[20px] text-muted-foreground lg:mt-2 lg:text-[18px] lg:leading-[24px] lg:text-sub xl:mt-2 xl:text-[16px] xl:leading-[24px] xl:text-d-secondary">
-          Create a report and get help to find your pet faster.
+        <p
+          className={cn(
+            "mt-1 text-[14.5px] leading-[20px] text-muted-foreground max-md:text-[#514b7a] lg:mt-2 lg:text-[18px] lg:leading-[24px] lg:text-sub xl:mt-2 xl:text-[16px] xl:leading-[24px] xl:text-d-secondary",
+            phoneStart && "max-md:hidden"
+          )}
+        >
+          <span className="max-md:hidden">
+            Create a report and get help to find your pet faster.
+          </span>
+          <span className="md:hidden">
+            Fill in the form to create a report.
+          </span>
         </p>
       </div>
       {/* computer: the form itself is the report (Clue fills it from his column), so no "Your report" card beside it */}
@@ -590,7 +814,7 @@ function ReportFlow({
         <div className="contents xl:flex xl:max-w-[880px] xl:min-w-0 xl:flex-col xl:gap-6">
           {/* phone: no Clue / form switch — the page is the form, and AI Mode (the toggle under the header) is the report's
           conversation with Clue, who fills the form in as they talk (the computer's Clue column) */}
-          <PhoneClueHint />
+          {phoneStart && <PhoneReportStart d={d} onManual={toManual} />}
           <div className="contents max-md:hidden xl:hidden">
             <ModeSwitch
               mode={down ? "manual" : mode}
@@ -686,9 +910,11 @@ function ReportFlow({
             </div>
           )}
           <div
+            data-phone-start={phoneStart || undefined}
             className={cn(
               "contents",
-              mode === "clue" && !down && "hidden max-md:contents xl:contents"
+              mode === "clue" && !down && "hidden max-md:contents xl:contents",
+              phoneStart && "max-md:hidden"
             )}
           >
             {/* a computer asks it only in Clue's column (ReportCluePanel), not over the form */}
@@ -696,7 +922,12 @@ function ReportFlow({
               <SameReport d={d} beside={false} />
             </div>
             <div id="report-form" className="contents xl:block xl:scroll-mt-24">
-              <ManualForm d={d} onClue={toClue} />
+              <ManualForm
+                d={d}
+                onClue={toClue}
+                step={phoneStep}
+                onStep={toStep}
+              />
             </div>
           </div>
           {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
@@ -706,20 +937,141 @@ function ReportFlow({
   )
 }
 
-/** Phone: one line over the form — Clue fills it in from a conversation, in AI Mode (as the computer's Clue column
-    beside the form). */
-function PhoneClueHint() {
+/** Phone, Classic Mode, before anything is said (Figma M · L02 · Report · Clue, first message, 1983:31897): Clue's
+    first message on his glass card, what we can do together, and "Create report manually", which opens the form here.
+    No message box: Clue is called from the tab bar, or with AI Mode, where the report's conversation fills the form. Coming from Home with words already said, Clue's card says what his first message says. */
+function PhoneReportStart({
+  d,
+  onManual,
+}: {
+  d: LostDraft
+  onManual: () => void
+}) {
+  const said = d.transcript.trim()
+  const hero = (d.convo ?? []).find((m) => m.data?.hero)?.text ?? ""
+  const ask = (d.convo ?? []).find((m) => m.data?.benefits)?.text ?? ""
+  const title = said
+    ? (hero.match(/^[^.!?]*[.!?]/)?.[0] ?? "Hi there")
+    : "Hi there"
+  const filled = d.fields.filter((f) => f.v).length
   return (
-    <p className="mb-2 text-[14px] leading-5 text-d-secondary md:hidden">
-      Or tell AI-Clue what happened — he fills in this form as you answer.{" "}
+    <div className="flex flex-col md:hidden">
+      <section
+        className={cn(
+          "relative flex min-h-[195px] flex-col rounded-[32px] py-5 pr-[124px] pl-[17px]",
+          M_CLUE_GLASS
+        )}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+        <img
+          src="/assets/mobile/sparkles.svg"
+          alt=""
+          width={33}
+          height={32}
+          className="mb-1 ml-0.5"
+        />
+        <h2 className="flex items-center gap-2 text-[18px] leading-9 font-bold tracking-[-0.44px] text-[#101036]">
+          {title}
+          <ReadAloud
+            text={`${title} ${said ? ask : "I’ll help you find your pet. To start, I need 5 things: the animal, where and when it went missing, its colour and size."}`}
+            className="size-6 rounded-full bg-[#e7dffa] p-1 hover:bg-[#ddd0f8] [&_img]:size-4"
+          />
+        </h2>
+        <p className="text-[14px] leading-[19px] tracking-[-0.5px] text-[#514b7a]">
+          {said ? (
+            ask
+          ) : (
+            <>
+              I’ll help you find your pet.
+              <br />
+              To start, I need <b className="font-semibold">5 things</b>: the
+              animal, where and when it went missing, its colour and size.
+            </>
+          )}
+        </p>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Clue, as on Home (facing the words) */}
+        <img
+          src="/assets/mobile/clue-hello.png"
+          alt=""
+          width={112}
+          height={102}
+          className="look-fluffy absolute top-[52px] right-3 h-[102px] w-[112px] -scale-x-100"
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element -- the glass look: the glass AI-Clue */}
+        <img
+          src="/assets/desktop/clue-welcome.png"
+          alt=""
+          width={108}
+          height={108}
+          className="look-glass absolute top-[46px] right-3 size-[108px]"
+        />
+      </section>
+
+      <p className="mt-4 flex items-start gap-3 px-1 text-[13px] leading-[19px] text-[#514b7a]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+        <img
+          src="/assets/icons/lock.svg"
+          alt=""
+          width={18}
+          height={18}
+          className="mt-px shrink-0"
+        />
+        Your information and photos stay private and are only used for the
+        search.
+      </p>
+
+      <h2 className="mt-6 text-[16px] leading-6 font-semibold tracking-[-0.44px] text-[#050133]">
+        Here’s what we can do together:
+      </h2>
+      <ul className="mt-3.5 flex flex-col gap-4">
+        {[
+          { icon: "together-search", text: "Search found pets" },
+          { icon: "together-database", text: "Add your pet to our database" },
+          { icon: "together-poster", text: "Make a poster to print" },
+          { icon: "together-share", text: "Share on social media" },
+        ].map((b) => (
+          <li
+            key={b.icon}
+            className="flex items-center gap-[11px] text-[16px] tracking-[-0.48px] text-[#101036]"
+          >
+            <span className="grid size-7 shrink-0 place-items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static icon from the design system */}
+              <img
+                src={`/assets/mobile/${b.icon}.svg`}
+                alt=""
+                width={28}
+                height={28}
+              />
+            </span>
+            {b.text}
+          </li>
+        ))}
+      </ul>
+
       <button
         type="button"
-        onClick={() => setPhoneMode("ai")}
-        className="cursor-pointer font-semibold text-navy underline underline-offset-4"
+        onClick={onManual}
+        className="mt-5 flex min-h-20 w-full cursor-pointer items-center gap-4 rounded-[18px] border border-transparent bg-white py-3 pr-4 pl-[18px] text-left shadow-[0_10px_14px_rgb(16_40_139/0.1)] outline-none hover:border-[#101036] focus-visible:border-[#101036]"
       >
-        Switch to AI Mode
+        <PawIcon size={32} className="shrink-0 text-[#101036]" />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <b className="text-[16px] leading-[22px] font-bold tracking-[-0.48px] text-[#101036]">
+            Create report manually
+          </b>
+          <span className="text-[14px] leading-[19px] tracking-[-0.47px] text-[#514b7a]">
+            {filled
+              ? `${filled} detail${filled > 1 ? "s" : ""} added`
+              : "Nothing added yet"}
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className="grid size-[42px] shrink-0 place-items-center rounded-full bg-[#101036] text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)]"
+        >
+          <ArrowRightIcon size={16} />
+        </span>
       </button>
-    </p>
+    </div>
   )
 }
 
@@ -729,11 +1081,16 @@ export function ReportCluePanel({
   className,
   wide = false,
   compact = false,
+  card = false,
 }: {
   className?: string
   wide?: boolean
   /** phone, Classic Mode: the small Clue at the page's foot — no "Working on" line (his bar says it) */
   compact?: boolean
+  /** phone, AI Mode (Figma M · L03 · Report · Clue, halfway, 1983:32355): Clue with his laptop, "Clue · Lost Report"
+      and Edit report above; the conversation on one white card — his words as plain text, the owner's in navy
+      bubbles; the message box below */
+  card?: boolean
 }) {
   const s = useBuddy()
   const ready = useHydrated()
@@ -750,8 +1107,30 @@ export function ReportCluePanel({
     return (
       <DraftChoiceInColumn choice={choice} wide={wide} className={className} />
     )
+  // phone: the form is the page — Classic Mode, with Clue still at hand (small)
+  const toForm = () => {
+    setPhoneMode("classic")
+    requestAnimationFrame(() =>
+      document
+        .getElementById("report-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" })
+    )
+  }
+  const conversation = (
+    <Conversation
+      fill
+      wide={wide}
+      d={d}
+      onEdit={toForm}
+      onSpot={() => setSpot(true)}
+    />
+  )
+  // phone, Clue's sheet in Classic Mode (compact): the same look as AI Mode's card — on the white sheet itself, with
+  // no second white card in it
+  const look = card || compact
   return (
     <div
+      data-report-card={look || undefined}
       className={cn(
         "flex min-h-0 flex-col gap-4",
         // expanded: everything in one column up to 1200 px wide; the messages scroll on the whole width
@@ -761,29 +1140,69 @@ export function ReportCluePanel({
       )}
     >
       <DeskChatHead />
-      {!compact && (
-        <p className="-mt-1 text-[13px] leading-[18px] font-semibold text-d-secondary">
-          Working on · <b className="font-bold text-[#6b3fb0]">Lost pet report</b>
-        </p>
+      {card ? (
+        <ReportCardHead onEdit={toForm} />
+      ) : (
+        !compact && (
+          <p className="-mt-1 text-[13px] leading-[18px] font-semibold text-d-secondary">
+            Working on ·{" "}
+            <b className="font-bold text-[#6b3fb0]">Lost pet report</b>
+          </p>
+        )
       )}
-      <Conversation
-        fill
-        wide={wide}
-        d={d}
-        onEdit={() => {
-          // phone: the form is the page — Classic Mode, with Clue still at hand (small)
-          setPhoneMode("classic")
-          requestAnimationFrame(() =>
-            document
-              .getElementById("report-form")
-              ?.scrollIntoView({ behavior: "smooth", block: "start" })
-          )
-        }}
-        onSpot={() => setSpot(true)}
-      />
+      <OnReportCard.Provider value={look}>
+        {look ? (
+          <div
+            data-report-conv
+            className={cn(
+              "flex min-h-0 flex-1 flex-col",
+              card &&
+                "rounded-[18px] bg-white px-5 py-3 shadow-[0_10px_14px_rgb(16_40_139/0.1)]"
+            )}
+          >
+            {conversation}
+          </div>
+        ) : (
+          conversation
+        )}
+      </OnReportCard.Provider>
       <SameReport d={d} />
-      <InputBar onSend={(text) => act((x) => userSays(x, ctxNow(), text))} />
+      <InputBar
+        card={look}
+        placeholder={look ? "Type a message…" : undefined}
+        onSend={(text) => act((x) => userSays(x, ctxNow(), text))}
+      />
       {spot && <SpotPicker d={d} onClose={() => setSpot(false)} />}
+    </div>
+  )
+}
+
+/** phone, AI Mode: the report's conversation is on one white card (Figma M · L03) */
+const OnReportCard = createContext(false)
+
+/** Figma M · L03: back to Lost & Found, Clue with his laptop, "Clue · Lost Report" and Edit report (the form) */
+function ReportCardHead({ onEdit }: { onEdit: () => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <BackLink href="/lost-found" className="text-[#a5a1be]">
+        Lost &amp; Found
+      </BackLink>
+      <div className="flex items-start gap-3">
+        <Clue state="thinking" width={72} alt="" className="mt-0.5 shrink-0" />
+        <div className="flex flex-col items-start gap-2">
+          <h1 className="text-[18px] leading-6 font-semibold tracking-[-0.44px] text-[#050133]">
+            Clue · Lost Report
+          </h1>
+          <button
+            type="button"
+            onClick={onEdit}
+            className="flex h-[37px] cursor-pointer items-center gap-2 rounded-[14px] bg-[#e7dffa] px-4 text-[14px] font-bold text-[#050133] outline-none hover:bg-[#ddd0f8] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+          >
+            <SquarePen size={18} strokeWidth={1.8} aria-hidden />
+            Edit report
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -1325,8 +1744,21 @@ const DESK_GROUPS: { title: string; hint: string; keys: FieldKey[] }[] = [
   },
 ]
 
-function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
+function ManualForm({
+  d,
+  onClue,
+  step,
+  onStep,
+}: {
+  d: LostDraft
+  onClue: () => void
+  /** phone: which of the form's two steps (Figma M · L04) */
+  step: 1 | 2
+  onStep: (n: 1 | 2) => void
+}) {
   const rest = d.fields.map((f) => f.k).filter((k) => !NEEDED.includes(k))
+  const phone = usePhone()
+  if (phone) return <PhoneForm d={d} step={step} onStep={onStep} />
   return (
     <div className="flex flex-col gap-3 xl:gap-4">
       {/* computer: the photo first — Clue asks for it first, since it fills in most of the form (optional) */}
@@ -1390,6 +1822,228 @@ function ManualForm({ d, onClue }: { d: LostDraft; onClue: () => void }) {
         <span aria-hidden>✧ </span>Continue with Clue
       </Button>
       <ReviewAndPublish d={d} />
+    </div>
+  )
+}
+
+/** Phone (Figma M · L04 · Report · form, not ready — 1983:32575, 1983:32872, 1984:33094): the photo on top, then the form
+    in two steps. First the animal, where and when — "Continue"; then size, colour and name, "Add more information"
+    (the optional details) and "Continue to Publish". Until a step is complete its button is grey, and the line above
+    it says what's missing. */
+const STEP_ONE: FieldKey[] = ["species", "city", "lost", "time"]
+const STEP_TWO: FieldKey[] = ["size", "colour", "name"]
+const CONTACT_KEYS: FieldKey[] = ["email", "contact", "home"]
+
+function PhoneForm({
+  d,
+  step,
+  onStep,
+}: {
+  d: LostDraft
+  step: 1 | 2
+  onStep: (n: 1 | 2) => void
+}) {
+  const router = useRouter()
+  const [more, setMore] = useState(false)
+  const p = reportProgress(d)
+  const extra = d.fields
+    .map((f) => f.k)
+    // (contact details are asked when publishing, not here — Figma M · L04 ends at Microchip)
+    .filter(
+      (k) =>
+        !STEP_ONE.includes(k) &&
+        !STEP_TWO.includes(k) &&
+        !CONTACT_KEYS.includes(k)
+    )
+  const first = p.missing.filter(
+    (k) => k === "species" || k === "location" || k === "time"
+  )
+  const missing = step === 1 ? first : p.missing
+  const name = (k: (typeof p.missing)[number]) =>
+    k === "location" ? "Area/city" : REQ_LABEL[k]
+  const searched = !!d.search?.ranAt && !searchOutdated(d)
+  const clueHidden = usePhoneClueHidden()
+  return (
+    <div data-m-form className="flex flex-col gap-3">
+      {/* the photo on step 1 only: step 2 is size, colour, name and more */}
+      {step === 1 && <PhonePhoto d={d} />}
+      <ReportFields d={d} keys={step === 1 ? STEP_ONE : STEP_TWO} />
+      {step === 2 &&
+        (more || extra.some((k) => field(d, k).v.trim()) ? (
+          <>
+            <h2 className="mt-2 text-[16px] leading-6 font-semibold tracking-[-0.44px] text-[#050133]">
+              More information
+            </h2>
+            <ReportFields d={d} keys={extra} />
+          </>
+        ) : (
+          <div className="mt-3 flex flex-col items-start gap-3">
+            <p className="text-[14px] leading-5 text-[#514b7a]">
+              Add more information or continue to publish report
+            </p>
+            <button
+              type="button"
+              onClick={() => setMore(true)}
+              className="h-9 cursor-pointer rounded-[12px] border border-[#101036] bg-white px-4 text-[14px] font-semibold text-[#101036] outline-none hover:bg-[#f2edfa] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+            >
+              Add more information
+            </button>
+          </div>
+        ))}
+      {/* at the foot of the screen, above the tab bar; "Ask Clue" sits over it, on the right */}
+      <div
+        data-form-foot
+        // the form scrolls under it: white, fading in at its top edge
+        className="sticky bottom-[var(--phone-tab-h,0px)] z-10 -mx-5 mt-4 flex flex-col gap-3 bg-[linear-gradient(to_bottom,rgb(255_255_255/0),#fff_28px)] px-5 pt-6 pb-3"
+      >
+        <div className="flex items-end justify-between gap-3">
+          {missing.length > 0 ? (
+            <p
+              id="still-needed"
+              className="mb-2 flex min-w-0 flex-wrap items-baseline gap-x-1.5 px-2.5 text-[13.6px] text-[#0b1d66]"
+            >
+              To continue fill in:{" "}
+              <b className="text-[14px] font-bold text-[#8120bd]">
+                {missing.map(name).join(", ")}
+              </b>
+            </p>
+          ) : (
+            <span />
+          )}
+          {!clueHidden && (
+            <div className="relative shrink-0">
+              {/* Figma M · L04: small Clue on a lilac "Ask Clue" — his sheet opens, as from the floating Clue */}
+              <button
+                type="button"
+                onClick={openPhoneClue}
+                className="group flex shrink-0 cursor-pointer flex-col items-end outline-none"
+              >
+                <span className="pointer-events-none mr-2.5 -mb-1 flex -scale-x-100 [&_.clue-glass]:[transform:scaleX(-1)] [&_.clue-glass]:[filter:none]">
+                  <Clue state="hello" width={46} alt="" />
+                </span>
+                <span className="flex h-[37px] items-center gap-2 rounded-[14px] bg-[#e7dffa] px-4 text-[14px] font-bold text-[#050133] group-hover:bg-[#ddd0f8] group-focus-visible:shadow-[0_0_0_3px_#765f9a]">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+                  <img
+                    src="/assets/mobile/sparkles-small.svg"
+                    alt=""
+                    width={15}
+                    height={15}
+                  />
+                  Ask Clue
+                </span>
+              </button>
+              <ClueCloseDot className="absolute right-[-6px] bottom-[27px]" />
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          disabled={missing.length > 0}
+          aria-describedby={missing.length ? "still-needed" : undefined}
+          onClick={() =>
+            step === 1
+              ? onStep(2)
+              : router.push(searched ? searchHome(d)! : SEARCH.publish)
+          }
+          className="h-12 w-full cursor-pointer rounded-[24px] bg-[#0b1d66] text-[15px] font-semibold text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)] outline-none hover:bg-[#10288b] focus-visible:shadow-[0_0_0_3px_#765f9a] disabled:cursor-default disabled:bg-[#f2f0f6] disabled:text-[#81799b]"
+        >
+          {step === 1
+            ? "Continue"
+            : searched
+              ? "Back to my search"
+              : "Continue to Publish"}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Phone (Figma M · L04, 1983:32873): the photo, or an empty frame, beside a line on what it's for and one button */
+function PhonePhoto({ d }: { d: LostDraft }) {
+  const busy = usePhotoBusy()
+  const file = useRef<HTMLInputElement>(null)
+  return (
+    <div className="mb-1 flex items-center gap-4">
+      {d.lostPhoto ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL or the profile photo)
+        <img
+          src={d.lostPhoto}
+          alt=""
+          className="h-14 w-[62px] shrink-0 rounded-[14px] object-cover"
+        />
+      ) : (
+        <ReportThumb
+          photo={null}
+          any
+          size={56}
+          className="h-14 w-[62px] shrink-0 rounded-[14px] bg-[#f1ebfc] [&_img]:size-8"
+        />
+      )}
+      <div className="flex min-w-0 flex-col items-start gap-2">
+        {busy ? (
+          <PhotoLoading />
+        ) : (
+          <p className="text-[12px] leading-[17px] text-[#514b7a]">
+            {d.photoNote ??
+              (d.lostPhoto
+                ? "It stays private until you publish."
+                : "A photo helps people recognise your pet. It stays private until you publish.")}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => file.current?.click()}
+            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[12px] border border-[#dfd9fc] bg-[#f8f7ff] px-4 text-[13px] font-semibold text-[#0b1d66] outline-none hover:bg-[#f2edfa] focus-visible:shadow-[0_0_0_3px_#765f9a] disabled:opacity-60"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static icon */}
+            <img src="/assets/icons/camera.svg" alt="" width={20} height={20} />
+            {d.lostPhoto ? "Choose other photo" : "Add photo"}
+          </button>
+          {d.lostPhoto && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const was = getState().draft
+                setDraft((x) => ({
+                  ...x,
+                  lostPhoto: null,
+                  photoNote: null,
+                  photoChoice: undefined,
+                }))
+                toast("Photo removed", {
+                  label: "Undo",
+                  run: () =>
+                    setDraft((x) => ({
+                      ...x,
+                      lostPhoto: was.lostPhoto,
+                      photoNote: was.photoNote,
+                      photoChoice: was.photoChoice,
+                    })),
+                })
+              }}
+              className="inline-flex h-9 cursor-pointer items-center rounded-[12px] border border-[#dfd9fc] bg-white px-4 text-[13px] font-semibold text-[#0b1d66] outline-none hover:bg-[#f8f7ff] focus-visible:shadow-[0_0_0_3px_#765f9a] disabled:opacity-60"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ""
+            if (!f) return
+            await addLostPhoto(f)
+            setDraft((x) => ({ ...x, photoChoice: "photo" }))
+          }}
+        />
+      </div>
     </div>
   )
 }
@@ -1988,7 +2642,8 @@ function ClueMessage({
   onEdit: () => void
   onSpot: () => void
 }) {
-  const points = m.data?.benefits ? BENEFITS(d.pet || "your pet") : []
+  const card = useContext(OnReportCard)
+  const points = m.data?.benefits && !card ? BENEFITS(d.pet || "your pet") : []
   const readText = points.length
     ? [
         "Here’s what we can do together.",
@@ -2022,6 +2677,8 @@ function ClueMessage({
         {/* stays a link until they sign in, even after later answers */}
         {m.data?.signIn && !getState().profile ? (
           <SignInLink text={m.text} />
+        ) : card && m.kind === "saved" ? (
+          <GotItList text={m.text} />
         ) : (
           m.text
         )}
@@ -2079,6 +2736,40 @@ function ClueMessage({
       {read}
     </div>
   )
+  // phone, AI Mode on the card (Figma M · L03): the start screen already said hello and what we can do together, so
+  // the card opens with what Clue needs — plain lilac-grey text, "5 things" in bold
+  if (card && m.data?.hero) return null
+  if (card && m.data?.benefits) {
+    const ask = m.text.replace(/\s*A photo gives me most of it\.?/, "")
+    const [before, after] = ask.split("5 things")
+    return (
+      <div className="flex flex-col gap-3">
+        <div
+          data-intro
+          className="relative pr-10 text-[14px] leading-[20px] text-[#514b7a]"
+        >
+          {/^To start/.test(ask) && <p>I’ll help you find your pet.</p>}
+          <p>
+            {after !== undefined ? (
+              <>
+                {before}
+                <b className="font-semibold">5 things</b>
+                {after}
+              </>
+            ) : (
+              ask
+            )}
+          </p>
+          {read}
+        </div>
+        {!m.done && m.kind === "photo" && (
+          <div data-replies>
+            <PhotoChoice m={m} d={d} />
+          </div>
+        )}
+      </div>
+    )
+  }
   // the first message: a big Clue next to it (a computer: bigger, beside a wide bubble)
   if (m.data?.hero)
     return (
@@ -2191,7 +2882,11 @@ function ClueMessage({
       <div className={cn("max-w-[min(90%,520px)] lg:max-w-none", DESK_FIT)}>
         {bubble}
       </div>
-      {!m.done && <Replies m={m} d={d} onSpot={onSpot} onEdit={onEdit} />}
+      {!m.done && (
+        <div data-replies className="contents">
+          <Replies m={m} d={d} onSpot={onSpot} onEdit={onEdit} />
+        </div>
+      )}
     </div>
   )
 }
@@ -2291,6 +2986,32 @@ function ClueName() {
     <span className="hidden text-[15px] leading-[20px] font-extrabold lg:block xl:text-[16px] xl:leading-[22px] xl:font-semibold xl:text-navy">
       <span className="xl:hidden">Clue</span>
       <span className="hidden xl:inline">AI-Clue</span>
+    </span>
+  )
+}
+
+/** phone, AI Mode on the card (Figma M · L03): "Got it — animal: Dog · where: Estrela" as "Got it!" and one line per
+    detail, its name in bold ("✧", a guess, stays in the words that follow) */
+function GotItList({ text }: { text: string }) {
+  const m = /^Got it — ([^]*?)\.(?:\s+(✧[^]*))?$/.exec(text)
+  if (!m) return text
+  const lines: [string, string][] = []
+  for (const part of m[1].split(" · ")) {
+    const i = part.indexOf(": ")
+    if (i > 0)
+      lines.push([part.slice(0, i), part.slice(i + 2).replace(/^✧ /, "")])
+    else if (lines.length) lines[lines.length - 1][1] += ` · ${part}`
+  }
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+  return (
+    <span className="block text-[14px] leading-[20px] text-[#514b7a]">
+      Got it!
+      {lines.map(([k, v]) => (
+        <span key={k} className="block">
+          <b className="font-semibold">{cap(k)}:</b> {v}
+        </span>
+      ))}
+      {m[2] && <span className="mt-1 block">{m[2].replace(/^✧ /, "")}</span>}
     </span>
   )
 }
@@ -2410,6 +3131,7 @@ function Replies({
 }) {
   const router = useRouter()
   const wrap = cn("flex flex-wrap gap-1.5 pl-1", REPLIES_DESK)
+  // (the card's chips, Figma M · L03: globals.css, [data-report-conv])
   const chip = "px-3.5 py-2 text-[13px]"
   switch (m.kind) {
     case "photo":
@@ -2928,10 +3650,13 @@ export function InputBar({
   onSend,
   photos = true,
   placeholder = "Type or speak…",
+  card = false,
 }: {
   onSend: (text: string) => void
   photos?: boolean
   placeholder?: string
+  /** phone, AI Mode on the report (Figma M · L03): the white message box with the navy round send → */
+  card?: boolean
 }) {
   const [v, setV] = useState("")
   const photo = useRef<HTMLInputElement>(null)
@@ -3024,7 +3749,11 @@ export function InputBar({
         aria-label="Send"
         className={cn("size-10", DESK_SEND)}
       >
-        <SendGlyph phone={<ArrowRightIcon />} />
+        {card ? (
+          <ArrowRightIcon size={16} />
+        ) : (
+          <SendGlyph phone={<ArrowRightIcon />} />
+        )}
       </Button>
     </form>
   )

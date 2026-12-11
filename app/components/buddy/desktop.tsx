@@ -958,9 +958,12 @@ export function ReportThumb({
   photo,
   className,
   size = 40,
+  any,
 }: {
   photo?: string | null
   className?: string
+  /** a paw, for any animal, in place of the cat face (the phone report form, where the animal may be a dog, a bird…) */
+  any?: boolean
   /** px; set on the element itself, so the thumbnail keeps its square even where a stylesheet lags behind */
   size?: number
 }) {
@@ -985,7 +988,11 @@ export function ReportThumb({
       )}
     >
       <Image
-        src="/assets/desktop/empty-pet.svg"
+        src={
+          any
+            ? "/assets/desktop/empty-paw.svg"
+            : "/assets/desktop/empty-pet.svg"
+        }
         alt=""
         width={26}
         height={26}

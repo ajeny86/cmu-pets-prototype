@@ -40,7 +40,9 @@ import {
   viewMatch,
   welcomeInfo,
 } from "@/lib/lost-search"
-import { getState, useBuddy, useHydrated } from "@/lib/store"
+import { getState, update, useBuddy, useHydrated } from "@/lib/store"
+import { usePhone } from "@/lib/use-xl"
+import { markReportChosen } from "@/lib/drafts"
 import { toast } from "@/lib/toast"
 import { Clue, type ClueState } from "@/components/buddy/clue"
 import { ChevronDown } from "lucide-react"
@@ -264,6 +266,100 @@ export function PetIsFoundButton({ viaMatch, className, children = "My pet is fo
 /* ---------- searching ---------- */
 
 export function SearchingMatches() {
+  return usePhone() ? <PhoneSearching /> : <SearchingAnyScreen />
+}
+
+/** Phone (Figma M · 1985:34235), after Publish or Continue without publishing: what happened to the report (published,
+    or saved and not published — it can still be published on the next page), Clue with his magnifier, what he's
+    checking, then one button: Go to my search. Matching runs here; this page doesn't leave on its own, so it can be
+    read. */
+function PhoneSearching() {
+  const { d, ready } = useOpenSearch(false)
+  const [state, setState] = useState<"busy" | "done" | "failed">("busy")
+  const [run, setRun] = useState(0)
+  const started = useRef(-1)
+  useEffect(() => {
+    if (!ready || started.current === run) return
+    started.current = run
+    const draft = getState().draft
+    const known = !!(draft.lostPin || field(draft, "lost").v || field(draft, "city").v)
+    ;(async () => {
+      try {
+        const from: LatLng | null = known ? await centerFor(draft) : null
+        // Clue is shown searching for a moment even when matching is quick, so the page can be read (Figma 1985:34235)
+        const [found] = await Promise.all([findPotentialMatches(draft, from), new Promise((r) => setTimeout(r, 2500))])
+        saveSearchResult(found)
+        setState("done")
+      } catch (e) {
+        console.error("Matching failed", e)
+        saveSearchResult(null, "Matching failed")
+        setState("failed")
+      }
+    })()
+  }, [ready, run])
+  if (!ready) return null
+  const published = !!d.submitted
+  const n = petLabel(d)
+  return (
+    // (room at the end for Clue's "Ask Clue", which floats over the bottom right)
+    <div className="flex flex-col items-center pt-10 pb-24 text-center" role="status">
+      <h1 className="text-[24px] leading-8 font-bold text-[#0b1d66]">
+        {published ? "Your report was published!" : "Your report is saved"}
+      </h1>
+      <Clue state={state === "failed" ? "no-results" : "search"} width={160} alt="Clue is searching" className="mt-12" />
+      <h2 className="mt-4 text-[18px] leading-6 font-bold text-[#0b1d66]">
+        {state === "failed" ? "Something went wrong" : state === "done" ? "First check is done" : "Searching for potential matches"}
+      </h2>
+      <p className="mt-1 max-w-[280px] text-[13px] leading-[18px] text-[#514b7a]">
+        {state === "failed"
+          ? "I couldn’t check the reports just now. This is a technical problem — it doesn’t mean there are no matches. Your report is saved."
+          : state === "done"
+            ? `I checked the found and spotted animals reported so far against ${n}. I’ll keep checking new reports as they come in.`
+            : `I’m checking the found and spotted animals reported so far against ${n}: how they look first, then where and when they were seen.`}
+      </p>
+      {!published && state !== "failed" && (
+        <p className="mt-3 max-w-[280px] text-[13px] leading-[18px] font-semibold text-[#514b7a]">
+          It isn’t published yet — you can still publish it on the next page.
+        </p>
+      )}
+      <div className="mt-10 flex w-full flex-col gap-4">
+        {state === "failed" ? (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setState("busy")
+                setRun(run + 1)
+              }}
+              className="h-12 w-full cursor-pointer rounded-[24px] bg-[#0b1d66] text-[15px] font-semibold text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)] outline-none hover:bg-[#10288b] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+            >
+              Try again
+            </button>
+            <Link
+              href={REPORT_PATH}
+              onClick={markReportChosen}
+              className="grid h-12 w-full place-items-center rounded-[24px] bg-white text-[15px] font-semibold text-[#0b1d66] shadow-[0_4px_6px_rgb(16_40_139/0.07)] outline-none hover:bg-[#f8f7ff] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+            >
+              Back to my report
+            </Link>
+          </>
+        ) : (
+          <>
+            {/* one way on: the search itself (its page shows the matches and what to do next) */}
+            <Link
+              href={SEARCH.workspace}
+              className="grid h-12 w-full place-items-center rounded-[24px] bg-[#0b1d66] text-[15px] font-semibold text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)] outline-none hover:bg-[#10288b] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+            >
+              Go to my search
+            </Link>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SearchingAnyScreen() {
   const { d, ready, router } = useOpenSearch(false)
   const [failed, setFailed] = useState(false)
   const [run, setRun] = useState(0)
@@ -1336,6 +1432,23 @@ function Contacted({ m, published }: { m: SearchMatch; published: boolean }) {
 /* ---------- publish ---------- */
 
 export function PublishReport() {
+  const phone = usePhone()
+  return (
+    // every way back to the report from here (Review & edit, the back link, Continue without publishing) opens this
+    // report itself, not "continue one of your reports or start a new one?"
+    <div
+      className="contents"
+      onClickCapture={(e) => {
+        const a = (e.target as HTMLElement).closest("a")
+        if (a && new URL(a.href).pathname === REPORT_PATH) markReportChosen()
+      }}
+    >
+      {phone ? <PhonePublish /> : <PublishAnyScreen />}
+    </div>
+  )
+}
+
+function PublishAnyScreen() {
   const { s, d, ready, router } = useOpenSearch(false)
   const known = field(d, "email").v || s.profile?.email || ""
   const [email, setEmail] = useState("")
@@ -1476,6 +1589,181 @@ export function PublishReport() {
         <p className="hidden xl:block xl:text-[14px] xl:leading-[23px] xl:text-[#514b7a]">You can edit your report later.</p>
       </form>
       </div>
+    </div>
+  )
+}
+
+/** Phone (Figma M · Publish, 1984:33258): the report as a small card (photo, name, Lost, when and where, Review & edit),
+    a line, then the owner's details as the report form's rows — Email and Name required, Phone and Home location
+    optional — the consent on its own card, Publish my report and Continue without publishing. */
+function PhonePublish() {
+  const { s, d, ready, router } = useOpenSearch(false)
+  const member = s.profile
+  const [email, setEmail] = useState<string | null>(null)
+  const [owner, setOwner] = useState<string | null>(null)
+  const [phoneNo, setPhoneNo] = useState<string | null>(null)
+  const [home, setHome] = useState<string | null>(null)
+  const [agree, setAgree] = useState(false)
+  const [tried, setTried] = useState(false)
+  // published here: on to "Your report was published!" — not to the search, as for a report published before
+  const justPublished = useRef(false)
+  useEffect(() => {
+    if (ready && d.submitted && !justPublished.current) router.replace(SEARCH.workspace)
+  }, [ready, d.submitted, router])
+  if (!ready || d.submitted) return null
+  // what's typed here, else what the report or the account already has
+  const v = {
+    email: email ?? (field(d, "email").v || member?.email || ""),
+    owner: owner ?? (d.owner || member?.name || ""),
+    phone: phoneNo ?? (field(d, "contact").v || member?.phone || ""),
+    home: home ?? field(d, "home").v,
+  }
+  const emailOk = EMAIL.test(v.email.trim())
+  const ownerOk = !!v.owner.trim()
+  const n = petLabel(d)
+  const title = d.pet?.trim() || cap(n)
+  const when = field(d, "time").v
+  const where = [field(d, "lost").v, field(d, "city").v].filter(Boolean).join(", ")
+  const rows: {
+    k: keyof typeof v
+    label: string
+    req?: boolean
+    hint: string
+    type?: string
+    auto?: string
+    set: (x: string) => void
+    error?: string
+  }[] = [
+    { k: "email", label: "Email", req: true, hint: "For publishing and match alerts", type: "email", auto: "email", set: setEmail, error: tried && !emailOk ? (v.email.trim() ? "Add a valid email address." : "Add your email.") : "" },
+    { k: "owner", label: "Name", req: true, hint: "Pet owner name", auto: "name", set: setOwner, error: tried && !ownerOk ? "Add your name." : "" },
+    { k: "phone", label: "Phone", hint: "Optional · shown only to finders", type: "tel", auto: "tel", set: setPhoneNo },
+    { k: "home", label: "Home location", hint: "Optional · kept private", auto: "street-address", set: setHome },
+  ]
+  return (
+    <div className="flex flex-col">
+      <BackLink href={d.search ? SEARCH.matches : REPORT_PATH} className="text-[#a5a1be]">
+        {d.search ? "Potential matches" : "My report"}
+      </BackLink>
+      <h1 className="mt-3 text-[18px] leading-7 font-semibold tracking-[-0.44px] text-[#050133]">Publish your report</h1>
+      <p className="mt-1 text-[14px] leading-[20px] text-[#514b7a]">
+        Your report goes on the buddy search map, so people who find or see {n} can recognise it.
+      </p>
+
+      <article className="mt-5 flex items-center gap-4 rounded-[18px] bg-[#f8f7ff] p-4 shadow-[0_10px_14px_rgb(16_40_139/0.1)]">
+        {d.lostPhoto ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo (a data URL or the profile photo)
+          <img src={d.lostPhoto} alt="" className="size-[72px] shrink-0 rounded-[14px] object-cover" />
+        ) : (
+          <ReportThumb photo={null} any size={72} className="size-[72px] shrink-0 rounded-[14px] bg-[#f1ebfc] [&_img]:size-9" />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-start gap-2">
+            <b className="min-w-0 truncate text-[18px] leading-7 font-bold text-[#0b1d66]">{title}</b>
+            <StatusTag status="lost" compact className="mt-0.5">
+              Lost
+            </StatusTag>
+            <Link
+              href={REPORT_PATH}
+              className="mt-1 ml-auto shrink-0 text-[12.5px] leading-5 font-bold text-[#0b1d66] underline underline-offset-2"
+            >
+              Review & edit
+            </Link>
+          </div>
+          {when && <span className="text-[13px] leading-[18px] text-[#514b7a]">{when}</span>}
+          <span className="text-[13px] leading-[18px] text-[#514b7a]">{where || "Place not set"}</span>
+        </div>
+      </article>
+
+      {/* a line between the report and the owner's details: two sections */}
+      <div aria-hidden className="mt-6 h-px bg-[#dfd9fc]" />
+
+      <form
+        noValidate
+        className="mt-6 flex flex-col"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setTried(true)
+          if (!emailOk || !ownerOk || !agree) return
+          update((x) => {
+            x.draft.owner = v.owner.trim()
+            for (const [k, val] of [["contact", v.phone], ["home", v.home]] as const) {
+              const f = field(x.draft, k)
+              if (val.trim() && f.v !== val.trim()) Object.assign(f, { v: val.trim(), s: "ok" })
+            }
+          })
+          justPublished.current = true
+          publishSearch(v.email.trim())
+          router.replace(SEARCH.searching)
+        }}
+      >
+        <h2 className="text-[18px] leading-[26px] font-medium tracking-[-0.44px] text-[#050133]">
+          {member ? "Check your contact details" : "Since you don’t have an account, fill in your data now"}
+        </h2>
+        <p className="mt-1.5 text-[14px] leading-[20px] text-[#514b7a]">
+          So we can contact you and you can check on updates on {n}.
+        </p>
+        <div className="mt-5 flex flex-col gap-4">
+          {rows.map((r) => (
+            <div key={r.k} className="grid grid-cols-[104px_minmax(0,1fr)] items-start gap-x-2.5">
+              <label htmlFor={`publish-${r.k}`} className="pt-[10px] text-[12.5px] leading-[18px] font-bold text-[#514b7a]">
+                {r.label}
+                {r.req && <span className="ml-1.5 text-[#8120bd]">*</span>}
+              </label>
+              <div className="flex min-w-0 flex-col gap-1">
+                <input
+                  id={`publish-${r.k}`}
+                  type={r.type ?? "text"}
+                  value={v[r.k]}
+                  onChange={(e) => r.set(e.target.value)}
+                  autoComplete={r.auto}
+                  placeholder={r.hint}
+                  required={r.req}
+                  aria-invalid={!!r.error || undefined}
+                  aria-describedby={r.error ? `publish-${r.k}-error` : undefined}
+                  className="h-[38px] w-full rounded-[14px] border border-[#dfd9fc] bg-white px-3 text-[14.5px] font-semibold text-[#0b1d66] outline-none placeholder:text-[12px] placeholder:font-normal placeholder:text-[#6b637f] focus:border-[#0b1d66] aria-invalid:border-[#8120bd]"
+                />
+                {r.error && (
+                  <span id={`publish-${r.k}-error`} className="text-[12px] font-semibold text-[#8120bd]">
+                    {r.error}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+        <label className="mt-8 flex cursor-pointer items-start gap-3 rounded-[18px] bg-white px-4 py-3.5 text-[13.2px] leading-[19px] text-[#0b1d66] shadow-[0_10px_14px_rgb(16_40_139/0.1)]">
+          <input
+            type="checkbox"
+            checked={agree}
+            onChange={(e) => setAgree(e.target.checked)}
+            aria-describedby={tried && !agree ? "publish-agree-error" : undefined}
+            className="mt-0.5 size-4 shrink-0 cursor-pointer rounded-[3px] accent-[#0b1d66]"
+          />
+          <span>
+            I agree to publish this report on the buddy search map and to get emails about potential matches. My email
+            and home stay private; people contact me through buddy.
+          </span>
+        </label>
+        {tried && !agree && (
+          <span id="publish-agree-error" className="mt-2 text-[12px] font-semibold text-[#8120bd]">
+            Tick the box to publish.
+          </span>
+        )}
+        <button
+          type="submit"
+          className="mt-6 h-12 w-full cursor-pointer rounded-[24px] bg-[#0b1d66] text-[15px] font-semibold text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)] outline-none hover:bg-[#10288b] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+        >
+          Publish my report
+        </button>
+        {/* room under the last button for Clue's "Ask Clue", which floats over the page's bottom right; the report stays
+            unpublished and Clue searches anyway (Figma 1985:34235, "you can still publish it on the next page") */}
+        <Link
+          href={SEARCH.searching}
+          className="mt-4 mb-24 grid h-12 w-full place-items-center rounded-[24px] bg-white text-[15px] font-semibold text-[#0b1d66] shadow-[0_4px_6px_rgb(16_40_139/0.07)] outline-none hover:bg-[#f8f7ff] focus-visible:shadow-[0_0_0_3px_#765f9a]"
+        >
+          Continue without publishing
+        </Link>
+      </form>
     </div>
   )
 }

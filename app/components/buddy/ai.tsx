@@ -195,7 +195,11 @@ export function AskPill({
           // phone: the dark ink round button with a thin white arrow (Figma 1984:34029)
           className={cn("size-[42px] max-md:bg-[#101036] max-md:shadow-[0_6px_7px_rgb(16_40_139/0.3)] max-md:hover:bg-[#23235a]", DESK_SEND)}
         >
-          <SendGlyph phone={<ArrowRightIcon />} />
+          {/* phone: the thin white arrow pointing right (Figma M · 01, 1981:29513); computer: its arrow up */}
+          <span className="contents xl:hidden">
+            <ArrowRightIcon size={16} />
+          </span>
+          <Image src="/assets/desktop/send-up.svg" alt="" width={16} height={16} className="hidden xl:block" />
         </Button>
       </form>
       {ask && (
@@ -261,6 +265,7 @@ export function ClueDock({
   say,
   onDiscuss,
   phone = false,
+  chat = false,
   intro,
 }: {
   placeholder?: string
@@ -280,6 +285,9 @@ export function ClueDock({
   /** Phone, AI Mode: the conversation is the whole screen (as in the ChatGPT or Claude apps) — no window around it;
       it takes a photo added on Home's line */
   phone?: boolean
+  /** Phone, AI Mode (not Classic Mode's sheet): drawn as Figma "M · 07 · Chat with Clue" — the conversation in a white
+      card, two lilac suggestions, the line with the microphone and the navy send */
+  chat?: boolean
   /** Phone, AI Mode: what opens the conversation (the greeting) — it scrolls away with the messages */
   intro?: React.ReactNode
 }) {
@@ -713,8 +721,12 @@ export function ClueDock({
         docked
           ? "min-h-0 flex-1 xl:rounded-none xl:bg-transparent xl:shadow-none"
           : cn("max-h-[min(55svh,480px)]", deskChat.panel),
-        // phone, AI Mode: the screen itself is the conversation — no box
-        phone && "rounded-none bg-transparent shadow-none"
+        // phone: no box — except AI Mode (Figma M · 07 · Chat with Clue, 1980:8222): the conversation in one white
+        // card with a soft navy shadow, 20 px from the screen's edges
+        phone && "rounded-none bg-transparent shadow-none",
+        phone &&
+          chat &&
+          "mx-5 rounded-[18px] bg-white shadow-[0_10px_14px_rgb(16_40_139/0.1)]"
       )}
     >
       <DeskChatHead />
@@ -743,13 +755,19 @@ export function ClueDock({
           deskChat.list,
           "clue-scroll",
           docked && "flex-1",
-          phone && "gap-4 px-5 pt-3 pb-4"
+          phone && "gap-4 px-5 pt-3 pb-4",
+          phone && chat && "gap-2 p-3"
         )}
       >
         {intro}
         {/* Clue's messages keep a gap on the right (90 % wide), the person's on the left: whose is whose at a glance */}
-        <div className="flex items-end gap-2 pr-8 xl:pr-[10%]">
-          {!inMenu && (
+        <div
+          className={cn(
+            "flex items-end gap-2 pr-8 xl:pr-[10%]",
+            phone && chat && "pr-[47px]"
+          )}
+        >
+          {!inMenu && !(phone && chat) && (
             <Clue
               state="hello"
               width={52}
@@ -760,14 +778,18 @@ export function ClueDock({
           <p
             className={cn(
               "rounded-[20px] bg-white px-3.5 py-2.5 text-[14.5px] leading-[20px] text-navy",
-              !inMenu && "speech-left mb-1 rounded-bl-md",
+              !inMenu && !(phone && chat) && "speech-left mb-1 rounded-bl-md",
               inMenu && "lg:text-[15.5px] lg:leading-[22px]",
+              phone &&
+                chat &&
+                "rounded-bl-[12.8px] px-3.5 py-2.5 text-[14px] leading-[19px] text-[#0b1d66]",
               deskChat.msg,
               "xl:mb-0"
             )}
           >
-            How can I help? Ask me anything about your pets, a lost or found
-            animal, or care nearby.
+            {phone && chat
+              ? "Hi! I can help with lost & found pets, adoption, care and the shop. What do you need?"
+              : "How can I help? Ask me anything about your pets, a lost or found animal, or care nearby."}
           </p>
         </div>
         {log.map((m, n) =>
@@ -832,6 +854,7 @@ export function ClueDock({
               onAsk={() => {}}
               inChat
               past
+              flat={phone && chat}
             />
           )
         )}
@@ -842,22 +865,34 @@ export function ClueDock({
             onDone={() => (setAsk(null), setOpen(false))}
             onAsk={setAsk}
             inChat
+            flat={phone && chat}
             stay={docked}
             onDiscuss={onDiscuss}
           />
         ) : log.length ? null : (
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-bold text-navy xl:hidden">
-              Try asking me
-            </span>
-            <div className={cn("flex flex-wrap gap-2", deskChat.chips)}>
-              {TRY.map((t) => (
+            {!(phone && chat) && (
+              <span className="text-[13px] font-bold text-navy xl:hidden">
+                Try asking me
+              </span>
+            )}
+            <div
+              className={cn(
+                "flex flex-wrap gap-2",
+                phone && chat && "gap-3",
+                deskChat.chips
+              )}
+            >
+              {(phone && chat ? TRY.slice(0, 2) : TRY).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => send(t)}
                   className={cn(
                     "cursor-pointer rounded-full bg-white px-3.5 py-2 text-[13.5px] font-semibold text-navy shadow-[0_2px_8px_rgb(16_40_139/0.08)] hover:bg-tint",
+                    phone &&
+                      chat &&
+                      "h-9 rounded-[12px] border border-[#dfd9fc] bg-[#f8f7ff] py-0 text-[14px] tracking-[-0.29px] text-[#08082d] shadow-none hover:bg-[#efebff]",
                     deskChat.chip
                   )}
                 >
@@ -881,15 +916,23 @@ export function ClueDock({
         "flex min-h-14 items-center gap-1 rounded-[28px] bg-white py-[7px] pr-[7px] pl-5 shadow-lift focus-within:shadow-[0_10px_28px_rgb(16_40_139/0.16),inset_0_0_0_1.5px_#c9d1ee]",
         deskChat.line,
         "xl:focus-within:shadow-[0_8px_12px_rgb(117_97_206/0.12)]",
-        // phone, AI Mode: at the bottom of the screen, as in a chat app
-        phone && "mx-4 mb-3"
+        // phone: at the bottom of the screen, as in a chat app; AI Mode as drawn (Figma 1980:8232)
+        phone && "mx-4 mb-3",
+        phone &&
+          chat &&
+          "mx-5 mb-[18px] min-h-[52px] gap-1.5 rounded-[18px] py-1.5 pr-1.5 pl-4 shadow-[0_10px_14px_rgb(16_40_139/0.1)] focus-within:shadow-[0_10px_14px_rgb(16_40_139/0.1),inset_0_0_0_1.5px_#c9d1ee]"
       )}
+      data-phone-chat={phone && chat ? "" : undefined}
     >
       {/* a photo can always go into the conversation: the camera on the left, apart from the microphone and send
           (as in other chats); on hover it fills in, like the microphone */}
       <label
         title="Add a photo"
-        className="group/cam -ml-3 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-[#8052c1] hover:bg-mint xl:hover:bg-[rgb(239_235_255/0.35)]"
+        className={cn(
+          "group/cam -ml-3 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full focus-within:outline-2 focus-within:outline-[#8052c1] hover:bg-mint xl:hover:bg-[rgb(239_235_255/0.35)]",
+          // (the phone's chat line, as drawn: the words, the microphone and send)
+          phone && chat && "hidden"
+        )}
       >
         <Image
           src="/assets/desktop/camera.svg"
@@ -925,16 +968,32 @@ export function ClueDock({
         // the docked panel is there from the start: it doesn't take the keyboard from the page
         autoFocus={!docked}
         placeholder={placeholder}
-        className="h-10 min-w-0 flex-1 bg-transparent text-base text-navy outline-none placeholder:text-[#767fa3] xl:text-[17px] xl:placeholder:text-[#69649a]"
+        className={cn(
+          "h-10 min-w-0 flex-1 bg-transparent text-base text-navy outline-none placeholder:text-[#767fa3] xl:text-[17px] xl:placeholder:text-[#69649a]",
+          phone && chat && "placeholder:text-[#6b637f]"
+        )}
       />
-            <MicButton value={v} onText={setV} />
+      <MicButton
+        value={v}
+        onText={setV}
+        phoneLine={phone && chat}
+        className={cn(phone && chat && "size-10 rounded-full")}
+      />
       <Button
         type="submit"
         size="icon-sm"
         aria-label="Send to Clue"
-        className={cn("size-[42px]", DESK_SEND)}
+        className={cn(
+          "size-[42px]",
+          DESK_SEND,
+          phone && chat && "size-10 rounded-full"
+        )}
       >
-        <SendGlyph phone={<ArrowRightIcon />} />
+        {phone && chat ? (
+          <ArrowRightIcon size={16} />
+        ) : (
+          <SendGlyph phone={<ArrowRightIcon />} />
+        )}
       </Button>
     </form>
   )
@@ -942,7 +1001,14 @@ export function ClueDock({
   // computer, split workspace: the panel and the line fill Clue's column beside the page
   if (docked)
     return (
-      <div className={cn("flex min-h-0 flex-col gap-4", phone && "gap-2", className)}>
+      <div
+        className={cn(
+          "flex min-h-0 flex-col gap-4",
+          phone && "gap-2",
+          phone && chat && "gap-5",
+          className
+        )}
+      >
         {panel}
         {line}
       </div>
@@ -1366,13 +1432,23 @@ function onPage(path: string): HTMLElement | null {
   if (location.pathname.startsWith("/chat")) return null
   // phone, AI Mode: the page is out of sight under the conversation — Clue gives the link and the person decides
   if (document.documentElement.dataset.phoneMode === "ai") return null
-  return (
-    [...document.querySelectorAll<HTMLElement>(`main a[href="${path}"]`)].find(
-      (a) =>
-        a.getClientRects().length > 0 &&
-        !a.closest("[role=dialog], [role=status], aside")
-    ) ?? null
+  const link = [
+    ...document.querySelectorAll<HTMLElement>(`main a[href="${path}"]`),
+  ].find(
+    (a) =>
+      a.getClientRects().length > 0 &&
+      !a.closest("[role=dialog], [role=status], aside")
   )
+  if (link) return link
+  // the reports list with several filters on (?status=found,sighted): no single link goes there — the filters do
+  if (
+    path.startsWith("/lost-found/reports?status=") &&
+    location.pathname === "/lost-found/reports"
+  )
+    return document.querySelector<HTMLElement>(
+      'main nav[aria-label^="Filter reports"]'
+    )
+  return null
 }
 
 function ClueAsks({
@@ -1383,6 +1459,7 @@ function ClueAsks({
   stay,
   onDiscuss,
   past = false,
+  flat = false,
   words,
 }: {
   plan: Ask
@@ -1398,6 +1475,8 @@ function ClueAsks({
   onDiscuss?: (path: string | null) => void
   /** an earlier answer in the conversation: its words and its way on stay; nothing lights up, no questions left open */
   past?: boolean
+  /** phone, AI Mode: inside the conversation's white card — no shadow of its own (never a box in a box) */
+  flat?: boolean
 }) {
   const router = useRouter()
   const go = (path: string) => {
@@ -1492,8 +1571,9 @@ function ClueAsks({
       <Clue state="thinking" width={40} alt="Clue" className="max-md:hidden xl:hidden" />
       <div
         className={cn(
-          "relative flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy shadow-soft xl:w-full xl:gap-3 xl:rounded-[18px] xl:border xl:border-[#d8c8ee] xl:px-5 xl:py-4 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a] xl:shadow-none",
-          !inChat && "pr-11"
+          "relative flex flex-col gap-2 rounded-[20px] rounded-tl-md bg-white px-3.5 py-3 text-[14px] leading-[19px] text-navy xl:w-full xl:gap-3 xl:rounded-[18px] xl:border xl:border-[#d8c8ee] xl:px-5 xl:py-4 xl:text-[17px] xl:leading-[26px] xl:text-[#69649a] xl:shadow-none",
+          !inChat && "pr-11",
+          !flat && "shadow-soft"
         )}
       >
         {/* on Home: × closes the question and brings back where it started (the chips); the assistant window has

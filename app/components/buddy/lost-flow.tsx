@@ -21,6 +21,7 @@ import { TripSheet, useTrip } from "@/components/buddy/route-trip"
 import { centerFor, Pill, ReportFields, setDraft, useCurrentLocation } from "@/components/buddy/lost-report"
 import { BackLink, PageTitle } from "@/components/buddy/page-title"
 import { ClueCalm, DesktopActionCard } from "@/components/buddy/desktop"
+import { ArrowRightIcon } from "@/components/buddy/icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -148,8 +149,15 @@ export function MemberChoice() {
   // computer (≥ 1280 px): Desktop · redis D · L01 (Figma 1243:1961) — the two big glass choices
   return (
     <div className="flex flex-col gap-4 pt-2 xl:gap-0 xl:pt-0">
-      <BackLink href="/lost-found">Lost & Found</BackLink>
-      <PageTitle title="Are you already a member?" className="xl:mt-[30px] xl:[&_h1]:text-[46px] xl:[&_h1]:leading-[60px]">
+      {/* phone and tablet: as the reports pages (Figma M · 03, M · 04) — a quiet back link, a 24 px title, cards with
+          18 px corners and the soft navy shadow, the small semantic tags */}
+      <BackLink href="/lost-found" className="-mb-2 text-[#a5a1be] xl:mb-0 xl:text-[#514b7a]">
+        Lost & Found
+      </BackLink>
+      <PageTitle
+        title="Are you already a member?"
+        className="[&_h1]:text-[18px] [&_h1]:leading-[35px] [&_h1]:font-semibold [&_h1]:tracking-normal [&_h1]:text-[#050133] [&_p]:text-[14px] [&_p]:text-[#514b7a] xl:mt-[30px] xl:[&_h1]:text-[46px] xl:[&_h1]:leading-[60px]"
+      >
         <span className="xl:hidden">Members report in seconds — your pet’s profile is already saved.</span>
         {/* computer: the words of Figma D · L01 */}
         <span className="hidden xl:inline">Sign in to use your pet’s saved details, or start a report as a guest.</span>
@@ -170,26 +178,51 @@ export function MemberChoice() {
           description="No account needed. AI-Clue will help you create a report, step by step."
         />
       </div>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
-        <LinkCard
-          dark
+      {/* phone and tablet: Figma M · L01 (1983:30571) — two white cards alike, the dark round arrow on the right */}
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:hidden">
+        <ChoiceCard
           onClick={signIn}
-          tag={<Badge variant="lost" className="text-xs">Yes</Badge>}
-          title={s.profile ? `Continue as ${s.profile.name}` : "Sign in · Lost button"}
-          description="Your pet’s name, photo and the details in its profile fill in automatically. Just add when and where."
+          title={s.profile ? `Continue as ${s.profile.name}` : "Sign in"}
+          text="Your pet’s name, photo and the details in its profile fill in automatically. Just add when and where."
         />
-        <LinkCard
+        <ChoiceCard
           href="/lost-found/lost/report"
-          tag={<Badge variant="found" className="text-xs">No</Badge>}
           title="Continue as guest"
-          description="No account needed. Tell the AI Guide what happened — by voice or text."
+          text="No account needed. Tell the AI Guide what happened — by voice or text."
         />
       </div>
-      <p className="text-xs text-muted-foreground xl:mt-10 xl:text-[14px] xl:text-d-secondary">
+      <p className="hidden text-xs text-[#514b7a] md:block xl:mt-10 xl:text-[14px] xl:text-d-secondary">
         <span className="xl:hidden">Signing in opens the sign-in page; you come back here to pick your pet.</span>
         <span className="hidden xl:inline">After signing in, choose your pet to continue the report.</span>
       </p>
     </div>
+  )
+}
+
+/** Phone and tablet, one of the two choices (Figma M · L01): a white card — 18 px corners, the soft navy shadow — with
+    the 16 px bold title and 14 px words, and the dark round arrow on the right; a thin dark rim on hover or focus */
+function ChoiceCard({ href, onClick, title, text }: { href?: string; onClick?: () => void; title: string; text: string }) {
+  const cls =
+    "flex min-h-28 w-full cursor-pointer items-center gap-4 rounded-[18px] border border-transparent bg-white py-4 pr-4 pl-[18px] text-left shadow-[0_10px_14px_rgb(16_40_139/0.1)] transition-colors outline-none hover:border-[#101036] focus-visible:border-[#101036] active:border-[#101036]"
+  const body = (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col gap-2">
+        <b className="text-[16px] leading-[22px] font-bold tracking-[-0.48px] text-[#101036]">{title}</b>
+        <span className="text-[14px] leading-[19px] tracking-[-0.47px] text-[#514b7a]">{text}</span>
+      </span>
+      <span aria-hidden className="grid size-[42px] shrink-0 place-items-center rounded-full bg-[#101036] text-white shadow-[0_6px_7px_rgb(16_40_139/0.3)]">
+        <ArrowRightIcon size={16} />
+      </span>
+    </>
+  )
+  return href ? (
+    <Link href={href} onClick={onClick} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {body}
+    </button>
   )
 }
 

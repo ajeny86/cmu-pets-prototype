@@ -7,7 +7,8 @@ import { TopNav } from "@/components/buddy/top-nav"
 
 /**
  * Responsive page shell.
- * - Phone (< 768 px): the Figma layout — 393 px column, buddy header, bottom tab bar.
+ * - Phone (< 768 px): the Figma layout — the whole width, 20 px from the edges (as the Figma phone screens, on a
+ *   wider phone too), buddy header, bottom tab bar.
  * - Tablet / desktop (≥ 768 px): top navigation, wider content; `aside` becomes a second column.
  */
 export function Screen({
@@ -31,7 +32,7 @@ export function Screen({
   const main = (
     <main
       className={cn(
-        "relative mx-auto flex min-h-svh w-full max-w-[393px] flex-col md:min-h-[calc(100svh-64px)] md:max-w-none md:px-8 md:pt-8 md:pb-16 xl:pt-10",
+        "relative mx-auto flex min-h-svh w-full flex-col md:min-h-[calc(100svh-64px)] md:max-w-none md:px-8 md:pt-8 md:pb-16 xl:pt-10",
         "xl:px-[100px]",
         tabBar && "pb-[calc(120px+env(safe-area-inset-bottom))]"
         // (deskHelp: the small floating AI-Clue is gone on the computer — nothing to make room for)

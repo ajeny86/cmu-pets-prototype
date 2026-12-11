@@ -27,8 +27,18 @@ import { Label } from "@/components/ui/label"
 function TextInput({ id, label, value, onChange, type = "text", placeholder }: { id: string; label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) {
   return (
     <div className="flex flex-col gap-1.5 xl:gap-3">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {/* phone and tablet (Figma M · 06): 14 px semibold navy labels; 44 px fields with 14 px corners and a lilac rim */}
+      <Label htmlFor={id} className="text-[14px] font-semibold text-[#0b1d66]">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        className="rounded-[14px] border-[#dfd9fc] placeholder:text-[#6b637f]"
+        onChange={(e) => onChange(e.target.value)}
+      />
     </div>
   )
 }
@@ -40,7 +50,7 @@ export function ProfileForm({ initial, submit, cta, className }: { initial: Prof
   const valid = p.name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)
   return (
     <form
-      className={cn("flex flex-col gap-3 rounded-card bg-frost p-4 shadow-soft md:bg-white md:p-6", className)}
+      className={cn("flex flex-col gap-3 rounded-[18px] bg-white p-4 shadow-[0_10px_14px_rgb(16_40_139/0.1)] md:p-6", className)}
       onSubmit={(e) => {
         e.preventDefault()
         if (valid) submit(p)
@@ -51,7 +61,10 @@ export function ProfileForm({ initial, submit, cta, className }: { initial: Prof
       <TextInput id="email" label="Email" type="email" value={p.email} onChange={set("email")} placeholder="name@example.com" />
       <TextInput id="phone" label="Phone (optional · only shown to finders)" type="tel" value={p.phone} onChange={set("phone")} placeholder="+351 900 000 000" />
       <TextInput id="city" label="City" value={p.city} onChange={set("city")} placeholder="Lisbon" />
-      <Button type="submit" className="mt-1 xl:mt-4 xl:h-[52px] xl:text-[16px]">
+      <Button
+        type="submit"
+        className="mt-1 max-xl:rounded-[14px] max-xl:bg-[#0b1d66] max-xl:text-[15px] max-xl:font-semibold max-xl:shadow-[0_6px_7px_rgb(16_40_139/0.3)] xl:mt-4 xl:h-[52px] xl:text-[16px]"
+      >
         {cta}
       </Button>
     </form>
@@ -82,7 +95,12 @@ export function SignUp() {
   return (
     <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-8 xl:mt-16 xl:grid-cols-[560px_580px] xl:justify-between xl:gap-0 xl:[body:has([data-clue-column=split])_&]:grid-cols-[minmax(0,580px)] xl:[body:has([data-clue-column=split])_&]:justify-center xl:[body:has([data-clue-column=split])_&]:gap-8">
       <div className="flex flex-col gap-3 xl:gap-0">
-        <div className="flex flex-col gap-3 xl:hidden">
+        {/* phone: Figma M · 06 · Create account (1981:29874) — a small title, no Clue */}
+        <div className="flex flex-col gap-1 md:hidden">
+          <h1 className="text-[18px] leading-[35px] font-semibold text-[#050133]">Create account</h1>
+          <p className="text-[14px] leading-[19px] text-[#514b7a]">{WELCOME}</p>
+        </div>
+        <div className="hidden flex-col gap-3 md:flex xl:hidden">
           <Clue state="hello" width={120} />
           <PageTitle title="Create account">{WELCOME}</PageTitle>
         </div>
@@ -102,7 +120,7 @@ export function SignUp() {
             </li>
           ))}
         </ul>
-        <ul className="flex flex-col gap-1.5 text-[13.5px] xl:hidden">
+        <ul className="flex flex-col gap-1.5 text-[13.5px] leading-[20px] text-[#0b1d66] xl:hidden">
           {PERKS.map((perk) => (
             <li key={perk}>
               <span className="xl:hidden">✓ </span>
@@ -110,7 +128,7 @@ export function SignUp() {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground xl:hidden">Demo: the account is kept on this device only, no password and nothing is sent anywhere.</p>
+        <p className="hidden text-xs text-[#514b7a] md:block xl:hidden">Demo: the account is kept on this device only, no password and nothing is sent anywhere.</p>
       </div>
       <div className="flex flex-col gap-3 xl:gap-0">
         <ProfileForm
@@ -125,10 +143,12 @@ export function SignUp() {
             router.push(next)
           }}
         />
-        <label className="flex items-center gap-2 text-sm xl:mt-6 xl:gap-3 xl:text-[15px] xl:text-d-title">
-          <input type="checkbox" checked={demoPet} onChange={(e) => setDemoPet(e.target.checked)} className="size-4 accent-navy" />
+        <label className="mt-5 flex items-start gap-2.5 text-[14px] leading-[20px] text-[#0b1d66] md:mt-0 md:items-center md:gap-2 md:text-sm xl:mt-6 xl:gap-3 xl:text-[15px] xl:text-d-title">
+          <input type="checkbox" checked={demoPet} onChange={(e) => setDemoPet(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#0b1d66] md:mt-0" />
           Add the demo pet (Max, a dachshund) to try the Lost button
         </label>
+        {/* phone: the demo note last, under the checkbox */}
+        <p className="text-xs text-[#514b7a] md:hidden">Demo: the account is kept on this device only, no password and nothing is sent anywhere.</p>
         {/* computer only: the way back to Sign in (Sign in / Existing account) */}
         <p className="hidden text-[15px] text-d-secondary xl:mt-6 xl:block">
           Already have an account?{" "}

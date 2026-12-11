@@ -351,22 +351,40 @@ const VIEW_STATUS: [
   [/\ball\b|\bevery\b|\bclear\b|\breset\b|все\b|всё\b|сброс/i, null, "all"],
 ]
 
-/** "Show me sighted reports", "only found ones", "все объявления": a filter of the lost & found reports list. Asking
-    to report something ("I lost my dog", "report a found cat") is not — those need the word "reports"/"only"/… */
+/** On the reports list itself the status words alone are enough ("Sighted and found", "lost, reunited"): nothing
+    else said but the statuses and a few small words. "I found a cat" there is still a found animal, not a filter. */
+const ONLY_STATUSES =
+  /^(?:\s|[,.&+!/]|\b(?:and|or|plus|both|show|me|the|only|just|filters?|ones|please|pick|select|choose|turn|on)\b|\b(?:sighted|sightings?|spotted|seen|reunited|found|lost|missing)\b)+$/i
+
+/** "Show me sighted reports", "only found ones", "все объявления": a filter of the lost & found reports list —
+    several at once too ("sighted and found reports"; on the list itself just "Sighted and found"). Asking to report
+    something ("I lost my dog", "report a found cat") is not — those need the word "reports"/"only"/… */
 function reportsView(text: string): Plan | null {
-  if (!REPORTS_WORD.test(text)) return null
+  const onList =
+    typeof window !== "undefined" &&
+    window.location.pathname === "/lost-found/reports"
+  if (!REPORTS_WORD.test(text) && !(onList && ONLY_STATUSES.test(text)))
+    return null
   // "I want to report my lost dog", "my reports": not a filter
   if (/\bmy\b|\bмо[ийяеи]/i.test(text) || /\breport (a|my|the)\b/i.test(text))
     return null
-  const hit = VIEW_STATUS.find(([re]) => re.test(text))
-  if (!hit) return null
-  const [, status, word] = hit
+  const hits = VIEW_STATUS.filter(([re]) => re.test(text))
+  if (!hits.length) return null
+  // every status named, in the filters' order (as the list's own links write them)
+  const order = ["found", "sighted", "lost", "reunited"] as const
+  const picked = order.filter((k) => hits.some(([, st]) => st === k))
+  const words = picked.map((k) => hits.find(([, st]) => st === k)![2])
+  if (!picked.length || picked.length === 4)
+    return {
+      kind: "link",
+      path: "/lost-found/reports",
+      label: "all reports",
+      apply: true,
+    }
   return {
     kind: "link",
-    path: status
-      ? `/lost-found/reports?status=${status}`
-      : "/lost-found/reports",
-    label: status ? `${word} reports` : "all reports",
+    path: `/lost-found/reports?status=${picked.join(",")}`,
+    label: `${words.join(" and ")} reports`,
     apply: true,
   }
 }

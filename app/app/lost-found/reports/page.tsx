@@ -33,18 +33,27 @@ export default async function ReportsPage({ searchParams }: PageProps<"/lost-fou
   return (
     <Screen width="wide" deskHelp>
       <div className="flex flex-col gap-4 pt-2 xl:gap-6 xl:pt-0">
-        <BackLink href="/lost-found">Lost & Found</BackLink>
-        <PageTitle title="Lost & found reports">
-          <span className="xl:hidden">
+        {/* phone and tablet: Figma M · 03 · All reports (1980:8244) — a quiet back link, a small title and the lede */}
+        <div className="flex flex-col gap-1.5 xl:hidden">
+          <BackLink href="/lost-found" className="text-[#a5a1be]">
+            Lost & Found
+          </BackLink>
+          <h1 className="text-[18px] leading-6 font-semibold tracking-[-0.44px] text-[#050133]">Lost & Found Reports</h1>
+          <p className="mt-0.5 text-[14px] leading-[19px] text-[#514b7a]">
             Animals people found, saw or lost, newest first. Contact goes through buddy. AI assistants can search these too.
-          </span>
-          {/* computer: the words of Figma D · 03 */}
-          <span className="hidden xl:inline">Browse animals found, sighted or missing nearby. Connect safely through Buddy.</span>
+          </p>
+        </div>
+        <BackLink href="/lost-found" className="hidden xl:block">
+          Lost & Found
+        </BackLink>
+        {/* computer: the words of Figma D · 03 */}
+        <PageTitle title="Lost & found reports" className="hidden xl:block">
+          Browse animals found, sighted or missing nearby. Connect safely through Buddy.
         </PageTitle>
         <ReportFilters active={active} />
         {reports.length ? (
           <>
-            <p className="text-xs text-muted-foreground xl:text-[14px] xl:text-d-secondary">
+            <p className="text-xs text-[#514b7a] xl:text-[14px] xl:text-d-secondary">
               <ReportsCount ids={reports.map((r) => r.id)} />
               <span className="hidden xl:inline"> · Demo dataset — synthetic reports, no real incidents or contacts</span>
             </p>
