@@ -501,7 +501,7 @@ function ClueNavigation({
       />
       <nav
         aria-label="Clue’s navigation"
-        className="absolute inset-y-0 left-0 flex w-[min(320px,86vw)] flex-col gap-4 overflow-y-auto bg-white px-4 pt-5 pb-6 shadow-[8px_0_30px_rgb(16_40_139/0.18)]"
+        className="absolute inset-y-0 left-0 flex w-[min(320px,86vw)] flex-col gap-4 overflow-y-auto [scrollbar-width:none] bg-white [&::-webkit-scrollbar]:hidden px-4 pt-5 pb-6 shadow-[8px_0_30px_rgb(16_40_139/0.18)]"
       >
         <div className="flex items-center justify-between px-1">
           {/* eslint-disable-next-line @next/next/no-img-element -- the wordmark */}
